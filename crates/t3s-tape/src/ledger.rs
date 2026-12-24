@@ -1,9 +1,17 @@
 //! Ledger types: append-only event logs plus derived conservation counters.
+//!
+//! Conservation (F-05) is a RUNTIME invariant here, not an audit-time hope:
+//! every mutating operation re-verifies the identity against the range sets
+//! before returning, and a broken check POISONS the ledger — further
+//! mutations are refused (`is_poisoned`) instead of compounding a corrupt
+//! state. Every operation validates everything before mutating anything: a
+//! refused event leaves no partial application behind.
 use crate::{EndpointTag, WitnessId};
 use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
-use t3s_core::pad::StreamId;
+use t3s_core::mac::{AffineKey, Tag};
+use t3s_core::pad::{PadStream, StreamId};
 
 /// A byte range of one pad stream. Ranges are the ledger's unit of account
 /// (09 §3: "stream_id, bit ranges, timestamps, purpose, destination").
@@ -75,13 +83,24 @@ pub enum EventKind {
     /// (double entry). At most once per (range, seq) — NoDoubleCustody.
     DeliveryAcked { range: ByteRange, from: EndpointTag, seq: u64 },
     /// The holder consumed the range (it is gone; erase-after-consume).
+    /// Generic consumption: deliveries, masking, audit pads — material spent
+    /// without a frame identity. Still countable, still bounded (09 §1.1).
     Consumed { range: ByteRange },
+    /// The holder consumed the range while protecting frame `(epoch, seq)` —
+    /// the send guard's ledger mirror (`ConsumeWatermark`). Epoch-stamped
+    /// consumption is what makes a stolen ledger say EXACTLY which traffic
+    /// fell (09 §1.1's volume-bounded, countable compromise).
+    ConsumedAt { range: ByteRange, epoch: u32, seq: u64 },
     /// The issuer or holder burned the range without consumption.
     WrittenOff { range: ByteRange, reason: WriteOffReason },
     /// The range was certified destroyed under two-person control.
     Destroyed { range: ByteRange, cert: DestructionCertId },
     /// A resync aligned this ledger forward to `aligned_to`, burning `burned`.
     Resynced { aligned_to: u64, burned: ByteRange },
+    /// The stream was superseded (09 §3: age-out or compromise alert). The
+    /// issuer drains outstanding material as `Superseded`; both sides stop
+    /// serving it; destruction under certificate remains the close path.
+    Superseded { successor: Option<StreamId> },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -132,8 +151,9 @@ impl HolderCounters {
 /// two-person control is recorded as two distinct witnesses. The certificate
 /// carries BOTH the one-time audit pad slice and the tag: the verifier holds
 /// the same delivered pad stream, so possession of the pad is the audit
-/// authority. Build only via [`DestructionCert::seal`], which enforces the
-/// witness discipline.
+/// authority. Build only via [`DestructionCert::seal`] (or a
+/// [`CertChain`](crate::ledger::CertChain), which chains each certificate to
+/// its predecessor's tag — the audit chain is itself IT-authenticated).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DestructionCert {
     pub id: DestructionCertId,
@@ -141,11 +161,16 @@ pub struct DestructionCert {
     pub range: ByteRange,
     pub witness_a: WitnessId,
     pub witness_b: WitnessId,
+    /// The chain link this certificate authenticates: the previous
+    /// certificate's tag, or the stream-head genesis anchor for a
+    /// standalone certificate. Inside the MAC'd message, so reordering,
+    /// splicing, or dropping links breaks verification.
+    pub prev_link: Tag,
     /// The one-time audit pad slice consumed for this certificate (the
     /// auditor's copy of the same delivered pad stream verifies with it).
-    pub pad: t3s_core::mac::Tag,
+    pub pad: Tag,
     /// The WC tag over the canonical certificate bytes under `pad`.
-    pub tag: t3s_core::mac::Tag,
+    pub tag: Tag,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -156,12 +181,17 @@ pub enum DestructionError {
     /// consume it or write it off first; destruction never paper-overs
     /// missing accounting.
     RangeStillActive,
+    /// The certificate chain's audit pad ran out (one 16-byte slice per
+    /// certificate; the chain refuses to reuse a slice).
+    AuditPadExhausted,
 }
 
 impl DestructionCert {
-    /// Canonical MAC input: stream id, range bounds, both witnesses.
+    /// Canonical MAC input: predecessor link, stream id, range bounds, both
+    /// witnesses (injective by concatenation of fixed-width fields).
     pub fn message_blocks(&self) -> Vec<t3s_core::field::FieldElem> {
-        let mut bytes = Vec::with_capacity(16 + 16 + 16);
+        let mut bytes = Vec::with_capacity(16 + 16 + 16 + 16);
+        bytes.extend_from_slice(&self.prev_link.0);
         bytes.extend_from_slice(&self.stream.0);
         bytes.extend_from_slice(&self.range.base.to_be_bytes());
         bytes.extend_from_slice(&self.range.len.to_be_bytes());
@@ -170,15 +200,44 @@ impl DestructionCert {
         t3s_core::mac::message_blocks(&bytes)
     }
 
-    /// The only constructor: two-person control is enforced at creation.
+    /// The public constructor: two-person control is enforced at creation.
+    /// The certificate is anchored to its stream head (a standalone link).
     pub fn seal(
         id: DestructionCertId,
         stream: StreamId,
         range: ByteRange,
         witness_a: WitnessId,
         witness_b: WitnessId,
-        audit_key: t3s_core::mac::AffineKey,
-        audit_pad: t3s_core::mac::Tag,
+        audit_key: AffineKey,
+        audit_pad: Tag,
+    ) -> Result<DestructionCert, DestructionError> {
+        if witness_a == witness_b {
+            return Err(DestructionError::WitnessesNotDistinct);
+        }
+        DestructionCert::seal_with_link(
+            id,
+            stream,
+            range,
+            witness_a,
+            witness_b,
+            genesis_anchor(stream),
+            audit_key,
+            audit_pad,
+        )
+    }
+
+    /// The chain-aware constructor (`CertChain` only): the MAC covers
+    /// `prev_link` — the predecessor's tag — so the certificate list is a
+    /// tamper-evident chain of custody.
+    pub(crate) fn seal_with_link(
+        id: DestructionCertId,
+        stream: StreamId,
+        range: ByteRange,
+        witness_a: WitnessId,
+        witness_b: WitnessId,
+        prev_link: Tag,
+        audit_key: AffineKey,
+        audit_pad: Tag,
     ) -> Result<DestructionCert, DestructionError> {
         if witness_a == witness_b {
             return Err(DestructionError::WitnessesNotDistinct);
@@ -189,6 +248,7 @@ impl DestructionCert {
             range,
             witness_a,
             witness_b,
+            prev_link,
             pad: audit_pad,
             tag: audit_pad,
         };
@@ -198,10 +258,19 @@ impl DestructionCert {
 
     /// Verify against the auditor's key using the certificate's own recorded
     /// pad (the verifier holds the matching delivered pad stream).
-    pub fn verify(&self, audit_key: t3s_core::mac::AffineKey) -> bool {
+    pub fn verify(&self, audit_key: AffineKey) -> bool {
         let expected = audit_key.sign_folded(&self.message_blocks(), self.pad);
         t3s_core::mac::ct_eq(&expected.0, &self.tag.0)
     }
+}
+
+/// The genesis chain anchor: the first 16 bytes of the stream id. A
+/// certificate outside a chain authenticates against it; inside a chain
+/// each link authenticates its predecessor's tag instead.
+fn genesis_anchor(stream: StreamId) -> Tag {
+    let mut head = [0u8; 16];
+    head.copy_from_slice(&stream.0[0..16]);
+    Tag(head)
 }
 
 /// A set of non-overlapping byte ranges with proper subtraction (ledger
@@ -214,10 +283,16 @@ impl RangeSet {
         RangeSet(Vec::new())
     }
 
+    /// Would inserting `r` overlap an existing range? The pre-check that
+    /// keeps every mutating operation atomic.
+    fn would_overlap(&self, r: ByteRange) -> bool {
+        self.0.iter().any(|e| e.overlaps(&r))
+    }
+
     /// Insert unless overlapping an existing range. Returns false on overlap —
     /// the structural NO-REUSE check at the ledger level.
     fn insert(&mut self, r: ByteRange) -> bool {
-        if self.0.iter().any(|e| e.overlaps(&r)) {
+        if self.would_overlap(r) {
             return false;
         }
         self.0.push(r);
@@ -264,6 +339,138 @@ pub enum ResyncOutcome {
     AlreadyInSync,
 }
 
+/// What a consumption event records about the pad's purpose. Both stamps are
+/// countable compromise (09 §1.1); `Frame` additionally says WHICH traffic
+/// fell — the (epoch, seq) of the record this pad protected.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum ConsumptionStamp {
+    /// Consumed without a frame identity (deliveries, masking, audit pads).
+    Unstamped,
+    /// Epoch-stamped: the send guard's slot `(epoch, seq)`.
+    Frame { epoch: u32, seq: u64 },
+}
+
+/// One consumption event, for compromise accounting: a stolen ledger's
+/// enumeration of exactly which pad bytes were spent, on what.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConsumptionRecord {
+    pub range: ByteRange,
+    pub stamp: ConsumptionStamp,
+}
+
+/// The send guard's ledger mirror for ONE pad window (one session
+/// direction): a strictly monotone `(epoch, seq)` watermark over
+/// epoch-stamped consumption events.
+///
+/// Every pad window gets its own watermark (sessions carved positionally
+/// from one tape run concurrently, each with its own slot numbering); the
+/// byte-level no-reuse guarantee stays with the holder ledger's range sets
+/// (`consume` refuses any overlapping re-consumption across ALL windows).
+/// The watermark's job is replay refusal per series:
+///
+/// * the first recorded slot sets the watermark;
+/// * after that, only the exact next slot (`seq == watermark.seq + 1`) is
+///   accepted — a skip is out-of-ledger consumption, the exact shape of the
+///   TLC-caught silent-skips hazard (`EpochLabelMatchesPointers`);
+/// * a slot at or behind the watermark is replay/reuse — refused;
+/// * a fresh slot under a lagging epoch label is refused — the label can
+///   never move backward while the sequence advances.
+///
+/// A refused record applies NOTHING (the watermark advances only after the
+/// ledger accepted the event). The caller owns one watermark per send
+/// guard; rebuild one from a loaded ledger by replaying
+/// [`HolderLedger::consumption_records`] for the window.
+#[derive(Clone, Debug)]
+pub struct ConsumeWatermark {
+    window_base: u64,
+    last: Option<(u32, u64)>,
+}
+
+impl ConsumeWatermark {
+    /// A fresh watermark for the pad window whose bytes start at
+    /// `window_base` on the stream (recorded so records can be grouped per
+    /// window in audits; enforcement is per-instance).
+    pub fn new(window_base: u64) -> ConsumeWatermark {
+        ConsumeWatermark { window_base, last: None }
+    }
+
+    pub fn window_base(&self) -> u64 {
+        self.window_base
+    }
+
+    /// The highest accepted `(epoch, seq)`, if any slot was recorded yet.
+    pub fn watermark(&self) -> Option<(u32, u64)> {
+        self.last
+    }
+
+    /// Record one consumed range for slot `(epoch, seq)`: watermark check,
+    /// then the ledger event, then (only on success) the watermark advance.
+    pub fn record(
+        &mut self,
+        holder: &mut HolderLedger,
+        range: ByteRange,
+        epoch: u32,
+        seq: u64,
+    ) -> Result<(), ConservationError> {
+        self.check(epoch, seq)?;
+        holder.consume_at(range, epoch, seq)?;
+        self.last = Some((epoch, seq));
+        Ok(())
+    }
+
+    /// Record one frame's pad consumption atomically: the tag slice and,
+    /// when the record rode the OTP allowance, its slice too. Both ranges
+    /// are validated against the holder BEFORE either is applied; if the
+    /// OTP slice is refused after the tag slice applied, the tag slice
+    /// stays consumed — a burned slice is a ledger-visible loss, never a
+    /// rewind (the MAC-failure rule, IMPL-NOTES deviation 5).
+    pub fn record_frame(
+        &mut self,
+        holder: &mut HolderLedger,
+        tag_range: ByteRange,
+        otp_range: Option<ByteRange>,
+        epoch: u32,
+        seq: u64,
+    ) -> Result<(), ConservationError> {
+        self.check(epoch, seq)?;
+        if let Some(r) = otp_range {
+            holder.can_consume(r)?;
+        }
+        holder.consume_at(tag_range, epoch, seq)?;
+        if let Some(r) = otp_range {
+            holder.consume_at(r, epoch, seq)?;
+        }
+        self.last = Some((epoch, seq));
+        Ok(())
+    }
+
+    /// The watermark discipline, without advancing: only the exact next
+    /// slot under a non-decreasing epoch label is ever acceptable.
+    fn check(&self, epoch: u32, seq: u64) -> Result<(), ConservationError> {
+        if let Some((we, ws)) = self.last {
+            if seq <= ws {
+                return Err(ConservationError::ConsumptionBehindWatermark {
+                    got: (epoch, seq),
+                    watermark: (we, ws),
+                });
+            }
+            if seq != ws + 1 {
+                return Err(ConservationError::ConsumptionNotPunctual {
+                    got: (epoch, seq),
+                    expected_seq: ws + 1,
+                });
+            }
+            if epoch < we {
+                return Err(ConservationError::ConsumptionBehindWatermark {
+                    got: (epoch, seq),
+                    watermark: (we, ws),
+                });
+            }
+        }
+        Ok(())
+    }
+}
+
 /// The issuer-side ledger (09 §3's issuer pointer + events).
 pub struct IssuerLedger {
     stream: StreamId,
@@ -274,8 +481,14 @@ pub struct IssuerLedger {
     acked: RangeSet,
     outstanding: RangeSet,
     written_off: RangeSet,
+    destroyed: RangeSet,
     /// Highest dispatched seq per endpoint (LedgerCoversDispatches).
     dispatch_seq: Vec<(EndpointTag, u64)>,
+    /// Quarantine flag: a mutation's post-check found conservation broken,
+    /// so every further mutation is refused (F-05 as a runtime invariant).
+    poisoned: bool,
+    /// Set by [`IssuerLedger::supersede`]: the stream is retired.
+    superseded: bool,
 }
 
 impl IssuerLedger {
@@ -289,7 +502,10 @@ impl IssuerLedger {
             acked: RangeSet::new(),
             outstanding: RangeSet::new(),
             written_off: RangeSet::new(),
+            destroyed: RangeSet::new(),
             dispatch_seq: Vec::new(),
+            poisoned: false,
+            superseded: false,
         }
     }
 
@@ -316,10 +532,25 @@ impl IssuerLedger {
         self.written_off.0.clone()
     }
 
+    pub fn destroyed_ranges(&self) -> Vec<ByteRange> {
+        self.destroyed.0.clone()
+    }
+
     /// Dispatched-but-unacked ranges (in flight or lost — the resync burn's
     /// raw material).
     pub fn outstanding_ranges(&self) -> Vec<ByteRange> {
         self.outstanding.0.clone()
+    }
+
+    /// True once a post-mutation conservation check failed: the ledger
+    /// quarantined itself and refuses further mutations.
+    pub fn is_poisoned(&self) -> bool {
+        self.poisoned
+    }
+
+    /// True once [`IssuerLedger::supersede`] retired the stream.
+    pub fn superseded(&self) -> bool {
+        self.superseded
     }
 
     /// Write off every outstanding (dispatched, unacked) range intersecting
@@ -348,21 +579,131 @@ impl IssuerLedger {
         self.events.push(LedgerEvent { kind, seq: self.event_seq });
     }
 
+    /// The runtime F-05 check, run after EVERY mutation. A failure poisons
+    /// the ledger (further mutations refused) and is reported to the caller.
+    fn finish_mutation(&mut self) -> Result<(), ConservationError> {
+        if let Err(e) = self.check_conservation() {
+            self.poisoned = true;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// The state transition behind one event: validate EVERYTHING, then
+    /// mutate — a rejected event leaves no partial application. Replay and
+    /// the public operations share this path, so a replayed log satisfies
+    /// exactly the guards the live ledger enforced when it recorded it.
+    fn apply(&mut self, kind: &EventKind) -> Result<(), ConservationError> {
+        match kind {
+            EventKind::Issued { range } => {
+                if self.superseded {
+                    return Err(ConservationError::LedgerSuperseded);
+                }
+                if self.issued.would_overlap(*range) || self.outstanding.would_overlap(*range) {
+                    return Err(ConservationError::OverlappingIssue(*range));
+                }
+                self.issued.insert(*range);
+                self.outstanding.insert(*range);
+                self.counters.issued += range.len;
+                self.counters.outstanding += range.len;
+                Ok(())
+            }
+            EventKind::Dispatched { range, to, seq, epoch: _ } => {
+                if self.superseded {
+                    return Err(ConservationError::LedgerSuperseded);
+                }
+                if !self.outstanding.covers(range) {
+                    return Err(ConservationError::RangeNotOutstanding(*range));
+                }
+                let prev = self.dispatch_seq.iter().find(|(t, _)| t == to).map(|(_, s)| *s);
+                if let Some(prev) = prev {
+                    if *seq > prev + 1 {
+                        return Err(ConservationError::DispatchSeqGap {
+                            to: *to,
+                            seq: *seq,
+                            expected_at_most: prev + 1,
+                        });
+                    }
+                }
+                if let Some(slot) = self.dispatch_seq.iter_mut().find(|(t, _)| t == to) {
+                    slot.1 = (*seq).max(slot.1);
+                } else {
+                    self.dispatch_seq.push((*to, *seq));
+                }
+                Ok(())
+            }
+            EventKind::DeliveryAcked { range, from: _, seq: _ } => {
+                if !self.outstanding.covers(range) {
+                    if self.acked.covers(range) {
+                        return Err(ConservationError::DoubleAck(*range));
+                    }
+                    return Err(ConservationError::UnknownRange(*range));
+                }
+                if self.acked.would_overlap(*range) {
+                    return Err(ConservationError::OverlappingAck(*range));
+                }
+                self.outstanding.subtract(*range);
+                self.acked.insert(*range);
+                self.counters.outstanding -= range.len;
+                self.counters.acked += range.len;
+                Ok(())
+            }
+            EventKind::WrittenOff { range, reason: _ } => {
+                let was_outstanding = self.outstanding.covers(range);
+                let was_acked = self.acked.covers(range);
+                if !was_outstanding && !was_acked {
+                    return Err(ConservationError::UnknownRange(*range));
+                }
+                if self.written_off.would_overlap(*range) {
+                    return Err(ConservationError::OverlappingWriteOff(*range));
+                }
+                if was_outstanding {
+                    self.outstanding.subtract(*range);
+                    self.counters.outstanding -= range.len;
+                } else {
+                    self.acked.subtract(*range);
+                    self.counters.acked -= range.len;
+                }
+                self.written_off.insert(*range);
+                self.counters.written_off += range.len;
+                Ok(())
+            }
+            EventKind::Destroyed { range, cert: _ } => {
+                if !self.written_off.covers(range) {
+                    return Err(ConservationError::DestroyRequiresWriteOff(*range));
+                }
+                if self.destroyed.would_overlap(*range) {
+                    return Err(ConservationError::AlreadyDestroyed(*range));
+                }
+                self.destroyed.insert(*range);
+                self.counters.destroyed += range.len;
+                Ok(())
+            }
+            EventKind::Superseded { successor: _ } => {
+                if self.superseded {
+                    return Err(ConservationError::AlreadySuperseded);
+                }
+                self.superseded = true;
+                Ok(())
+            }
+            // Unreachable: public operations and side-checked replay never
+            // produce holder-side events here.
+            EventKind::Consumed { .. } | EventKind::ConsumedAt { .. } | EventKind::Resynced { .. } => {
+                unreachable!("holder-side event on the issuer ledger")
+            }
+        }
+    }
+
     /// Mint a range into existence. Overlapping issue = structural reuse —
     /// rejected (NO-REUSE at the ledger level; the audit would catch a
     /// violating implementation, this one refuses).
     pub fn issue(&mut self, range: ByteRange) -> Result<(), ConservationError> {
-        if !self.issued.insert(range) {
-            return Err(ConservationError::OverlappingIssue(range));
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
         }
-        if !self.outstanding.insert(range) {
-            return Err(ConservationError::OverlappingIssue(range));
-        }
-        self.counters.issued += range.len;
-        self.counters.outstanding += range.len;
+        self.apply(&EventKind::Issued { range })?;
         self.push(EventKind::Issued { range });
-        debug_assert!(self.counters.conservation_holds(), "F-05 issuer conservation");
-        Ok(())
+        self.finish_mutation()
     }
 
     /// Dispatch a delivery (a ledger event on the sender's end only; custody
@@ -372,78 +713,72 @@ impl IssuerLedger {
     /// material after a write-off rides a fresh range (PadTapeRatchet's
     /// resync rule: a retry spends fresh tape units).
     pub fn dispatch(&mut self, range: ByteRange, to: EndpointTag, seq: u64, epoch: u32) -> Result<(), ConservationError> {
-        if !self.outstanding.covers(&range) {
-            return Err(ConservationError::RangeNotOutstanding(range));
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
         }
-        let prev = self.dispatch_seq.iter().find(|(t, _)| *t == to).map(|(_, s)| *s);
-        if let Some(prev) = prev {
-            if seq > prev + 1 {
-                return Err(ConservationError::DispatchSeqGap { to, seq, expected_at_most: prev + 1 });
-            }
-        }
-        if let Some(slot) = self.dispatch_seq.iter_mut().find(|(t, _)| *t == to) {
-            slot.1 = seq.max(slot.1);
-        } else {
-            self.dispatch_seq.push((to, seq));
-        }
+        self.apply(&EventKind::Dispatched { range, to, seq, epoch })?;
         self.push(EventKind::Dispatched { range, to, seq, epoch });
-        Ok(())
+        self.finish_mutation()
     }
 
     /// The holder's ACK: custody moves (double entry completes). Duplicate
     /// ACKs for an already-acked range are rejected — the transfer completes
     /// exactly once (NoDoubleCustody).
     pub fn ack(&mut self, range: ByteRange, from: EndpointTag, seq: u64) -> Result<(), ConservationError> {
-        if !self.outstanding.covers(&range) {
-            if self.acked.covers(&range) {
-                return Err(ConservationError::DoubleAck(range));
-            }
-            return Err(ConservationError::UnknownRange(range));
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
         }
-        let _ = (from, seq);
-        self.outstanding.subtract(range);
-        if !self.acked.insert(range) {
-            return Err(ConservationError::OverlappingAck(range));
-        }
-        self.counters.outstanding -= range.len;
-        self.counters.acked += range.len;
+        self.apply(&EventKind::DeliveryAcked { range, from, seq })?;
         self.push(EventKind::DeliveryAcked { range, from, seq });
-        debug_assert!(self.counters.conservation_holds(), "F-05 issuer conservation");
-        Ok(())
+        self.finish_mutation()
     }
 
     /// Write off a range (lost in flight / superseded / burned on signal).
+    /// Allowed after supersession: it is the lifecycle's close path.
     pub fn write_off(&mut self, range: ByteRange, reason: WriteOffReason) -> Result<(), ConservationError> {
-        let was_outstanding = self.outstanding.covers(&range);
-        let was_acked = self.acked.covers(&range);
-        if !was_outstanding && !was_acked {
-            return Err(ConservationError::UnknownRange(range));
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
         }
-        if was_outstanding {
-            self.outstanding.subtract(range);
-            self.counters.outstanding -= range.len;
-        } else {
-            self.acked.subtract(range);
-            self.counters.acked -= range.len;
-        }
-        if !self.written_off.insert(range) {
-            return Err(ConservationError::OverlappingWriteOff(range));
-        }
-        self.counters.written_off += range.len;
+        self.apply(&EventKind::WrittenOff { range, reason })?;
         self.push(EventKind::WrittenOff { range, reason });
-        debug_assert!(self.counters.conservation_holds(), "F-05 issuer conservation");
-        Ok(())
+        self.finish_mutation()
     }
 
     /// Certify destruction of a written-off range (bookkeeping side; the
     /// certificate's two-person discipline was enforced at [`DestructionCert::seal`]).
+    /// Double destruction is refused — each burned byte closes exactly once.
     pub fn destroy(&mut self, range: ByteRange, cert: &DestructionCert) -> Result<(), ConservationError> {
-        if !self.written_off.covers(&range) {
-            return Err(ConservationError::DestroyRequiresWriteOff(range));
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
         }
+        self.apply(&EventKind::Destroyed { range, cert: cert.id })?;
         self.push(EventKind::Destroyed { range, cert: cert.id });
-        self.counters.destroyed += range.len;
-        Ok(())
+        self.finish_mutation()
+    }
+
+    /// Supersede the stream (09 §3: age-out by schedule or compromise
+    /// alert). Outstanding (dispatched, unacked) material is assume-lost and
+    /// is written off with [`WriteOffReason::Superseded`] right here; new
+    /// issue/dispatch is refused from now on; destruction under certificate
+    /// remains open as the close path (the caller writes off acked material
+    /// as the two-person ceremony completes, then destroys).
+    /// Returns the bytes drained from outstanding.
+    pub fn supersede(&mut self, successor: Option<StreamId>) -> Result<u64, ConservationError> {
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
+        }
+        if self.superseded {
+            return Err(ConservationError::AlreadySuperseded);
+        }
+        let mut drained = 0u64;
+        for r in self.outstanding.0.clone() {
+            self.write_off(r, WriteOffReason::Superseded)?;
+            drained += r.len;
+        }
+        self.push(EventKind::Superseded { successor });
+        self.superseded = true;
+        self.finish_mutation()?;
+        Ok(drained)
     }
 
     /// The full conservation check, for audits (F-05).
@@ -455,6 +790,7 @@ impl IssuerLedger {
             || self.acked.total() != self.counters.acked
             || self.outstanding.total() != self.counters.outstanding
             || self.written_off.total() != self.counters.written_off
+            || self.destroyed.total() != self.counters.destroyed
         {
             return Err(ConservationError::CounterLogMismatch);
         }
@@ -462,34 +798,35 @@ impl IssuerLedger {
     }
 
     /// Replay an event log into a fresh ledger (fork-freedom: the log is the
-    /// ledger of record; two honest replays converge). Certificates are
-    /// re-linked by id — their MACs verify against the auditor's key out of
-    /// band.
+    /// ledger of record; two honest replays converge). The replayed ledger
+    /// carries the full event history and continues appending after it.
+    /// Sequence numbers must be continuous from 1; conservation is verified
+    /// at the end, so a corrupt or forked log refuses to load. Certificates
+    /// are re-linked by id — their MACs verify against the auditor's key out
+    /// of band.
     pub fn replay(stream: StreamId, events: &[LedgerEvent]) -> Result<IssuerLedger, ConservationError> {
         let mut lg = IssuerLedger::new(stream);
+        let mut expected_seq = 0u64;
         for ev in events {
+            expected_seq += 1;
+            if ev.seq != expected_seq {
+                return Err(ConservationError::EventSeqGap { got: ev.seq, expected: expected_seq });
+            }
             match &ev.kind {
-                EventKind::Issued { range } => lg.issue(*range)?,
-                EventKind::Dispatched { range, to, seq, epoch } => lg.dispatch(*range, *to, *seq, *epoch)?,
-                EventKind::DeliveryAcked { range, from, seq } => lg.ack(*range, *from, *seq)?,
-                EventKind::WrittenOff { range, reason } => lg.write_off(*range, *reason)?,
-                EventKind::Destroyed { range, cert } => {
-                    let c = DestructionCert {
-                        id: *cert,
-                        stream,
-                        range: *range,
-                        witness_a: WitnessId([0; 8]),
-                        witness_b: WitnessId([1; 8]),
-                        pad: t3s_core::mac::Tag([0; 16]),
-                        tag: t3s_core::mac::Tag([0; 16]),
-                    };
-                    lg.destroy(*range, &c)?;
-                }
-                EventKind::Consumed { .. } | EventKind::Resynced { .. } => {
-                    return Err(ConservationError::EventNotIssuerSide(ev.seq))
+                EventKind::Issued { .. }
+                | EventKind::Dispatched { .. }
+                | EventKind::DeliveryAcked { .. }
+                | EventKind::WrittenOff { .. }
+                | EventKind::Destroyed { .. }
+                | EventKind::Superseded { .. } => lg.apply(&ev.kind)?,
+                EventKind::Consumed { .. } | EventKind::ConsumedAt { .. } | EventKind::Resynced { .. } => {
+                    return Err(ConservationError::EventNotIssuerSide(ev.seq));
                 }
             }
+            lg.events.push(ev.clone());
+            lg.event_seq = ev.seq;
         }
+        lg.finish_mutation()?;
         Ok(lg)
     }
 }
@@ -509,6 +846,10 @@ pub struct HolderLedger {
     /// by resync (forward only, never rewound — `ResyncRestamps`' safety
     /// form: nothing re-delivered is ever stamped behind this).
     pointer: u64,
+    /// Quarantine flag (see [`IssuerLedger::is_poisoned`]).
+    poisoned: bool,
+    /// Set by [`HolderLedger::supersede`]: the stream is retired.
+    superseded: bool,
 }
 
 impl HolderLedger {
@@ -523,6 +864,8 @@ impl HolderLedger {
             destroyed: RangeSet::new(),
             acked_seq: Vec::new(),
             pointer: 0,
+            poisoned: false,
+            superseded: false,
         }
     }
 
@@ -545,13 +888,148 @@ impl HolderLedger {
         self.consumed.0.clone()
     }
 
+    pub fn destroyed_ranges(&self) -> Vec<ByteRange> {
+        self.destroyed.0.clone()
+    }
+
     pub fn events(&self) -> &[LedgerEvent] {
         &self.events
+    }
+
+    /// True once a post-mutation conservation check failed: the ledger
+    /// quarantined itself and refuses further mutations.
+    pub fn is_poisoned(&self) -> bool {
+        self.poisoned
+    }
+
+    /// True once [`HolderLedger::supersede`] retired the stream.
+    pub fn superseded(&self) -> bool {
+        self.superseded
+    }
+
+    /// Every consumption event on the log, in order — the stolen-ledger
+    /// enumeration (09 §1.1): exactly which bytes fell, on what. The sum of
+    /// the record lengths equals `counters.consumed`, always.
+    pub fn consumption_records(&self) -> Vec<ConsumptionRecord> {
+        self.events
+            .iter()
+            .filter_map(|ev| match &ev.kind {
+                EventKind::Consumed { range } => Some(ConsumptionRecord {
+                    range: *range,
+                    stamp: ConsumptionStamp::Unstamped,
+                }),
+                EventKind::ConsumedAt { range, epoch, seq } => Some(ConsumptionRecord {
+                    range: *range,
+                    stamp: ConsumptionStamp::Frame { epoch: *epoch, seq: *seq },
+                }),
+                _ => None,
+            })
+            .collect()
     }
 
     fn push(&mut self, kind: EventKind) {
         self.event_seq += 1;
         self.events.push(LedgerEvent { kind, seq: self.event_seq });
+    }
+
+    /// The runtime F-05 check, run after EVERY mutation. A failure poisons
+    /// the ledger and is reported to the caller.
+    fn finish_mutation(&mut self) -> Result<(), ConservationError> {
+        if let Err(e) = self.check_conservation() {
+            self.poisoned = true;
+            return Err(e);
+        }
+        Ok(())
+    }
+
+    /// The state transition behind one event (see `IssuerLedger::apply`).
+    fn apply(&mut self, kind: &EventKind) -> Result<(), ConservationError> {
+        match kind {
+            EventKind::DeliveryAcked { range, from, seq } => {
+                if self.superseded {
+                    return Err(ConservationError::LedgerSuperseded);
+                }
+                if range.base != self.pointer {
+                    return Err(ConservationError::DeliveryNotPunctual {
+                        got: *range,
+                        expected_base: self.pointer,
+                    });
+                }
+                match self.acked_seq.iter().find(|(t, _)| t == from) {
+                    Some(slot) if *seq != slot.1 + 1 => {
+                        return Err(ConservationError::AckSeqMismatch { got: *seq, expected: slot.1 + 1 });
+                    }
+                    None if *seq != 1 => {
+                        return Err(ConservationError::AckSeqMismatch { got: *seq, expected: 1 });
+                    }
+                    _ => {}
+                }
+                if self.received.would_overlap(*range) {
+                    return Err(ConservationError::OverlappingReceive(*range));
+                }
+                self.received.insert(*range);
+                self.pointer = range.end();
+                if let Some(slot) = self.acked_seq.iter_mut().find(|(t, _)| t == from) {
+                    slot.1 = *seq;
+                } else {
+                    self.acked_seq.push((*from, *seq));
+                }
+                self.counters.received += range.len;
+                self.counters.reserved += range.len;
+                Ok(())
+            }
+            EventKind::Consumed { range } | EventKind::ConsumedAt { range, .. } => {
+                if self.superseded {
+                    return Err(ConservationError::LedgerSuperseded);
+                }
+                if !self.received.covers(range) {
+                    return Err(ConservationError::ConsumeWithoutDelivery(*range));
+                }
+                if self.consumed.would_overlap(*range) {
+                    return Err(ConservationError::OverlappingConsume(*range));
+                }
+                self.received.subtract(*range);
+                self.consumed.insert(*range);
+                self.counters.reserved -= range.len;
+                self.counters.consumed += range.len;
+                Ok(())
+            }
+            EventKind::Destroyed { range, cert: _ } => {
+                if !self.received.covers(range) {
+                    return Err(ConservationError::DestroyRequiresCustody(*range));
+                }
+                if self.destroyed.would_overlap(*range) {
+                    return Err(ConservationError::AlreadyDestroyed(*range));
+                }
+                self.received.subtract(*range);
+                self.destroyed.insert(*range);
+                self.counters.reserved -= range.len;
+                self.counters.destroyed += range.len;
+                Ok(())
+            }
+            EventKind::Resynced { aligned_to, burned: _ } => {
+                if *aligned_to < self.pointer {
+                    return Err(ConservationError::ResyncRewind {
+                        aligned_to: *aligned_to,
+                        pointer: self.pointer,
+                    });
+                }
+                self.pointer = *aligned_to;
+                Ok(())
+            }
+            EventKind::Superseded { successor: _ } => {
+                if self.superseded {
+                    return Err(ConservationError::AlreadySuperseded);
+                }
+                self.superseded = true;
+                Ok(())
+            }
+            // Unreachable: public operations and side-checked replay never
+            // produce issuer-side events here.
+            EventKind::Issued { .. } | EventKind::Dispatched { .. } | EventKind::WrittenOff { .. } => {
+                unreachable!("issuer-side event on the holder ledger")
+            }
+        }
     }
 
     /// Accept a delivery: custody moves HERE (this event IS the ACK the
@@ -560,33 +1038,12 @@ impl HolderLedger {
     /// pointer — in order, no skip, no repeat. Duplicate (from, seq) ACKs are
     /// rejected (NoDoubleCustody); the seq must advance by exactly one.
     pub fn receive(&mut self, range: ByteRange, from: EndpointTag, seq: u64) -> Result<(), ConservationError> {
-        if range.base != self.next_offset() {
-            return Err(ConservationError::DeliveryNotPunctual {
-                got: range,
-                expected_base: self.next_offset(),
-            });
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
         }
-        if let Some(slot) = self.acked_seq.iter().find(|(t, _)| *t == from) {
-            if seq != slot.1 + 1 {
-                return Err(ConservationError::AckSeqMismatch { got: seq, expected: slot.1 + 1 });
-            }
-        } else if seq != 1 {
-            return Err(ConservationError::AckSeqMismatch { got: seq, expected: 1 });
-        }
-        if !self.received.insert(range) {
-            return Err(ConservationError::OverlappingReceive(range));
-        }
-        self.pointer = range.end();
-        if let Some(slot) = self.acked_seq.iter_mut().find(|(t, _)| *t == from) {
-            slot.1 = seq;
-        } else {
-            self.acked_seq.push((from, seq));
-        }
-        self.counters.received += range.len;
-        self.counters.reserved += range.len;
+        self.apply(&EventKind::DeliveryAcked { range, from, seq })?;
         self.push(EventKind::DeliveryAcked { range, from, seq });
-        debug_assert!(self.counters.conservation_holds(), "F-05 holder conservation");
-        Ok(())
+        self.finish_mutation()
     }
 
     /// Resync (15 §4, 09 §3): align the holder FORWARD to `aligned_to` and
@@ -594,6 +1051,8 @@ impl HolderLedger {
     /// pointer returns [`ResyncOutcome::AlreadyInSync`] and touches nothing.
     /// The gap is *not* counted as received (it never arrived); the issuer
     /// side writes it off via [`IssuerLedger::write_off_outstanding_within`].
+    /// A superseded stream refuses resyncs at the wrapper
+    /// ([`crate::resync_holder_to_issuer`]): there is nothing left to align to.
     pub fn resync_forward(&mut self, aligned_to: u64) -> ResyncOutcome {
         if aligned_to <= self.pointer {
             return ResyncOutcome::AlreadyInSync;
@@ -604,43 +1063,83 @@ impl HolderLedger {
         ResyncOutcome::Aligned { burned }
     }
 
-    /// Consume reserved material (it was carved and is now gone). Consumption
-    /// without a covering delivery is the theft signal (09 §3: "a stolen
-    /// range shows up as consumption without delivery") and is refused here.
-    pub fn consume(&mut self, range: ByteRange) -> Result<(), ConservationError> {
+    /// Dry-run of [`HolderLedger::consume`]: the exact error the
+    /// consumption would get, with nothing applied. `ConsumeWatermark::
+    /// record_frame` uses it to pre-validate both frame slices.
+    pub fn can_consume(&self, range: ByteRange) -> Result<(), ConservationError> {
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
+        }
+        if self.superseded {
+            return Err(ConservationError::LedgerSuperseded);
+        }
         if !self.received.covers(&range) {
             return Err(ConservationError::ConsumeWithoutDelivery(range));
         }
-        self.received.subtract(range);
-        if !self.consumed.insert(range) {
+        if self.consumed.would_overlap(range) {
             return Err(ConservationError::OverlappingConsume(range));
         }
-        self.counters.reserved -= range.len;
-        self.counters.consumed += range.len;
-        self.push(EventKind::Consumed { range });
-        debug_assert!(self.counters.conservation_holds(), "F-05 holder conservation");
         Ok(())
+    }
+
+    /// Consume reserved material (it was carved and is now gone). Consumption
+    /// without a covering delivery is the theft signal (09 §3: "a stolen
+    /// range shows up as consumption without delivery") and is refused here.
+    /// Refused on a superseded stream: compromise-alert material is burned,
+    /// not spent (R-03).
+    pub fn consume(&mut self, range: ByteRange) -> Result<(), ConservationError> {
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
+        }
+        self.apply(&EventKind::Consumed { range })?;
+        self.push(EventKind::Consumed { range });
+        self.finish_mutation()
+    }
+
+    /// Epoch-stamped consumption (the send guard's ledger mirror): records
+    /// `ConsumedAt { range, epoch, seq }` — the pad bytes that protected
+    /// frame `(epoch, seq)`, for the countable-compromise accounting. The
+    /// (epoch, seq) watermark discipline lives in [`ConsumeWatermark`] (one
+    /// per pad window); the byte-level no-reuse guard lives HERE (any
+    /// overlapping re-consumption is refused across all windows).
+    pub fn consume_at(&mut self, range: ByteRange, epoch: u32, seq: u64) -> Result<(), ConservationError> {
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
+        }
+        self.apply(&EventKind::ConsumedAt { range, epoch, seq })?;
+        self.push(EventKind::ConsumedAt { range, epoch, seq });
+        self.finish_mutation()
     }
 
     /// Destroy reserved material under two-person control (unconsumed
     /// material must be destroyed, not silently dropped — the audit trail
-    /// closes).
-    pub fn destroy(&mut self, range: ByteRange, cert: &DestructionCert) -> Result<(), DestructionError> {
+    /// closes). Allowed after supersession: this IS the lifecycle's close.
+    pub fn destroy(&mut self, range: ByteRange, cert: &DestructionCert) -> Result<(), ConservationError> {
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
+        }
         if cert.witness_a == cert.witness_b {
-            return Err(DestructionError::WitnessesNotDistinct);
+            return Err(ConservationError::WitnessesNotDistinct);
         }
-        if !self.received.covers(&range) {
-            return Err(DestructionError::RangeStillActive);
-        }
-        self.received.subtract(range);
-        if !self.destroyed.insert(range) {
-            return Err(DestructionError::RangeStillActive);
-        }
-        self.counters.reserved -= range.len;
-        self.counters.destroyed += range.len;
+        self.apply(&EventKind::Destroyed { range, cert: cert.id })?;
         self.push(EventKind::Destroyed { range, cert: cert.id });
-        debug_assert!(self.counters.conservation_holds(), "F-05 holder conservation");
-        Ok(())
+        self.finish_mutation()
+    }
+
+    /// Supersede the stream (09 §3): the holder stops serving it — no more
+    /// receives, no more consumption (compromise-alert material is burned,
+    /// not spent; R-03). Reserved material closes under destruction
+    /// certificate (two-person); resyncs are refused at the wrapper.
+    pub fn supersede(&mut self, successor: Option<StreamId>) -> Result<(), ConservationError> {
+        if self.poisoned {
+            return Err(ConservationError::LedgerPoisoned);
+        }
+        if self.superseded {
+            return Err(ConservationError::AlreadySuperseded);
+        }
+        self.push(EventKind::Superseded { successor });
+        self.superseded = true;
+        self.finish_mutation()
     }
 
     pub fn check_conservation(&self) -> Result<(), ConservationError> {
@@ -654,6 +1153,143 @@ impl HolderLedger {
             return Err(ConservationError::CounterLogMismatch);
         }
         Ok(())
+    }
+
+    /// Replay an event log into a fresh ledger (fork-freedom, holder side —
+    /// see [`IssuerLedger::replay`]; same continuity and load-time
+    /// conservation checks). Issuer-side events in the log are a hard error.
+    pub fn replay(stream: StreamId, events: &[LedgerEvent]) -> Result<HolderLedger, ConservationError> {
+        let mut lg = HolderLedger::new(stream);
+        let mut expected_seq = 0u64;
+        for ev in events {
+            expected_seq += 1;
+            if ev.seq != expected_seq {
+                return Err(ConservationError::EventSeqGap { got: ev.seq, expected: expected_seq });
+            }
+            match &ev.kind {
+                EventKind::DeliveryAcked { .. }
+                | EventKind::Consumed { .. }
+                | EventKind::ConsumedAt { .. }
+                | EventKind::Destroyed { .. }
+                | EventKind::Resynced { .. }
+                | EventKind::Superseded { .. } => lg.apply(&ev.kind)?,
+                EventKind::Issued { .. } | EventKind::Dispatched { .. } | EventKind::WrittenOff { .. } => {
+                    return Err(ConservationError::EventNotHolderSide(ev.seq));
+                }
+            }
+            lg.events.push(ev.clone());
+            lg.event_seq = ev.seq;
+        }
+        lg.finish_mutation()?;
+        Ok(lg)
+    }
+}
+
+/// An append-only destruction-certificate chain (09 §3: "the audit chain is
+/// itself IT-authenticated"). Each certificate's MAC covers its
+/// predecessor's tag, so the sequence is tamper-evident end to end: drop,
+/// reorder, splice, or re-seal any link and the walk fails. Each link
+/// consumes the next 16-byte slice of the audit pad — one-time, positional,
+/// like every other pad consumption in the economy.
+pub struct CertChain {
+    stream: StreamId,
+    audit_key: AffineKey,
+    audit_pad: PadStream,
+    next_id: DestructionCertId,
+    certs: Vec<DestructionCert>,
+}
+
+impl CertChain {
+    pub fn new(stream: StreamId, audit_key: AffineKey, audit_pad: PadStream, first_id: DestructionCertId) -> CertChain {
+        CertChain {
+            stream,
+            audit_key,
+            audit_pad,
+            next_id: first_id,
+            certs: Vec::new(),
+        }
+    }
+
+    pub fn stream(&self) -> StreamId {
+        self.stream
+    }
+
+    pub fn len(&self) -> usize {
+        self.certs.len()
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.certs.is_empty()
+    }
+
+    pub fn certs(&self) -> &[DestructionCert] {
+        &self.certs
+    }
+
+    /// Seal and append one certificate over `range` under two-person
+    /// control, linked to the previous certificate's tag.
+    pub fn append(
+        &mut self,
+        range: ByteRange,
+        witness_a: WitnessId,
+        witness_b: WitnessId,
+    ) -> Result<&DestructionCert, DestructionError> {
+        let slice = self.audit_pad.take(16).ok_or(DestructionError::AuditPadExhausted)?;
+        let mut pad = [0u8; 16];
+        pad.copy_from_slice(&slice.bytes);
+        let prev_link = self
+            .certs
+            .last()
+            .map(|c| c.tag)
+            .unwrap_or_else(|| genesis_anchor(self.stream));
+        let id = self.next_id;
+        self.next_id += 1;
+        let cert = DestructionCert::seal_with_link(
+            id,
+            self.stream,
+            range,
+            witness_a,
+            witness_b,
+            prev_link,
+            self.audit_key,
+            Tag(pad),
+        )?;
+        self.certs.push(cert);
+        Ok(self.certs.last().expect("just pushed"))
+    }
+
+    /// Walk the chain: every certificate verifies under the audit key, every
+    /// link authenticates its predecessor (genesis = stream head), ids are
+    /// strictly increasing, and the certified ranges are pairwise disjoint.
+    pub fn verify_chain(&self) -> bool {
+        let mut last_id: Option<DestructionCertId> = None;
+        for (i, cert) in self.certs.iter().enumerate() {
+            if cert.stream != self.stream || !cert.verify(self.audit_key) {
+                return false;
+            }
+            let expected_link = if i == 0 {
+                genesis_anchor(self.stream)
+            } else {
+                self.certs[i - 1].tag
+            };
+            if cert.prev_link != expected_link {
+                return false;
+            }
+            if let Some(id) = last_id {
+                if cert.id <= id {
+                    return false;
+                }
+            }
+            last_id = Some(cert.id);
+        }
+        for i in 0..self.certs.len() {
+            for j in (i + 1)..self.certs.len() {
+                if self.certs[i].range.overlaps(&self.certs[j].range) {
+                    return false;
+                }
+            }
+        }
+        true
     }
 }
 
@@ -673,10 +1309,39 @@ pub enum ConservationError {
     DeliveryNotPunctual { got: ByteRange, expected_base: u64 },
     ConsumeWithoutDelivery(ByteRange),
     DestroyRequiresWriteOff(ByteRange),
+    /// Holder-side destruction of material not in received custody
+    /// (already consumed, destroyed, or never delivered).
+    DestroyRequiresCustody(ByteRange),
+    /// The range was already certified destroyed (each burned byte closes
+    /// exactly once).
+    AlreadyDestroyed(ByteRange),
+    /// Two-person control violated at the ledger event: the same witness
+    /// signed twice.
+    WitnessesNotDistinct,
     IssuerConservationBroken(IssuerCounters),
     HolderConservationBroken(HolderCounters),
     CounterLogMismatch,
     EventNotIssuerSide(u64),
+    EventNotHolderSide(u64),
+    /// The event log's sequence numbers are not continuous from 1 — the log
+    /// is truncated, spliced, or forked; refuse to load.
+    EventSeqGap { got: u64, expected: u64 },
+    /// A resync event would move the holder pointer backward — a rewind,
+    /// which the ledger never takes (`ResyncRestamps`).
+    ResyncRewind { aligned_to: u64, pointer: u64 },
+    /// Runtime quarantine: a post-mutation conservation check failed and
+    /// every further mutation is refused until the operator intervenes.
+    LedgerPoisoned,
+    /// The stream is superseded: no further issue/dispatch (issuer) or
+    /// receive/consume (holder) on it (09 §3's lifecycle; R-03's burn rule).
+    LedgerSuperseded,
+    AlreadySuperseded,
+    /// A consumption slot at or behind the series watermark: replay or
+    /// reuse, refused with nothing applied.
+    ConsumptionBehindWatermark { got: (u32, u64), watermark: (u32, u64) },
+    /// A consumption slot that skips the watermark's next sequence —
+    /// out-of-ledger consumption (the silent-skips hazard's ledger form).
+    ConsumptionNotPunctual { got: (u32, u64), expected_seq: u64 },
 }
 
 impl fmt::Display for ConservationError {
@@ -706,10 +1371,37 @@ impl fmt::Display for ConservationError {
             ConservationError::DestroyRequiresWriteOff(r) => {
                 write!(f, "destroy requires prior write-off at {}", r)
             }
+            ConservationError::DestroyRequiresCustody(r) => {
+                write!(f, "destroy requires {} in received custody", r)
+            }
+            ConservationError::AlreadyDestroyed(r) => write!(f, "{} was already destroyed", r),
+            ConservationError::WitnessesNotDistinct => {
+                write!(f, "destruction refused: the two witnesses are not distinct")
+            }
             ConservationError::IssuerConservationBroken(c) => write!(f, "issuer conservation broken: {:?}", c),
             ConservationError::HolderConservationBroken(c) => write!(f, "holder conservation broken: {:?}", c),
             ConservationError::CounterLogMismatch => write!(f, "counters disagree with range sets"),
             ConservationError::EventNotIssuerSide(seq) => write!(f, "event {} not issuer-side", seq),
+            ConservationError::EventNotHolderSide(seq) => write!(f, "event {} not holder-side", seq),
+            ConservationError::EventSeqGap { got, expected } => {
+                write!(f, "event seq {} breaks log continuity (expected {})", got, expected)
+            }
+            ConservationError::ResyncRewind { aligned_to, pointer } => {
+                write!(f, "resync to {} would rewind pointer {}", aligned_to, pointer)
+            }
+            ConservationError::LedgerPoisoned => {
+                write!(f, "ledger poisoned: conservation broke; further mutations refused")
+            }
+            ConservationError::LedgerSuperseded => {
+                write!(f, "stream superseded: no further use of it")
+            }
+            ConservationError::AlreadySuperseded => write!(f, "stream already superseded"),
+            ConservationError::ConsumptionBehindWatermark { got, watermark } => {
+                write!(f, "consumption {:?} at or behind watermark {:?} — replay", got, watermark)
+            }
+            ConservationError::ConsumptionNotPunctual { got, expected_seq } => {
+                write!(f, "consumption {:?} skips the watermark (expected seq {})", got, expected_seq)
+            }
         }
     }
 }

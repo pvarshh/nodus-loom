@@ -13,8 +13,11 @@ use alloc::vec::Vec;
 /// One audit finding.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Discrepancy {
-    /// The issuer counts material the holder never received (in-flight or
-    /// lost) — resyncable: burn it.
+    /// The issuer counts a delivery the holder's ledger denies ever
+    /// receiving — a double-entry break (phantom ACK, or a holder ledger
+    /// that lost records). NOT resyncable by this library; route to the
+    /// audit process (09 §3). In-flight material is not this: it never
+    /// entered `acked` and is reported under `in_flight`.
     IssuerAhead { range: ByteRange },
     /// The holder's ledger shows a delivery the issuer never marked — a
     /// double-entry break (mislabeled media, or worse). NOT resyncable by
@@ -91,19 +94,29 @@ fn difference(a: &[ByteRange], b: &[ByteRange]) -> Vec<ByteRange> {
 }
 
 /// Reconcile the two ledgers of one stream (09 §3's audit).
+///
+/// The double-entry comparison is against the holder's EVER-received
+/// material (reserved ∪ consumed ∪ destroyed), not just its current
+/// reserved set: the holder spending material is normal operation, not a
+/// discrepancy — what the audit must catch is an issuer delivery the
+/// holder's ledger denies (or vice versa), consumption without a covering
+/// delivery (theft), and overlaps (reuse).
 pub fn reconcile(issuer: &IssuerLedger, holder: &HolderLedger) -> Reconciliation {
     let mut d: Vec<Discrepancy> = Vec::new();
     let issuer_acked = normalize(issuer.acked_ranges());
-    let holder_received = normalize(holder.received_ranges());
+    let mut ever = holder.received_ranges();
+    ever.extend(holder.consumed_ranges());
+    ever.extend(holder.destroyed_ranges());
+    let holder_ever_received = normalize(ever);
     let holder_consumed = normalize(holder.consumed_ranges());
 
-    for r in difference(&issuer_acked, &holder_received) {
+    for r in difference(&issuer_acked, &holder_ever_received) {
         d.push(Discrepancy::IssuerAhead { range: r });
     }
-    for r in difference(&holder_received, &issuer_acked) {
+    for r in difference(&holder_ever_received, &issuer_acked) {
         d.push(Discrepancy::HolderAhead { range: r });
     }
-    for r in difference(&holder_consumed, &holder_received) {
+    for r in difference(&holder_consumed, &holder_ever_received) {
         d.push(Discrepancy::UnauthorizedConsumption { range: r });
     }
     // Defense in depth: overlapping ranges must be structurally impossible
@@ -111,7 +124,7 @@ pub fn reconcile(issuer: &IssuerLedger, holder: &HolderLedger) -> Reconciliation
     // invariants are suspect.
     for (where_, set) in [
         ("issuer.acked", issuer_acked.as_slice()),
-        ("holder.received", holder_received.as_slice()),
+        ("holder.ever-received", holder_ever_received.as_slice()),
     ] {
         for w in set.windows(2) {
             if w[0].end() > w[1].base {
@@ -130,11 +143,15 @@ pub fn reconcile(issuer: &IssuerLedger, holder: &HolderLedger) -> Reconciliation
 /// Resync from ledger state (15 §4; `PadTapeRatchet.Resync`): align the
 /// holder forward to the issuer's pointer, burn the gap on BOTH ledgers,
 /// converge. Returns the outcome; conservation holds on both sides after a
-/// successful resync (property-tested).
+/// successful resync (property-tested). Refused on a superseded stream:
+/// the lifecycle has retired it (09 §3) — commission a new tape instead.
 pub fn resync_holder_to_issuer(
     holder: &mut HolderLedger,
     issuer: &mut IssuerLedger,
 ) -> Result<ResyncOutcome, ConservationError> {
+    if issuer.superseded() || holder.superseded() {
+        return Err(ConservationError::LedgerSuperseded);
+    }
     let issuer_next = issuer.next_offset();
     let holder_next = holder.next_offset();
     if issuer_next <= holder_next {
@@ -304,7 +321,10 @@ mod tests {
         assert!(cert.verify(key), "certificate verifies under the auditor key");
         // Consume then destroy: destruction of consumed material is refused.
         hold.consume(ByteRange::new(0, 32)).expect("consume");
-        assert!(matches!(hold.destroy(ByteRange::new(0, 32), &cert), Err(crate::ledger::DestructionError::RangeStillActive)));
+        assert!(matches!(
+            hold.destroy(ByteRange::new(0, 32), &cert),
+            Err(ConservationError::DestroyRequiresCustody(_))
+        ));
         // Issuer side: destroy requires prior write-off.
         assert!(matches!(
             iss.destroy(ByteRange::new(0, 32), &cert),
