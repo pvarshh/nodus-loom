@@ -27,19 +27,21 @@ impl Gf8 {
     }
 
     /// Carry-less multiplication with on-the-fly reduction.
+    ///
+    /// Constant-time form: exactly 8 iterations (no early exit on zero
+    /// operands — the loop count must not depend on the data), with every
+    /// accumulate and reduce step mask-selected rather than branched.
     pub fn mul(self, other: Gf8) -> Gf8 {
         let (mut a, mut b) = (self.0, other.0);
         let mut p: u8 = 0;
-        while b != 0 {
-            if b & 1 != 0 {
-                p ^= a;
-            }
-            let hi = a & 0x80;
+        let mut i = 0;
+        while i < 8 {
+            p ^= a & (b & 1).wrapping_neg();
+            let top = (a & 0x80) >> 7;
             a <<= 1;
-            if hi != 0 {
-                a ^= Gf8::REDUCE;
-            }
+            a ^= Gf8::REDUCE & top.wrapping_neg();
             b >>= 1;
+            i += 1;
         }
         Gf8(p)
     }
@@ -135,6 +137,35 @@ mod tests {
             for b in 1..=255u8 {
                 let prod = Gf8(a).mul(Gf8(b));
                 assert_eq!(prod.mul(Gf8(b).inverse()), Gf8(a));
+            }
+        }
+    }
+
+    /// The reference multiply: the plain branched early-exit form the
+    /// production mask-selected loop replaced. Exhaustive over all 65536
+    /// operand pairs — the rewrite may not change a single result.
+    fn mul_reference(a: u8, b: u8) -> u8 {
+        let (mut a, mut b) = (a, b);
+        let mut p: u8 = 0;
+        while b != 0 {
+            if b & 1 != 0 {
+                p ^= a;
+            }
+            let hi = a & 0x80;
+            a <<= 1;
+            if hi != 0 {
+                a ^= Gf8::REDUCE;
+            }
+            b >>= 1;
+        }
+        p
+    }
+
+    #[test]
+    fn mul_matches_branched_reference_exhaustively() {
+        for a in 0..=255u8 {
+            for b in 0..=255u8 {
+                assert_eq!(Gf8(a).mul(Gf8(b)).0, mul_reference(a, b), "a={a:#04x} b={b:#04x}");
             }
         }
     }

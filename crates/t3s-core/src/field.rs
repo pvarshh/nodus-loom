@@ -37,20 +37,24 @@ impl FieldElem {
     ///
     /// LSB-first shift-and-add over 128 iterations; each iteration keeps the
     /// running product fully reduced, so no 256-bit intermediate exists.
+    ///
+    /// Constant-time form (DD-22 access-flat): both per-bit steps are
+    /// mask-selected, not branched — the accumulator XOR and the reduction
+    /// XOR use an all-ones/all-zeros mask derived from the operand bit, so
+    /// the executed instruction sequence is identical for every operand
+    /// pair. (The first skeleton revision branched on the operand bits; the
+    /// differential test below pins the rewrite to the reference form.)
     pub fn mul(self, other: FieldElem) -> FieldElem {
         let mut acc: u128 = 0;
         let mut a = self.0;
         let b = other.0;
         let mut i = 0;
         while i < 128 {
-            if (b >> i) & 1 == 1 {
-                acc ^= a;
-            }
+            // bit.wrapping_neg(): 0 -> 0, 1 -> all-ones (mask select).
+            acc ^= a & ((b >> i) & 1).wrapping_neg();
             let top = a >> 127;
             a <<= 1;
-            if top == 1 {
-                a ^= FieldElem::REDUCE_LOW;
-            }
+            a ^= top.wrapping_neg() & FieldElem::REDUCE_LOW;
             i += 1;
         }
         FieldElem(acc)
@@ -143,6 +147,42 @@ mod tests {
         for _ in 0..50 {
             let e = FieldElem(rng.next());
             assert_eq!(FieldElem::from_be_bytes(&e.to_be_bytes()), e);
+        }
+    }
+
+    /// The reference multiply: the plain branched shift-and-XOR form. The
+    /// production `mul` is the mask-selected constant-time rewrite; this
+    /// pins them to identical outputs (the rewrite may not change results).
+    fn mul_reference(self_: u128, other: u128) -> u128 {
+        let mut acc: u128 = 0;
+        let mut a = self_;
+        let b = other;
+        for i in 0..128 {
+            if (b >> i) & 1 == 1 {
+                acc ^= a;
+            }
+            let top = a >> 127;
+            a <<= 1;
+            if top == 1 {
+                a ^= FieldElem::REDUCE_LOW;
+            }
+        }
+        acc
+    }
+
+    #[test]
+    fn mul_matches_branched_reference_over_random_operands() {
+        let mut rng = Xs(0xfeed_beef_1234_0007);
+        // Corner operands first.
+        let corners = [0u128, 1, 2, FieldElem::REDUCE_LOW, 1u128 << 127, u128::MAX];
+        for &a in &corners {
+            for &b in &corners {
+                assert_eq!(FieldElem(a).mul(FieldElem(b)).0, mul_reference(a, b));
+            }
+        }
+        for _ in 0..2000 {
+            let (a, b) = (rng.next(), rng.next());
+            assert_eq!(FieldElem(a).mul(FieldElem(b)).0, mul_reference(a, b));
         }
     }
 }
