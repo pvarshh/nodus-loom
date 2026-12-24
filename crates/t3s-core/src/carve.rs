@@ -84,13 +84,16 @@ impl SessionCarve {
             crate::mac::Direction::Send => &mut self.tagpad_send,
             crate::mac::Direction::Recv => &mut self.tagpad_recv,
         };
-        let key_bytes = pad.take(32).ok_or(CarveError::KeyCarveTooShort)?;
+        let mut key_bytes = pad.take(32).ok_or(CarveError::KeyCarveTooShort)?;
         if key_bytes.bytes.len() < 32 {
             return Err(CarveError::KeyCarveTooShort);
         }
         let a = FieldElem::from_be_bytes(key_bytes.bytes[0..16].try_into().expect("16 bytes"));
         let b = FieldElem::from_be_bytes(key_bytes.bytes[16..32].try_into().expect("16 bytes"));
         let key = AffineKey { a, b };
+        // The key's caller-side copy is erased; the stream's storage copy was
+        // erased at carve time. Hash keys are session-scoped material (07 §3).
+        key_bytes.erase();
         let rest = core::mem::replace(pad, PadStream::new(self.stream_id, Box::from(&[][..])));
         Ok(SessionMac::new(key, rest, direction))
     }

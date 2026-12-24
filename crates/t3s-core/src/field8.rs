@@ -165,7 +165,13 @@ mod tests {
     fn mul_matches_branched_reference_exhaustively() {
         for a in 0..=255u8 {
             for b in 0..=255u8 {
-                assert_eq!(Gf8(a).mul(Gf8(b)).0, mul_reference(a, b), "a={a:#04x} b={b:#04x}");
+                assert_eq!(
+                    Gf8(a).mul(Gf8(b)).0,
+                    mul_reference(a, b),
+                    "mismatch at a={:04x} b={:04x}",
+                    a,
+                    b
+                );
             }
         }
     }

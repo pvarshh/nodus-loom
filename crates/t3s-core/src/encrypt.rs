@@ -52,7 +52,9 @@ impl OtpCryptor {
     }
 
     /// Burn `bytes` of allowance (resync: align forward, destroy the gap —
-    /// the burned pad is erased exactly as consumed pad is).
+    /// the burned pad is erased exactly as consumed pad is). The scratch
+    /// sink that absorbs the XOR is zeroed afterwards: it would otherwise
+    /// hold the burned pad bytes on the stack.
     pub fn skip(&mut self, bytes: u64) -> Option<()> {
         let mut sink = [0u8; 64];
         let mut left = bytes;
@@ -60,6 +62,7 @@ impl OtpCryptor {
             let chunk = left.min(sink.len() as u64) as usize;
             self.stream.xor_into(&mut sink[..chunk])?;
             left -= chunk as u64;
+            crate::pad::erase_bytes(&mut sink);
         }
         Some(())
     }

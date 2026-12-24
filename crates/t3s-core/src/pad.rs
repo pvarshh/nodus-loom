@@ -46,11 +46,36 @@ impl fmt::Display for StreamId {
 /// until the consumer finishes with it — zeroing on drop here would destroy
 /// exactly the material the consumer still needs. A dedicated zeroize-on-
 /// consume wrapper is a hardening-wave item (IMPL-NOTES row 1).
+///
+/// Consumers who are DONE with a slice should call [`PadSlice::erase`] before
+/// dropping it: `Drop` on this struct cannot zeroize (both endpoints of the
+/// workspace move `bytes` into a fresh `PadStream`), so an erased call is the
+/// in-crate way to keep pad material out of freed heap. [`SessionMac`]
+/// erases internally; external callers (KDC tag pads, ledger audit pads)
+/// should do the same at their wave.
 #[derive(Debug)]
 pub struct PadSlice {
     /// The stream offset this slice was carved at (the ledger's record).
     pub offset: u64,
     pub bytes: Box<[u8]>,
+}
+
+impl PadSlice {
+    /// Overwrite the handed-out copy with zeros (software erasure; the
+    /// hardware-erasure premise is unchanged — see the crate erasure note).
+    pub fn erase(&mut self) {
+        for b in self.bytes.iter_mut() {
+            *b = 0;
+        }
+    }
+}
+
+/// Overwrite any pad-derived buffer with zeros (stack temporaries, sinks).
+/// The crate's one erasure primitive: ordinary stores, no fixed addresses.
+pub fn erase_bytes(buf: &mut [u8]) {
+    for b in buf.iter_mut() {
+        *b = 0;
+    }
 }
 
 /// A delivered pad stream under monotone consumption.
@@ -59,6 +84,11 @@ pub struct PadSlice {
 /// only unconsumed material. `next_offset` is the byte index of the next
 /// unconsumed byte and is the value both ledgers track (09 §3's
 /// issuer/holder pointers).
+///
+/// Dropping the stream erases everything still unconsumed — a destroyed or
+/// superseded stream (resync, epoch retirement, ledger write-off) leaves no
+/// pad material in freed heap. This is software erasure; the deployment
+/// premise stays hardware-enforced erasure (see the crate erasure note).
 #[derive(Debug)]
 pub struct PadStream {
     id: StreamId,
@@ -66,6 +96,14 @@ pub struct PadStream {
     next: u64,
     /// Bytes erased behind the pointer since construction (for audits).
     erased_so_far: u64,
+}
+
+impl Drop for PadStream {
+    fn drop(&mut self) {
+        for b in self.buf.iter_mut() {
+            *b = 0;
+        }
+    }
 }
 
 impl PadStream {
@@ -120,28 +158,34 @@ impl PadStream {
     /// 128-bit chunks: the XOR path is three memory streams (pad read,
     /// data read, data write) — the cost model of 29 §2's corrected kernel
     /// (~10 GB/s single core). Line-rate scaling is a bench concern
-    /// (`benches/pad_throughput.rs`), not a semantic one.
+    /// (`benches/pad_throughput.rs`), not a semantic one. The chunked loop
+    /// uses `chunks_exact` (no per-block bounds checks) and accesses are
+    /// strictly sequential — content-flat by construction (DD-22).
     pub fn xor_into(&mut self, data: &mut [u8]) -> Option<()> {
         let start = self.next as usize;
-        if self.remaining() < data.len() as u64 {
+        let len = data.len();
+        if self.remaining() < len as u64 {
             return None;
         }
-        let mut i = 0;
-        while i + 16 <= data.len() {
-            let pad = u128::from_be_bytes(self.buf[start + i..start + i + 16].try_into().ok()?);
-            let d = u128::from_be_bytes(data[i..i + 16].try_into().ok()?);
-            data[i..i + 16].copy_from_slice(&(pad ^ d).to_be_bytes());
-            i += 16;
+        let (full, tail) = data.split_at_mut(len - len % 16);
+        let pad_full = &self.buf[start..start + len - len % 16];
+        for (d, p) in full.chunks_exact_mut(16).zip(pad_full.chunks_exact(16)) {
+            let mut db = [0u8; 16];
+            let mut pb = [0u8; 16];
+            db.copy_from_slice(d);
+            pb.copy_from_slice(p);
+            let x = u128::from_be_bytes(db) ^ u128::from_be_bytes(pb);
+            d.copy_from_slice(&x.to_be_bytes());
         }
-        while i < data.len() {
-            data[i] ^= self.buf[start + i];
-            i += 1;
+        let pad_tail = &self.buf[start + len - len % 16..start + len];
+        for (d, p) in tail.iter_mut().zip(pad_tail) {
+            *d ^= *p;
         }
-        for b in &mut self.buf[start..start + data.len()] {
+        for b in &mut self.buf[start..start + len] {
             *b = 0;
         }
-        self.next += data.len() as u64;
-        self.erased_so_far += data.len() as u64;
+        self.next += len as u64;
+        self.erased_so_far += len as u64;
         Some(())
     }
 }
