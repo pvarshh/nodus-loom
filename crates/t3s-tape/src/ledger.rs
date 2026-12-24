@@ -1146,7 +1146,10 @@ impl HolderLedger {
         if !self.counters.conservation_holds() {
             return Err(ConservationError::HolderConservationBroken(self.counters));
         }
-        if self.received.total() != self.counters.received
+        // The live `received` set is the RESERVED material (consumption and
+        // destruction subtract from it); the counters are cumulative. Each
+        // set must match its own counter exactly.
+        if self.received.total() != self.counters.reserved
             || self.consumed.total() != self.counters.consumed
             || self.destroyed.total() != self.counters.destroyed
         {

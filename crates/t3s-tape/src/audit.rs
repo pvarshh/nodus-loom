@@ -103,6 +103,13 @@ pub fn audit_report(issuer: &IssuerLedger, holder: &HolderLedger) -> String {
         if issuer.check_conservation().is_ok() { "OK" } else { "BROKEN" },
         if holder.check_conservation().is_ok() { "OK" } else { "BROKEN" },
     ));
+    let records = holder.consumption_records();
+    s.push_str(&format!(
+        "  compromise accounting (09 §1.1): {} consumption event(s), {} byte(s) countable (bounded by issued {})\n",
+        records.len(),
+        holder.counters.consumed,
+        issuer.counters.issued
+    ));
     s
 }
 
