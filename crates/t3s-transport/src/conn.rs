@@ -61,6 +61,12 @@ pub struct Budgets {
     dead: bool,
 }
 
+impl Default for Budgets {
+    fn default() -> Budgets {
+        Budgets::new(LinkGuard::default())
+    }
+}
+
 impl Budgets {
     pub fn new(guard: LinkGuard) -> Budgets {
         Budgets { guard, bad_frames: 0, resyncs: 0, next_req_id: 1, dead: false }
@@ -219,6 +225,9 @@ pub fn dispatch_buffer(
     buf: &[u8],
     mut reply_stream: Option<&mut impl ReadWrite>,
 ) -> Result<ConnEvent, ConnError> {
+    if budgets.is_dead() {
+        return Err(ConnError::BudgetExhausted { bad_frames: budgets.bad_frames(), resyncs: budgets.resyncs() });
+    }
     let (frame, tag) = match decode_frame(buf) {
         Ok(x) => x,
         Err(_) => return Err(budgets.note_bad()),
@@ -275,6 +284,13 @@ pub fn reconnect(
     let req = resync::encode_resync_req(session, req_id).map_err(ConnError::Session)?;
     write_frame(stream, &req)?;
     budgets.note_resync()?;
+    // The returned report describes the WHOLE exchange: the burns
+    // accumulated across every resync frame handled while waiting (a
+    // concurrent peer req is often where this side's own alignment
+    // happens), the peer state from the ack (the freshest view).
+    let mut total_burned_tagpad = 0u64;
+    let mut total_burned_otp = 0u64;
+    let mut any_aligned = false;
     loop {
         let buf = read_frame(stream)?;
         let (frame, tag) = match decode_frame(&buf) {
@@ -291,8 +307,20 @@ pub fn reconnect(
             FrameType::ResyncReq | FrameType::ResyncAck => {
                 let report = resync::handle_resync_frame(session, frame, tag).map_err(ConnError::Session)?;
                 budgets.note_resync()?;
+                total_burned_tagpad += report.burned_tagpad;
+                total_burned_otp += report.burned_otp;
+                any_aligned |= report.aligned;
                 match report.frame {
-                    ResyncFrame::Ack if report.req_id == req_id => return Ok(report),
+                    ResyncFrame::Ack if report.req_id == req_id => {
+                        return Ok(ResyncReport {
+                            frame: ResyncFrame::Ack,
+                            req_id,
+                            peer: report.peer,
+                            burned_tagpad: total_burned_tagpad,
+                            burned_otp: total_burned_otp,
+                            aligned: any_aligned,
+                        })
+                    }
                     ResyncFrame::Ack => {
                         // A verified ack for a request this side did not
                         // send: peer confusion — strike and keep waiting

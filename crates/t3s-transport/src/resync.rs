@@ -44,7 +44,9 @@ use crate::wire::{decode_frame, encode_frame, Frame, FrameType};
 /// The ledger-state block one resync frame carries:
 /// `req_id u32 ‖ send_total u32 ‖ send_otp_off u64 ‖ recv_total u32 ‖
 ///  recv_otp_off u64` — little-endian, fixed width, no trailing bytes.
-pub const STATE_BLOCK_LEN: usize = 4 + 4 + 8 + 4 + 8;
+pub const STATE_BLOCK_LEN: usize = 4 + STATE_LEN;
+/// The state block without the req_id prefix.
+const STATE_LEN: usize = 4 + 8 + 4 + 8;
 
 /// One endpoint's ledger state (the counters ARE the ledger pointers, spec
 /// §5 — `send_total` positions the send tagpad at `send_total·16`).
@@ -69,7 +71,7 @@ impl LedgerState {
     }
 
     fn decode(buf: &[u8]) -> Result<LedgerState, SessionError> {
-        if buf.len() != STATE_BLOCK_LEN {
+        if buf.len() != STATE_LEN {
             return Err(SessionError::BadResyncPayload);
         }
         Ok(LedgerState {
@@ -154,6 +156,35 @@ fn encode_resync_frame(session: &mut Session, frame_type: FrameType, req_id: u32
     Ok(encode_frame(&frame, &tag))
 }
 
+/// Align THIS side forward from the PEER's ledger state — the in-process
+/// form (tests, and callers that hold both endpoints). Same burn-forward
+/// semantics as the wire path; never rewinds.
+pub fn resync_to_peer_counts(session: &mut Session, peer: LedgerState) -> Result<ResyncReport, SessionError> {
+    let mpe = session.msgs_per_epoch();
+    let expected = session.total_accepted();
+    let mut burned_tagpad = 0u64;
+    let mut aligned = false;
+    if peer.send_total > expected {
+        let gap_msgs = (peer.send_total - expected) as u64;
+        // One bounded burn: PadStream::take checks remaining BEFORE any
+        // allocation, so a hostile oversized gap is a clean exhaustion
+        // error, never a giant buffer and never a partial burn.
+        session
+            .mac_recv_mut()
+            .burn(gap_msgs as usize * crate::session::TAG_BYTES_PER_MESSAGE)
+            .ok_or(SessionError::TagpadExhausted)?;
+        burned_tagpad = gap_msgs * crate::session::TAG_BYTES_PER_MESSAGE as u64;
+        session.recv_guard_mut().skip_to(peer.send_total, mpe)?;
+        aligned = true;
+    }
+    let otp_gap = peer.send_otp_offset.saturating_sub(session.otp_recv_offset());
+    if otp_gap > 0 {
+        session.otp_recv_mut().skip(otp_gap).ok_or(SessionError::OtpExhausted)?;
+        aligned = true;
+    }
+    Ok(ResyncReport { frame: ResyncFrame::Ack, req_id: 0, peer, burned_tagpad, burned_otp: otp_gap, aligned })
+}
+
 /// Handle one inbound resync frame: strict-parse, verify under the shared
 /// audit counter, THEN align forward where behind. Rejection paths move no
 /// state except the audit-pad slice a failed verify burns (the same
@@ -192,32 +223,10 @@ pub fn handle_resync_frame(
     if !ok {
         return Err(SessionError::BadAuditTag);
     }
-    // Align MY RECV side to the peer's SEND counts (they sent more than I
-    // accepted ⟹ I am behind ⟹ burn the gap forward). The peer's RECV counts
-    // describe THEIR recv side — my send pad is already spent by definition;
-    // nothing to burn here, but the numbers ride home for the ledger.
-    let mpe = session.msgs_per_epoch();
-    let expected = session.total_accepted();
-    let mut burned_tagpad = 0u64;
-    let mut aligned = false;
-    if peer.send_total > expected {
-        let gap_msgs = (peer.send_total - expected) as u64;
-        for _ in 0..gap_msgs {
-            session
-                .mac_recv_mut()
-                .burn(crate::session::TAG_BYTES_PER_MESSAGE)
-                .ok_or(SessionError::TagpadExhausted)?;
-        }
-        burned_tagpad = gap_msgs * crate::session::TAG_BYTES_PER_MESSAGE as u64;
-        session.recv_guard_mut().skip_to(peer.send_total, mpe)?;
-        aligned = true;
-    }
-    let otp_gap = peer.send_otp_offset.saturating_sub(session.otp_recv_offset());
-    if otp_gap > 0 {
-        session.otp_recv_mut().skip(otp_gap).ok_or(SessionError::OtpExhausted)?;
-        aligned = true;
-    }
-    Ok(ResyncReport { frame: resync_frame, req_id, peer, burned_tagpad, burned_otp: otp_gap, aligned })
+    let mut report = resync_to_peer_counts(session, peer)?;
+    report.frame = resync_frame;
+    report.req_id = req_id;
+    Ok(report)
 }
 
 /// Answer an inbound `ResyncReq`: verify/apply it, then emit the ack. This

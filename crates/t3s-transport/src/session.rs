@@ -326,8 +326,14 @@ pub struct Session {
     send: SendGuard,
     recv: RecvGuard,
     tier_byte: u8,
-    /// The carve's leftover audit pad (ledger-event MACs) and prep slice.
-    pub audit_pad: PadStream,
+    /// The carve's audit pad, split POSITIONALLY per side (the same
+    /// positional rule as the OTP allowance): one half carries THIS side's
+    /// audit emissions (resync requests/acks, destruction certs), the other
+    /// half carries the PEER's. The split is what lets both endpoints emit
+    /// audit MACs concurrently without colliding on one cursor — each
+    /// verifies peer frames from the peer's own half.
+    my_audit: PadStream,
+    peer_audit: PadStream,
     pub prep: Option<PadStream>,
 }
 
@@ -361,6 +367,19 @@ impl Session {
             Side::Initiator => (otp_ab, otp_ba),
             Side::Responder => (otp_ba, otp_ab),
         };
+        // Positional per-side split of the audit pad (see the field docs):
+        // the initiator signs from the FIRST half, the responder from the
+        // second; each verifies the peer from the peer's own half. Both
+        // sides derive the split from identical bytes.
+        let audit_total = carve.audit_pad.remaining() as usize;
+        let half = audit_total / 2;
+        let first = carve.audit_pad.take(half).ok_or(SessionError::TagpadExhausted)?;
+        let first_half = PadStream::new(stream_id, first.bytes);
+        let second_half = carve.audit_pad;
+        let (my_audit, peer_audit) = match side {
+            Side::Initiator => (first_half, second_half),
+            Side::Responder => (second_half, first_half),
+        };
         Ok(Session {
             stream_id,
             side,
@@ -371,9 +390,21 @@ impl Session {
             send: SendGuard::new(msgs_per_epoch),
             recv: RecvGuard::new(msgs_per_epoch),
             tier_byte,
-            audit_pad: carve.audit_pad,
+            my_audit,
+            peer_audit,
             prep: carve.prep,
         })
+    }
+
+    /// This side's audit-pad cursor (the half it signs from).
+    pub fn audit_pad(&self) -> &PadStream {
+        &self.my_audit
+    }
+
+    /// (my audit cursor, the peer's audit cursor) — both move only forward;
+    /// a driver that keeps transcripts can assert the crosswise lockstep.
+    pub fn audit_offsets(&self) -> (u64, u64) {
+        (self.my_audit.next_offset(), self.peer_audit.next_offset())
     }
 
     pub fn side(&self) -> Side {
@@ -487,7 +518,9 @@ impl Session {
                 if new_tier > crate::wire::TIER_PLAINTEXT_LOUD {
                     return Err(SessionError::TierOutOfRange { got: new_tier });
                 }
-                if new_tier < self.tier_byte {
+                if new_tier > self.tier_byte {
+                    // Down the ladder = toward the louder label: applied
+                    // loudly (the caller surfaces the change).
                     let from = self.tier_byte;
                     self.tier_byte = new_tier;
                     Ok(RecvOutcome::TierChanged { from, to: new_tier })
@@ -496,6 +529,8 @@ impl Session {
                     // re-announce after reconnecting); not a state change.
                     Ok(RecvOutcome::TierChanged { from: self.tier_byte, to: self.tier_byte })
                 } else {
+                    // Up the ladder = a quieter tier: refused. Moving up is
+                    // an establishment act, never an in-session announce.
                     Err(SessionError::TierNotADowngrade { got: new_tier, current: self.tier_byte })
                 }
             }
@@ -557,14 +592,17 @@ impl Session {
     }
 
     /// Send a TierAnnounce (15 §6): the ladder downgrades labels loudly,
-    /// never silently. Consumes a punctual slot on this direction (MAC-only
-    /// payload — the announce is integrity, not secrecy). Upgrades are
-    /// refused: labels move down; moving up is an establishment act.
+    /// never silently. Tier bytes RISE down the ladder (0 ring … 4
+    /// plaintext-loud), so a downgrade is `new_tier >= tier_byte` — the
+    /// announce moves the label DOWN (louder), and an announce toward a
+    /// QUIETER tier is refused: labels move down; moving up is an
+    /// establishment act. Consumes a punctual slot on this direction
+    /// (MAC-only payload — the announce is integrity, not secrecy).
     pub fn announce_tier(&mut self, new_tier: u8) -> Result<Vec<u8>, SessionError> {
         if new_tier > crate::wire::TIER_PLAINTEXT_LOUD {
             return Err(SessionError::TierOutOfRange { got: new_tier });
         }
-        if new_tier > self.tier_byte {
+        if new_tier < self.tier_byte {
             return Err(SessionError::TierNotADowngrade { got: new_tier, current: self.tier_byte });
         }
         let seq = self.send.consume_slot()?;
@@ -599,22 +637,22 @@ impl Session {
         }
     }
 
-    /// Sign with the next audit-pad slice (the shared global order).
+    /// Sign with the next slice of THIS side's audit half.
     pub(crate) fn audit_sign(&mut self, blocks: &[t3s_core::field::FieldElem]) -> Option<t3s_core::mac::Tag> {
-        let pad = self.audit_pad.take(TAG_BYTES_PER_MESSAGE)?;
+        let pad = self.my_audit.take(TAG_BYTES_PER_MESSAGE)?;
         let mut p = [0u8; 16];
         p.copy_from_slice(&pad.bytes);
         Some(self.audit_key().sign_folded(blocks, t3s_core::mac::Tag(p)))
     }
 
-    /// Verify with the next audit-pad slice. The slice burns either way
-    /// (same one-time discipline as data tags).
+    /// Verify with the next slice of the PEER's audit half. The slice burns
+    /// either way (same one-time discipline as data tags).
     pub(crate) fn audit_verify(
         &mut self,
         blocks: &[t3s_core::field::FieldElem],
         tag: &t3s_core::mac::Tag,
     ) -> Option<bool> {
-        let pad = self.audit_pad.take(TAG_BYTES_PER_MESSAGE)?;
+        let pad = self.peer_audit.take(TAG_BYTES_PER_MESSAGE)?;
         let mut p = [0u8; 16];
         p.copy_from_slice(&pad.bytes);
         Some(self.audit_key().verify_folded(blocks, t3s_core::mac::Tag(p), tag))
