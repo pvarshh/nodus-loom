@@ -26,9 +26,26 @@
 //! * perfect secrecy below `privacy` shares (constructive: a mask solution
 //!   matching any target secret exists);
 //! * grace-window equivocation dimension = `recover − m` for `privacy < m <
-//!   recover` (the linear-algebra form of Yamamoto's bound);
+//!   recover` (the linear-algebra form of Yamamoto's bound) — measured by
+//!   the [`codec::measured_grace_equivocation`] harness and checked against
+//!   the [`codec::grace_leak_profile`] closed form (OQ-21's acceptance);
 //! * the overhead identities: total share bytes = n/(ℓ−t)× (Yamamoto) and
-//!   n/ℓ× (direct) the secret size — `ramp_overhead_log`.
+//!   n/ℓ× (direct) the secret size — `ramp_overhead_log`;
+//! * the F-06 dispersal recovery count/probability
+//!   (`ramp_dispersal_recovery_count`/`_prob`): over all 2ⁿ channel-outcome
+//!   patterns, recoverable outcomes number exactly
+//!   `2ⁿ − Σ_{j<threshold} C(n,j)` — mirrored with an exact formula check
+//!   in `tests/invariants.rs`.
+//!
+//! # Storage lifecycle (11 §3/§4)
+//!
+//! * Proactive re-sharing: [`codec::YamamotoRamp::reshare`] (and the direct
+//!   ramp's) renews shares with fresh masks and no secret present; the
+//!   client's per-share WC-MAC tags are period-bound, so cross-period
+//!   share mixing is a loud rejection, not silent garbage.
+//! * Repair, three routes (11 §4): [`codec::YamamotoRamp::repair_share_masked`]
+//!   (IT-secure, masked contributions, no assembly), [`codec::YamamotoRamp::repair_by_assembly`]
+//!   (hazard-window, documented), and origin re-upload (plain `encode`).
 //!
 //! # Entropy
 //!
@@ -41,8 +58,13 @@
 pub mod client;
 pub mod codec;
 
-pub use codec::{DirectRamp, DispersalError, IdaCodec, YamamotoRamp};
-pub use client::{CodecKind, DispersalClient, Jurisdiction, Manifest, ProviderRef, ShareLocator};
+pub use codec::{
+    kernel_basis, grace_leak_profile, measured_grace_equivocation, null_space_dim, DirectRamp,
+    DispersalError, GraceLeak, IdaCodec, RampSolver, YamamotoRamp,
+};
+pub use client::{
+    CodecKind, DispersalClient, Jurisdiction, Manifest, ManifestSeal, ProviderRef, ShareLocator,
+};
 
 // The crate uses `alloc` paths throughout (Vec) while staying std-free in
 // spirit; declare the alloc crate explicitly.
