@@ -1,0 +1,5 @@
+/target
+# Cargo.lock IS committed (dependency pinning for parallel workers).
+# Scratch and machine-local artifacts stay out of the repo:
+*.swp
+.DS_Store

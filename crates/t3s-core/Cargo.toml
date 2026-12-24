@@ -1,0 +1,10 @@
+[package]
+name = "t3s-core"
+version.workspace = true
+edition.workspace = true
+description = "t3s data path: GF(2^128), the affine WC-MAC family, pad streams, session carve"
+
+[dependencies]
+# Intentionally empty. The entire data path is this crate's own code:
+# XOR over delivered pads, universal hashing over GF(2^128), positional
+# carving. No cryptographic crates, ever (DD-1, 28 §2).

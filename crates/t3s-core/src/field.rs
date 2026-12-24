@@ -1,0 +1,148 @@
+//! GF(2^128) — the field the Lean WC-MAC theorems are parametric over.
+//!
+//! Representation: a `u128` whose bit `i` is the coefficient of `x^i`
+//! (polynomial basis). Addition and subtraction are both XOR. Multiplication
+//! is carry-less multiplication reduced by the irreducible polynomial
+//! `x^128 + x^7 + x^2 + x + 1` — the standard GHASH-class choice; bit order is
+//! the plain polynomial basis (NOT GCM's reflected order), so the reduction
+//! constant on a left-shift overflow is `0x87` = x^7 + x^2 + x + 1.
+//!
+//! Field choice rationale: `ItPrimitives.AffineMac` proves the affine family
+//! strongly universal over any field F with forgery ≤ 1/|F|; instantiating
+//! F = GF(2^128) gives the 2^-128 rung of 07 §3's ladder (GF(2^64) would give
+//! 2^-64). Multiplication is table-free and branch-free per bit — a deliberate
+//! constant-time-by-construction choice (DD-22's access-flat discipline); a
+//! table-driven specialist optimization must preserve it and re-run the
+//! property tests below.
+
+/// An element of GF(2^128) in polynomial basis.
+#[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, Default)]
+pub struct FieldElem(pub u128);
+
+impl FieldElem {
+    pub const ZERO: FieldElem = FieldElem(0);
+    pub const ONE: FieldElem = FieldElem(1);
+
+    /// `x^7 + x^2 + x + 1` — the low part of the irreducible polynomial
+    /// `x^128 + x^7 + x^2 + x + 1`; XOR this when a product's `x^128`
+    /// coefficient shifts out during reduction.
+    pub const REDUCE_LOW: u128 = 0x87;
+
+    /// Field addition (= subtraction): XOR.
+    pub fn xor(self, other: FieldElem) -> FieldElem {
+        FieldElem(self.0 ^ other.0)
+    }
+
+    /// Carry-less multiplication, reduced mod `x^128 + x^7 + x^2 + x + 1`.
+    ///
+    /// LSB-first shift-and-add over 128 iterations; each iteration keeps the
+    /// running product fully reduced, so no 256-bit intermediate exists.
+    pub fn mul(self, other: FieldElem) -> FieldElem {
+        let mut acc: u128 = 0;
+        let mut a = self.0;
+        let b = other.0;
+        let mut i = 0;
+        while i < 128 {
+            if (b >> i) & 1 == 1 {
+                acc ^= a;
+            }
+            let top = a >> 127;
+            a <<= 1;
+            if top == 1 {
+                a ^= FieldElem::REDUCE_LOW;
+            }
+            i += 1;
+        }
+        FieldElem(acc)
+    }
+
+    pub fn from_be_bytes(bytes: &[u8; 16]) -> FieldElem {
+        FieldElem(u128::from_be_bytes(*bytes))
+    }
+
+    pub fn to_be_bytes(self) -> [u8; 16] {
+        self.0.to_be_bytes()
+    }
+}
+
+impl core::ops::Add for FieldElem {
+    type Output = FieldElem;
+    fn add(self, other: FieldElem) -> FieldElem {
+        self.xor(other)
+    }
+}
+
+impl core::ops::Mul for FieldElem {
+    type Output = FieldElem;
+    fn mul(self, other: FieldElem) -> FieldElem {
+        FieldElem::mul(self, other)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A tiny deterministic xorshift for *test* inputs only. Test vectors and
+    /// property-test inputs never need entropy quality; production key
+    /// material comes exclusively from a [`t3s-establish`] `KeySource`.
+    struct Xs(u64);
+    impl Xs {
+        fn next(&mut self) -> u128 {
+            let mut x = self.0;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.0 = x;
+            // Two draws widen 64 bits to 128.
+            let hi = self.0;
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            self.0 = x;
+            ((hi as u128) << 64) | (self.0 as u128)
+        }
+    }
+
+    #[test]
+    fn generator_satisfies_x128_reduction() {
+        // x = 0b10 (bit 1). x^128 must reduce to x^7 + x^2 + x + 1 = 0x87.
+        let x = FieldElem(2);
+        let mut acc = FieldElem::ONE;
+        for _ in 0..128 {
+            acc = acc.mul(x);
+        }
+        assert_eq!(acc, FieldElem(FieldElem::REDUCE_LOW));
+        // And directly: x^127 · x = x^128.
+        assert_eq!(FieldElem(1u128 << 127).mul(x), FieldElem(FieldElem::REDUCE_LOW));
+    }
+
+    #[test]
+    fn field_axioms_over_random_elements() {
+        let mut rng = Xs(0x5eed_1234_abcd_0001);
+        for _ in 0..200 {
+            let a = FieldElem(rng.next());
+            let b = FieldElem(rng.next());
+            let c = FieldElem(rng.next());
+            // commutativity + identity + annihilation
+            assert_eq!(a.mul(b), b.mul(a));
+            assert_eq!(a.mul(FieldElem::ONE), a);
+            assert_eq!(a.mul(FieldElem::ZERO), FieldElem::ZERO);
+            // associativity and distributivity (the field property the SU2
+            // proof leans on)
+            assert_eq!(a.mul(b).mul(c), a.mul(b.mul(c)));
+            assert_eq!(a.mul(b.xor(c)), a.mul(b).xor(a.mul(c)));
+            // add = sub
+            assert_eq!(a.xor(b).xor(b), a);
+        }
+    }
+
+    #[test]
+    fn byte_roundtrip() {
+        let mut rng = Xs(99);
+        for _ in 0..50 {
+            let e = FieldElem(rng.next());
+            assert_eq!(FieldElem::from_be_bytes(&e.to_be_bytes()), e);
+        }
+    }
+}

@@ -1,0 +1,35 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/t3s-core",
+    "crates/t3s-tape",
+    "crates/t3s-establish",
+    "crates/t3s-groups",
+    "crates/t3s-dispersal",
+    "crates/t3s-transport",
+    "crates/t3s-cli",
+    "benches",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+# Internal seams — the only allowed cross-crate edges (see docs/IMPL-NOTES.md).
+t3s-core = { path = "crates/t3s-core" }
+t3s-tape = { path = "crates/t3s-tape" }
+t3s-establish = { path = "crates/t3s-establish" }
+t3s-groups = { path = "crates/t3s-groups" }
+t3s-dispersal = { path = "crates/t3s-dispersal" }
+t3s-transport = { path = "crates/t3s-transport" }
+
+# External dependencies. The data path carries NONE of these: every
+# information-theoretic primitive is hand-implemented in t3s-core and
+# t3s-dispersal (DD-1; 28 §2 "no cryptographic crates"). Entropy enters only
+# behind t3s-establish's KeySource trait; benchmarks use criterion.
+getrandom = "0.3"     # OS CSPRNG behind the KeySource trait (t3s-establish, t3s-cli)
+criterion = "0.5"     # benches only
+
+[profile.release]
+opt-level = 3
