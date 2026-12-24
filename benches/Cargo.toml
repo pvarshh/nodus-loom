@@ -1,0 +1,36 @@
+[package]
+name = "t3s-benches"
+version.workspace = true
+edition.workspace = true
+description = "Criterion benchmarks for the t3s data path and protocol spans"
+publish = false
+
+[dependencies]
+t3s-core = { workspace = true }
+t3s-establish = { workspace = true }
+t3s-groups = { workspace = true }
+t3s-dispersal = { workspace = true }
+t3s-transport = { workspace = true }
+
+[dev-dependencies]
+criterion = { workspace = true }
+
+[[bench]]
+name = "pad_throughput"
+harness = false
+
+[[bench]]
+name = "mac_rate"
+harness = false
+
+[[bench]]
+name = "handshake"
+harness = false
+
+[[bench]]
+name = "dispersal"
+harness = false
+
+[[bench]]
+name = "groups"
+harness = false
