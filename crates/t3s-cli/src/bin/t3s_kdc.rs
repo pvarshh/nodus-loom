@@ -81,14 +81,6 @@ fn main() {
     let state_dir = arg(&args, "--state-dir").map(PathBuf::from);
 
     let is_coordinator = node_index.map(|i| i == 0).unwrap_or(true);
-    if !is_coordinator && peer_addrs.is_empty() {
-        // A peer with no coordinator address to expect is a config error —
-        // it will never be bridged.
-        t3s_cli::usage(
-            "t3s-kdc",
-            "[--port P] [--seed N | --os-rng] [--state-dir DIR] --node-index N (coordinator adds --kdc-peer HOST:PORT for each peer)",
-        );
-    }
     let n_local = if node_index.is_some() { 1 } else { 3 };
     let members_total = if node_index.is_some() { 1 + peer_addrs.len() } else { 3 };
 
@@ -228,6 +220,127 @@ fn main() {
 // Coordinator ↔ peer links
 // ---------------------------------------------------------------------------
 
+/// The PEER side of a coordinator link: BRIDGE requests in, SHAREDONE
+/// confirmations out. Each BRIDGE runs this node's slice of the split
+/// delivery: commission its OWN tapes from its OWN entropy source, ship
+/// them, generate and ship its own masked share, persist, confirm.
+fn serve_coordinator_link(
+    fed: Arc<Mutex<Fed>>,
+    writers: Writers,
+    records: Records,
+    state_dir: Option<PathBuf>,
+    mut stream: TcpStream,
+) {
+    let mut writer = match stream.try_clone() {
+        Ok(w) => w,
+        Err(e) => {
+            eprintln!("[kdc] peer link clone failed: {e}");
+            return;
+        }
+    };
+    loop {
+        let (kind, payload) = match recv_msg(&mut stream) {
+            Ok(x) => x,
+            Err(_) => {
+                eprintln!("[kdc] coordinator link closed");
+                return;
+            }
+        };
+        if kind != msg::BRIDGE {
+            eprintln!("[kdc] unexpected message type {kind} on the coordinator link");
+            continue;
+        }
+        // BRIDGE{req_id(4) ‖ session(16) ‖ a ‖ b ‖ audit_key(32)}
+        if payload.len() < 4 + 16 + 2 + 32 {
+            eprintln!("[kdc] short BRIDGE — ignored");
+            continue;
+        }
+        let req_id = u32::from_le_bytes(payload[0..4].try_into().expect("4"));
+        let session = StreamId(payload[4..20].try_into().expect("16"));
+        let mut at = 20usize;
+        let alen = payload[at] as usize;
+        at += 1;
+        let a = String::from_utf8_lossy(&payload[at..at + alen]).to_string();
+        at += alen;
+        let blen = payload[at] as usize;
+        at += 1;
+        let b = String::from_utf8_lossy(&payload[at..at + blen]).to_string();
+        at += blen;
+        let audit_key: [u8; 32] = payload[at..at + 32].try_into().expect("32");
+        eprintln!("[kdc] bridge received: {a} ↔ {b} (req {req_id})");
+        match peer_establish(&fed, &writers, &state_dir, &records, req_id, session, &a, &b, audit_key) {
+            Ok(()) => {
+                let payload = req_id.to_le_bytes();
+                if let Err(e) = send_msg(&mut writer, msg::SHAREDONE, &payload) {
+                    eprintln!("[kdc] SHAREDONE failed: {e}");
+                    return;
+                }
+            }
+            Err(e) => eprintln!("[kdc] peer establishment failed: {e}"),
+        }
+    }
+}
+
+/// This node's slice of a bridged establishment (15 §3.3's per-member
+/// step): own tapes, own share, masked delivery to both endpoints, record
+/// persisted for restart replay. The share NEVER leaves unmasked.
+fn peer_establish(
+    fed: &Arc<Mutex<Fed>>,
+    writers: &Writers,
+    state_dir: &Option<PathBuf>,
+    records: &Records,
+    req_id: u32,
+    session: StreamId,
+    a: &str,
+    b: &str,
+    audit_key: [u8; 32],
+) -> Result<(), String> {
+    let layout = CarveLayout::DEFAULT;
+    let mut for_a: Vec<persist::KdcDelivery> = Vec::new();
+    let mut for_b: Vec<persist::KdcDelivery> = Vec::new();
+    {
+        let mut g = fed.lock().map_err(|_| "poisoned".to_string())?;
+        let a_tag = ep_tag(a);
+        let b_tag = ep_tag(b);
+        for node in g.nodes.iter_mut() {
+            for (name, tag) in [(a, a_tag), (b, b_tag)] {
+                let (tape, env) = node.commission_tape(tag, TAPE_LEN).map_err(|e| e.to_string())?;
+                let mut payload = Vec::with_capacity(8 + 16 + env.len());
+                payload.extend_from_slice(&node.id.0);
+                payload.extend_from_slice(&tape.stream.0);
+                payload.extend_from_slice(&env);
+                {
+                    let mut w = writers.lock().map_err(|_| "poisoned".to_string())?;
+                    let stream = w.get_mut(name).ok_or("endpoint not connected")?;
+                    send_msg(stream, msg::TAPE, &payload).map_err(|e| e.to_string())?;
+                }
+            }
+            let share = node.random_share(layout.total()).map_err(|e| e.to_string())?;
+            let ma = node.deliver_share(a_tag, &share).map_err(|e| e.to_string())?;
+            let mb = node.deliver_share(b_tag, &share).map_err(|e| e.to_string())?;
+            for_a.push(kdc_delivery(&ma));
+            for_b.push(kdc_delivery(&mb));
+            ship_delivery(writers, a, &ma)?;
+            ship_delivery(writers, b, &mb)?;
+        }
+        if let Some(dir) = state_dir {
+            let rec = persist::EstablishmentRecord {
+                req_id,
+                session,
+                a: a.to_string(),
+                b: b.to_string(),
+                audit_key,
+                for_a,
+                for_b,
+            };
+            persist::write_establishment(dir, &rec).map_err(|e| e.to_string())?;
+            records.lock().map_err(|_| "poisoned".to_string())?.push(rec);
+        }
+    }
+    eprintln!("[kdc] peer slice delivered for {a} ↔ {b} (req {req_id}, own tapes + own masked share)");
+    Ok(())
+}
+
 /// The coordinator's reader half of one peer link: SHAREDONE confirmations
 /// land here and release the waiting establish flow.
 fn serve_peer_link(fed: Arc<Mutex<Fed>>, done_cv: Arc<Condvar>, mut stream: TcpStream) {
@@ -243,6 +356,7 @@ fn serve_peer_link(fed: Arc<Mutex<Fed>>, done_cv: Arc<Condvar>, mut stream: TcpS
             eprintln!("[kdc] unexpected message type {kind} on a peer link");
             continue;
         }
+        let _ = &payload;
         if payload.len() != 4 {
             continue;
         }
@@ -285,8 +399,14 @@ fn serve_endpoint(
             return;
         }
     };
+    if kind == msg::KDCHELLO {
+        // A coordinator dialed us: this link carries BRIDGE in, SHAREDONE
+        // out. Serve it as a federation link, not an endpoint.
+        serve_coordinator_link(fed, writers, records, state_dir, stream);
+        return;
+    }
     if kind != msg::HELLO {
-        eprintln!("[{peer_addr}] expected HELLO");
+        eprintln!("[{peer_addr}] expected HELLO or KDCHELLO");
         return;
     }
     let name = String::from_utf8_lossy(&payload).to_string();

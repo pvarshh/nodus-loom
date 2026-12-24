@@ -221,7 +221,6 @@ fn trace_counterexample_out_of_window_send_rejected() {
     assert_eq!(a.ledger_state(), before, "the refused send moved nothing");
     // And the label did not silently advance:
     assert_eq!(a.send_epoch(), 0);
-    let _ = b;
 }
 
 /// 1.4 `NoDoubleAccept` — a replayed record is rejected twice-over.

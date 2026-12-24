@@ -320,12 +320,15 @@ fn main() {
                         .iter()
                         .position(|t| t.stream == share.stream)
                         .unwrap_or_else(|| panic!("delivery for an unknown tape"));
+                    // The delivery's LEDGER range starts at its tag pad
+                    // (base points at the masked body, 16 bytes in).
+                    let range_start = share.base - 16;
                     let expected = tape_states[tape_idx].consumed;
-                    if share.base == expected {
+                    if range_start == expected {
                         // Fresh delivery at the ledger's pointer (punctual).
                         let s = endpoint_receive_share(&mut tapes[tape_idx], &share).expect("unmask + verify share");
                         shares.push(s);
-                        tape_states[tape_idx].consumed = share.base + share.masked.len() as u64;
+                        tape_states[tape_idx].consumed = range_start + 16 + share.masked.len() as u64;
                         tape_states[tape_idx].deliveries.push(persist::RecordedDelivery {
                             from: EndpointTag(share.from.0),
                             base: share.base,
@@ -337,7 +340,7 @@ fn main() {
                             tape_idx + 1,
                             tape_states[tape_idx].consumed
                         );
-                    } else if share.base + share.masked.len() as u64 <= expected {
+                    } else if range_start + 16 + share.masked.len() as u64 <= expected {
                         // Replayed delivery (post-restart): verify against
                         // the PERSISTED bytes (the live stream erased them)
                         // and unmask from the same source. No ledger event —
@@ -360,11 +363,14 @@ fn main() {
                         let unmasked: Vec<u8> =
                             share.masked.iter().zip(body.iter()).map(|(m, p)| m ^ p).collect();
                         shares.push(unmasked);
-                        eprintln!("[{name}] replayed share at base {} re-derived from persisted tape bytes", share.base);
+                        eprintln!(
+                            "[{name}] replayed share at range start {} re-derived from persisted tape bytes",
+                            range_start
+                        );
                     } else {
                         panic!(
-                            "delivery at base {} is neither punctual ({expected}) nor a replay — gap, refusing",
-                            share.base
+                            "delivery at range start {} is neither punctual ({expected}) nor a replay — gap, refusing",
+                            range_start
                         );
                     }
                 }
