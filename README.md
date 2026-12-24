@@ -40,6 +40,17 @@ key-agreement code (28 §4's counter-inventory). The deleted surface is where
 the computational era's CVEs lived; its absence here is a feature, and it is
 why the whole data path is this repository's own ~2k lines.
 
+## Running the demo
+
+```
+./scripts/demo.sh
+```
+
+One KDC process (3 logical federation nodes), two endpoints: split-delivery
+establishment, matching KSV tags printed by both ends (the 09 §2 accident
+check — same recombined session pad from shares no KDC held), then
+OTP-protected MAC'd lines both directions.
+
 ## Building
 
 ```

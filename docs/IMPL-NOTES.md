@@ -72,6 +72,36 @@ locked sections; append findings under §4 with your thread code.
 14. **REQ/BRIDGE are ledger events, not yet wire frames.** The in-process
     federated flow implements the delivery discipline end-to-end; the
     REQ/BRIDGE wire encodings ride with the establishment wave.
+15. **Epoch advance is per-direction** (found during local verification).
+    The TLC machine has ONE shared session pad (`SessUnits`), so its
+    `AdvanceEpoch` guard couples all four pointers; the byte-level transport
+    gives each direction its OWN pad (direction-split tagpads + positional
+    OTP split), so each direction's monotone pointer guards its own slice.
+    The TLC-caught hazard (next-epoch consumption under a lagging label) is
+    still impossible — per direction. The receiver auto-advances at its
+    punctual boundary; the sender advances explicitly. The joint
+    both-directions advance is a coordination policy (epoch-confirmation
+    frames) left as the transport wave's seam, with the reasoning recorded
+    here.
+16. **Demo KSV audit key is ceremony-delivered.** The demo KDC ships a
+    shared 32-byte audit key (`AUDITKEY` message) so both endpoints compute
+    comparable KSVs — each endpoint's own tape keys are per-(endpoint, KDC)
+    streams and cannot serve as a shared verifier. Consistent with the
+    ceremony model: the audit key is delivered material, and the demo's
+    ceremony IS the localhost link (labeled, not hidden).
+17. **Verification record (2026-12-24).** Built and verified ON THIS DEVICE
+    after all: `df` showed 9.2 GiB free (the earlier 2.3 GiB reading was
+    transient), so the brief's pre-authorized rustup fetch proceeded —
+    `rustup` minimal profile, rustc/cargo **1.99.0** (the project image's
+    version). `cargo build --workspace --all-targets`: clean, **zero
+    warnings**. `cargo test --workspace`: **52 passed, 0 failed**
+    (22 core · 7 tape · 3 establish · 5 groups model-check · 7 dispersal ·
+    2 wire · 6 transport invariants). `scripts/demo.sh`: end-to-end
+    localhost demo green — matching KSVs across endpoints (same recombined
+    session pad from 3 split-delivered shares), MAC-verified OTP messages
+    both directions. `Cargo.lock` committed (dependency pinning for the
+    waves). Disk after verification: ~7 GiB free; `target/` (~650 MB) is
+    gitignored and can be deleted to reclaim it.
 
 ## 2. Wave-1 assignment table (crate → API contract → invariant pointers)
 
