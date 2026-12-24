@@ -1,0 +1,19 @@
+[package]
+name = "t3s-cli"
+version.workspace = true
+edition.workspace = true
+description = "t3s-endpoint and t3s-kdc binaries — the localhost end-to-end demo"
+
+[dependencies]
+t3s-core = { workspace = true }
+t3s-tape = { workspace = true }
+t3s-establish = { workspace = true }
+t3s-transport = { workspace = true }
+
+[[bin]]
+name = "t3s-kdc"
+path = "src/bin/t3s_kdc.rs"
+
+[[bin]]
+name = "t3s-endpoint"
+path = "src/bin/t3s_endpoint.rs"

@@ -1,0 +1,66 @@
+//! Shared demo plumbing for the two binaries: the demo control-channel
+//! codec and argument parsing. Everything real lives in the library crates —
+//! the CLI is a thin driver over `t3s-establish`'s federation state machines
+//! and `t3s-transport`'s session.
+#![forbid(unsafe_code)]
+
+use std::io::{Read, Write};
+use std::net::TcpStream;
+
+/// Demo frame cap on the control channel.
+pub const MAX_CTRL: usize = 16 * 1024;
+
+/// Control-channel message types (1 byte) — deliberately NOT the t3s wire
+/// FrameType enum: the demo's KDC link carries BOTH t3s frames (relayed
+/// FINISH etc.) and demo-protocol envelopes; v0 keeps them distinct so the
+/// wire format stays clean of demo concerns.
+pub mod msg {
+    pub const HELLO: u8 = 1; // payload: name
+    pub const ESTABLISH: u8 = 2; // payload: requester name ‖ peer name
+    pub const TAPE: u8 = 3; // payload: kdc_id(8) ‖ stream_id(16) ‖ tape bytes
+    pub const DELIVERY: u8 = 4; // payload: kdc_id(8) ‖ stream_id(16) ‖ base(8) ‖ len(2) ‖ masked ‖ tag(16)
+    pub const RELAY: u8 = 5; // payload: a t3s wire frame, relayed between endpoints
+    pub const KSV: u8 = 6; // payload: name ‖ ksv tag — the demo's session confirmation
+    pub const ESTABLISHED: u8 = 7; // payload: "ok"
+}
+
+/// Write one length-prefixed control message.
+pub fn send_msg(stream: &mut TcpStream, kind: u8, payload: &[u8]) -> std::io::Result<()> {
+    let mut buf = Vec::with_capacity(payload.len() + 5);
+    buf.push(kind);
+    buf.extend_from_slice(&(payload.len() as u32).to_le_bytes());
+    buf.extend_from_slice(payload);
+    stream.write_all(&buf)?;
+    stream.flush()
+}
+
+/// Read one control message. Returns (kind, payload).
+pub fn recv_msg(stream: &mut TcpStream) -> std::io::Result<(u8, Vec<u8>)> {
+    let mut head = [0u8; 5];
+    stream.read_exact(&mut head)?;
+    let kind = head[0];
+    let len = u32::from_le_bytes(head[1..5].try_into().expect("4 bytes")) as usize;
+    if len > MAX_CTRL {
+        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "control message too large"));
+    }
+    let mut payload = vec![0u8; len];
+    stream.read_exact(&mut payload)?;
+    Ok((kind, payload))
+}
+
+/// Minimal arg lookup: `--key value` pairs.
+pub fn arg(args: &[String], key: &str) -> Option<String> {
+    args.iter()
+        .position(|a| a == key)
+        .and_then(|i| args.get(i + 1))
+        .cloned()
+}
+
+pub fn arg_flag(args: &[String], key: &str) -> bool {
+    args.iter().any(|a| a == key)
+}
+
+pub fn usage(prog: &str, lines: &str) -> ! {
+    eprintln!("usage: {prog} {lines}");
+    std::process::exit(2);
+}
