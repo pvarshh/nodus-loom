@@ -264,7 +264,7 @@ fn pad_xor_is_content_flat() {
             let off = (rng.next_u64() as usize) % (total - 512);
             let window = pad[off..off + 512].to_vec().into_boxed_slice();
             let stream = PadStream::new(id, window);
-            let mut data: Vec<u8> = if class == 0 {
+            let data: Vec<u8> = if class == 0 {
                 vec![0u8; 512]
             } else {
                 (0..512).map(|_| rng.next_u64() as u8).collect()
