@@ -1,0 +1,10 @@
+[package]
+name = "t3s-establish"
+version.workspace = true
+edition.workspace = true
+description = "Entropy sources and the three t3s establishment spans (ring / federated / physics)"
+
+[dependencies]
+t3s-core = { workspace = true }
+t3s-tape = { workspace = true }
+getrandom = { workspace = true }
