@@ -1,0 +1,11 @@
+[package]
+name = "t3s-groups"
+version.workspace = true
+edition.workspace = true
+description = "t3s-groups: delivery epochs + membership epochs per GroupEpochs.tla; DD-13 sender auth"
+
+[dependencies]
+# Intentionally dependency-free: this crate is the port of the TLC-verified
+# GroupEpochs state machine (proofs/tla-protocol/GroupEpochs.tla) — pure
+# possession-indexed logic. Material flows through t3s-core carves at the
+# delivery layer; the binding is the delivery manifest (specialist seam).
