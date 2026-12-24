@@ -24,7 +24,7 @@
 #![allow(dead_code)]
 
 use std::time::Instant;
-use t3s_groups::{AttributionPads, DeliveryTree, GroupState, GroupTagpads, MemberId, SenderAuth};
+use t3s_groups::{AttributionPads, DeliveryTree, GroupState, GroupTagpads, MemberId};
 
 fn member(i: u64) -> MemberId {
     MemberId([i as u8, (i >> 8) as u8, 0, 1])
@@ -133,7 +133,8 @@ fn bench_fanout_100_and_1000() {
     let mut delivery = Vec::new();
     for n in [100u64, 1000] {
         let us = epoch_delivery_open(n);
-        delivery.push((format!("epoch-delivery-open-{n} ({us / n as f64:.0} ns/member)"), us));
+        let per_member = us / n as f64;
+        delivery.push((format!("epoch-delivery-open-{n} ({per_member:.0} ns/member)"), us));
     }
     report("group epoch delivery (possession bookkeeping)", &delivery);
 

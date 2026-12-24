@@ -555,7 +555,7 @@ mod tests {
 
     #[test]
     fn manifest_and_tree_flow_through_the_channel_view() {
-        let mut ch = membership_channel(4, 64);
+        let ch = membership_channel(4, 64);
         let man = crate::EpochManifest::for_epoch([5u8; 16], ch.state(), 0, 256, 0).unwrap();
         assert_eq!(man.recipients.len(), 4);
         assert_eq!(EpochManifest::decode(&man.encode()).unwrap(), man);
