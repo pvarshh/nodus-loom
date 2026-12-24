@@ -4,6 +4,15 @@
 //! the computational contrast, not a speed win. Each iteration consumes a
 //! fresh pad (consumption IS the protocol — one-time pads), so the bench
 //! batch-allocates fresh material in setup and times only the XOR pass.
+//!
+//! Measured medians, spine device (Apple M-series, rustc 1.99.0, release,
+//! criterion defaults), wave-1 run 2026-12-24 (branch impl/core):
+//! * `seal-65536B`   6.18 µs   → 9.88 GiB/s
+//! * `seal-1048576B` 68.8 µs   → 14.2 GiB/s
+//! * `seal-16777216B` 1.12 ms  → 14.0 GiB/s
+//! Parity at L2 scale, above it once the streams run from RAM — the
+//! three-stream XOR (pad read, data read, data write) is memory-bound and
+//! the 128-bit chunked path saturates it.
 use std::hint::black_box;
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion, Throughput};
