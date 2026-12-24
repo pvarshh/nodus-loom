@@ -46,6 +46,14 @@ impl Protection {
     }
 }
 
+/// What [`Session::recv_frame`] accepted. Application data, or a tier
+/// announce that moved (or re-asserted) the session's label.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum RecvOutcome {
+    Data(Vec<u8>),
+    TierChanged { from: u8, to: u8 },
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuardError {
     /// The epoch's message window is full — advance the epoch (which itself
@@ -238,6 +246,24 @@ pub enum SessionError {
     TagpadExhausted,
     BadTag { epoch: u32, seq: u32 },
     OtpExhausted,
+    /// A control frame (resync / tier announce) reached the raw data path.
+    /// Route it through [`Session::recv_frame`], which dispatches control
+    /// frames to their own handlers — the slot gate must never consume a
+    /// message slot for a frame that is not session traffic.
+    NotData { frame_type: crate::wire::FrameType },
+    /// A resync or tier frame failed its WC tag. No state moved: the audit
+    /// path verifies BEFORE any alignment, and a tier announce consumes its
+    /// slot under the same burn-on-fail rule as data.
+    BadAuditTag,
+    /// A resync frame's payload did not parse (wrong length or trailing
+    /// bytes). Strict-parse discipline: the resync payload is a fixed
+    /// 28-byte little-endian block, nothing else.
+    BadResyncPayload,
+    /// A tier announce carried a byte outside the ladder (0..=4).
+    TierOutOfRange { got: u8 },
+    /// A tier announce tried to move UP the ladder. Labels move down loudly
+    /// (15 §6); moving up is an establishment act, not an in-session one.
+    TierNotADowngrade { got: u8, current: u8 },
 }
 
 impl fmt::Display for SessionError {
@@ -249,6 +275,11 @@ impl fmt::Display for SessionError {
             SessionError::TagpadExhausted => write!(f, "tagpad exhausted — halt and resync"),
             SessionError::BadTag { epoch, seq } => write!(f, "WC tag failed (epoch {}, seq {})", epoch, seq),
             SessionError::OtpExhausted => write!(f, "OTP allowance exhausted"),
+            SessionError::NotData { frame_type } => write!(f, "control frame {:?} on the data path — route via recv_frame", frame_type),
+            SessionError::BadAuditTag => write!(f, "audit-path WC tag failed (resync/tier)"),
+            SessionError::BadResyncPayload => write!(f, "resync payload did not parse (28-byte block expected)"),
+            SessionError::TierOutOfRange { got } => write!(f, "tier byte {} outside the ladder (0..=4)", got),
+            SessionError::TierNotADowngrade { got, current } => write!(f, "tier announce {} is not a downgrade of {}", got, current),
         }
     }
 }
@@ -281,6 +312,7 @@ pub enum Side {
 /// One direction-paired t3s session over a carved session pad.
 pub struct Session {
     pub stream_id: StreamId,
+    side: Side,
     mac_send: SessionMac,
     mac_recv: SessionMac,
     /// Direction-split OTP allowance: the carve's single `otp_allowance`
@@ -294,8 +326,14 @@ pub struct Session {
     send: SendGuard,
     recv: RecvGuard,
     tier_byte: u8,
-    /// The carve's leftover audit pad (ledger-event MACs) and prep slice.
-    pub audit_pad: PadStream,
+    /// The carve's audit pad, split POSITIONALLY per side (the same
+    /// positional rule as the OTP allowance): one half carries THIS side's
+    /// audit emissions (resync requests/acks, destruction certs), the other
+    /// half carries the PEER's. The split is what lets both endpoints emit
+    /// audit MACs concurrently without colliding on one cursor — each
+    /// verifies peer frames from the peer's own half.
+    my_audit: PadStream,
+    peer_audit: PadStream,
     pub prep: Option<PadStream>,
 }
 
@@ -329,8 +367,22 @@ impl Session {
             Side::Initiator => (otp_ab, otp_ba),
             Side::Responder => (otp_ba, otp_ab),
         };
+        // Positional per-side split of the audit pad (see the field docs):
+        // the initiator signs from the FIRST half, the responder from the
+        // second; each verifies the peer from the peer's own half. Both
+        // sides derive the split from identical bytes.
+        let audit_total = carve.audit_pad.remaining() as usize;
+        let half = audit_total / 2;
+        let first = carve.audit_pad.take(half).ok_or(SessionError::TagpadExhausted)?;
+        let first_half = PadStream::new(stream_id, first.bytes);
+        let second_half = carve.audit_pad;
+        let (my_audit, peer_audit) = match side {
+            Side::Initiator => (first_half, second_half),
+            Side::Responder => (second_half, first_half),
+        };
         Ok(Session {
             stream_id,
+            side,
             mac_send,
             mac_recv,
             otp_send,
@@ -338,9 +390,29 @@ impl Session {
             send: SendGuard::new(msgs_per_epoch),
             recv: RecvGuard::new(msgs_per_epoch),
             tier_byte,
-            audit_pad: carve.audit_pad,
+            my_audit,
+            peer_audit,
             prep: carve.prep,
         })
+    }
+
+    /// This side's audit-pad cursor (the half it signs from).
+    pub fn audit_pad(&self) -> &PadStream {
+        &self.my_audit
+    }
+
+    /// (my audit cursor, the peer's audit cursor) — both move only forward;
+    /// a driver that keeps transcripts can assert the crosswise lockstep.
+    pub fn audit_offsets(&self) -> (u64, u64) {
+        (self.my_audit.next_offset(), self.peer_audit.next_offset())
+    }
+
+    pub fn side(&self) -> Side {
+        self.side
+    }
+
+    pub fn tier(&self) -> u8 {
+        self.tier_byte
     }
 
     pub fn send_epoch(&self) -> u32 {
@@ -357,6 +429,20 @@ impl Session {
 
     pub fn total_accepted(&self) -> u32 {
         self.recv.total_accepted()
+    }
+
+    /// The transport's ledger view (spec §5: the counters ARE the ledger
+    /// pointers — `send_total` positions the send tagpad at `send_total·16`
+    /// bytes, and the OTP offsets are the allowance pointers). This is the
+    /// exact block a resync frame carries, and the exact state a restarted
+    /// endpoint re-derives from its persisted tape.
+    pub fn ledger_state(&self) -> crate::resync::LedgerState {
+        crate::resync::LedgerState {
+            send_total: self.total_sent(),
+            send_otp_offset: self.otp_send_offset(),
+            recv_total: self.total_accepted(),
+            recv_otp_offset: self.otp_recv_offset(),
+        }
     }
 
     /// Send one record. Returns the framed wire bytes ready for the link.
@@ -386,22 +472,83 @@ impl Session {
     /// non-punctual or stale-epoch frames, MAC failures. On success the
     /// payload is plaintext (OTP opened if the flags say so).
     pub fn recv_record(&mut self, wire_bytes: &[u8]) -> Result<Vec<u8>, SessionError> {
-        let (mut frame, tag) = decode_frame(wire_bytes)?;
+        match self.recv_frame_bytes(wire_bytes)? {
+            RecvOutcome::Data(p) => Ok(p),
+            RecvOutcome::TierChanged { .. } => Err(SessionError::NotData { frame_type: FrameType::TierAnnounce }),
+        }
+    }
+
+    /// Decode + dispatch, the seam a connection driver routes on. Data and
+    /// TierAnnounce are slot-consuming punctual traffic (the strict gate);
+    /// resync frames are refused here — they ride the audit pad, because the
+    /// strict gate is exactly what a desynced direction cannot pass. Call
+    /// [`crate::resync::handle_resync`] for those.
+    pub fn recv_frame_bytes(&mut self, wire_bytes: &[u8]) -> Result<RecvOutcome, SessionError> {
+        let (frame, tag) = decode_frame(wire_bytes)?;
+        self.recv_frame(frame, tag)
+    }
+
+    /// The guarded accept path for an already-decoded frame. Rejects (never
+    /// half-applies): wrong stream, non-punctual or stale-epoch frames, MAC
+    /// failures, tier announces that are not downgrades.
+    pub fn recv_frame(&mut self, mut frame: Frame, tag: t3s_core::mac::Tag) -> Result<RecvOutcome, SessionError> {
         if frame.stream_id != self.stream_id {
             return Err(SessionError::WrongStream { got: frame.stream_id, expected: self.stream_id });
         }
-        self.recv.accept(frame.epoch, frame.seq)?;
-        let ok = self
-            .mac_recv
-            .verify(&message_blocks(&frame.mac_input()), &tag)
-            .ok_or(SessionError::TagpadExhausted)?;
-        if !ok {
-            return Err(SessionError::BadTag { epoch: frame.epoch, seq: frame.seq });
+        match frame.frame_type {
+            FrameType::ResyncReq | FrameType::ResyncAck => {
+                return Err(SessionError::NotData { frame_type: frame.frame_type });
+            }
+            FrameType::TierAnnounce => {
+                // One payload byte: the announced tier. Consumes a punctual
+                // slot exactly like data (uniform gate), then the label is
+                // applied — downgrades loudly, upgrades refused.
+                self.recv.accept(frame.epoch, frame.seq)?;
+                let ok = self
+                    .mac_recv
+                    .verify(&message_blocks(&frame.mac_input()), &tag)
+                    .ok_or(SessionError::TagpadExhausted)?;
+                if !ok {
+                    return Err(SessionError::BadTag { epoch: frame.epoch, seq: frame.seq });
+                }
+                if frame.payload.len() != 1 {
+                    return Err(SessionError::BadResyncPayload);
+                }
+                let new_tier = frame.payload[0];
+                if new_tier > crate::wire::TIER_PLAINTEXT_LOUD {
+                    return Err(SessionError::TierOutOfRange { got: new_tier });
+                }
+                if new_tier > self.tier_byte {
+                    // Down the ladder = toward the louder label: applied
+                    // loudly (the caller surfaces the change).
+                    let from = self.tier_byte;
+                    self.tier_byte = new_tier;
+                    Ok(RecvOutcome::TierChanged { from, to: new_tier })
+                } else if new_tier == self.tier_byte {
+                    // A repeat of the current label is idempotent (a peer may
+                    // re-announce after reconnecting); not a state change.
+                    Ok(RecvOutcome::TierChanged { from: self.tier_byte, to: self.tier_byte })
+                } else {
+                    // Up the ladder = a quieter tier: refused. Moving up is
+                    // an establishment act, never an in-session announce.
+                    Err(SessionError::TierNotADowngrade { got: new_tier, current: self.tier_byte })
+                }
+            }
+            _ => {
+                self.recv.accept(frame.epoch, frame.seq)?;
+                let ok = self
+                    .mac_recv
+                    .verify(&message_blocks(&frame.mac_input()), &tag)
+                    .ok_or(SessionError::TagpadExhausted)?;
+                if !ok {
+                    return Err(SessionError::BadTag { epoch: frame.epoch, seq: frame.seq });
+                }
+                if Protection::from_flags(frame.flags) == Protection::Otp {
+                    self.otp_recv.open(&mut frame.payload).ok_or(SessionError::OtpExhausted)?;
+                }
+                Ok(RecvOutcome::Data(frame.payload))
+            }
         }
-        if Protection::from_flags(frame.flags) == Protection::Otp {
-            self.otp_recv.open(&mut frame.payload).ok_or(SessionError::OtpExhausted)?;
-        }
-        Ok(frame.payload)
     }
 
     /// Advance the epoch on the SEND side (this direction's window must be
@@ -441,11 +588,100 @@ impl Session {
     /// reconciliation receipts). Signed under the session's affine key with
     /// one-time pads from the audit slice — message pads are untouched.
     pub fn audit_mac(&mut self, blocks: &[t3s_core::field::FieldElem]) -> Option<t3s_core::mac::Tag> {
-        let key = self.mac_send.key();
-        let pad = self.audit_pad.take(TAG_BYTES_PER_MESSAGE)?;
+        self.audit_sign(blocks)
+    }
+
+    /// Send a TierAnnounce (15 §6): the ladder downgrades labels loudly,
+    /// never silently. Tier bytes RISE down the ladder (0 ring … 4
+    /// plaintext-loud), so a downgrade is `new_tier >= tier_byte` — the
+    /// announce moves the label DOWN (louder), and an announce toward a
+    /// QUIETER tier is refused: labels move down; moving up is an
+    /// establishment act. Consumes a punctual slot on this direction
+    /// (MAC-only payload — the announce is integrity, not secrecy).
+    pub fn announce_tier(&mut self, new_tier: u8) -> Result<Vec<u8>, SessionError> {
+        if new_tier > crate::wire::TIER_PLAINTEXT_LOUD {
+            return Err(SessionError::TierOutOfRange { got: new_tier });
+        }
+        if new_tier < self.tier_byte {
+            return Err(SessionError::TierNotADowngrade { got: new_tier, current: self.tier_byte });
+        }
+        let seq = self.send.consume_slot()?;
+        let frame = Frame {
+            frame_type: FrameType::TierAnnounce,
+            tier: self.tier_byte,
+            flags: 0,
+            epoch: self.send.epoch(),
+            seq,
+            stream_id: self.stream_id,
+            payload: vec![new_tier],
+        };
+        let tag = self
+            .mac_send
+            .sign(&message_blocks(&frame.mac_input()))
+            .ok_or(SessionError::TagpadExhausted)?;
+        self.tier_byte = new_tier;
+        Ok(encode_frame(&frame, &tag))
+    }
+
+    // ---- audit-pad primitives (pub(crate): the resync protocol drives
+    // these; both endpoints consume the audit pad in ONE global order, so a
+    // mismatch is a loud halt, never a silent drift) ----
+
+    /// The canonical audit key: BOTH endpoints sign and verify audit frames
+    /// under the slice-1 tagpad head (the initiator's send key = the
+    /// responder's recv key — the same 32 carve bytes).
+    pub(crate) fn audit_key(&self) -> t3s_core::mac::AffineKey {
+        match self.side {
+            Side::Initiator => self.mac_send.key(),
+            Side::Responder => self.mac_recv.key(),
+        }
+    }
+
+    /// Sign with the next slice of THIS side's audit half.
+    pub(crate) fn audit_sign(&mut self, blocks: &[t3s_core::field::FieldElem]) -> Option<t3s_core::mac::Tag> {
+        let pad = self.my_audit.take(TAG_BYTES_PER_MESSAGE)?;
         let mut p = [0u8; 16];
         p.copy_from_slice(&pad.bytes);
-        Some(key.sign_folded(blocks, t3s_core::mac::Tag(p)))
+        Some(self.audit_key().sign_folded(blocks, t3s_core::mac::Tag(p)))
+    }
+
+    /// Verify with the next slice of the PEER's audit half. The slice burns
+    /// either way (same one-time discipline as data tags).
+    pub(crate) fn audit_verify(
+        &mut self,
+        blocks: &[t3s_core::field::FieldElem],
+        tag: &t3s_core::mac::Tag,
+    ) -> Option<bool> {
+        let pad = self.peer_audit.take(TAG_BYTES_PER_MESSAGE)?;
+        let mut p = [0u8; 16];
+        p.copy_from_slice(&pad.bytes);
+        Some(self.audit_key().verify_folded(blocks, t3s_core::mac::Tag(p), tag))
+    }
+
+    // ---- pub(crate) seams for the resync protocol (crate::resync) ----
+
+    pub(crate) fn mac_recv_mut(&mut self) -> &mut SessionMac {
+        &mut self.mac_recv
+    }
+
+    pub(crate) fn recv_guard_mut(&mut self) -> &mut RecvGuard {
+        &mut self.recv
+    }
+
+    pub(crate) fn otp_recv_mut(&mut self) -> &mut OtpCryptor {
+        &mut self.otp_recv
+    }
+
+    pub(crate) fn otp_recv_offset(&self) -> u64 {
+        self.otp_recv.next_offset()
+    }
+
+    pub(crate) fn otp_send_offset(&self) -> u64 {
+        self.otp_send.next_offset()
+    }
+
+    pub(crate) fn msgs_per_epoch(&self) -> u32 {
+        self.send.msgs_per_epoch
     }
 
     pub fn send_slots_left(&self) -> u32 {

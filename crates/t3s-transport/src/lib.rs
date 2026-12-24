@@ -27,14 +27,25 @@
 //! aligning the holder forward and burning the gap — never by rewinding,
 //! never by re-delivering (`ResyncConverges`' safety form,
 //! `CustodyLedger.ResyncRestamps`).
+//!
+//! Over the wire, desync is repaired by the [`resync`] protocol
+//! (audit-pad-MAC'd `ResyncReq`/`ResyncAck` carrying ledger-state blocks),
+//! driven by [`conn`]'s connection layer: DoS budgets, inbound dispatch,
+//! the per-direction epoch-advance policy, and the reconnect flow that
+//! re-syncs from ledger state before any data flows. The DD-23
+//! trace-replay conformance harness lives in `tests/traces.rs`.
 #![forbid(unsafe_code)]
 
 extern crate alloc;
 
+pub mod conn;
 pub mod link;
+pub mod resync;
 pub mod session;
 pub mod wire;
 
-pub use session::{GuardError, Protection, RecvGuard, SendGuard, Session, SessionError};
+pub use conn::{dispatch_buffer, reconnect, recv_event, send_data, send_tier_announce, Budgets, ConnError, ConnEvent, LinkGuard};
+pub use resync::{answer_resync_req, encode_resync_ack, encode_resync_req, handle_resync, handle_resync_frame, LedgerState, ResyncFrame, ResyncReport, STATE_BLOCK_LEN};
+pub use session::{GuardError, Protection, RecvGuard, RecvOutcome, SendGuard, Session, SessionError, Side, TAG_BYTES_PER_MESSAGE};
 pub use wire::{decode_frame, encode_frame, Frame, FrameType, HEADER_LEN, TAG_LEN, WIRE_VERSION};
 pub use t3s_tape::{resync_holder_to_issuer, ResyncOutcome};
