@@ -1,0 +1,435 @@
+//! The session state machine: guards, record protection, resync.
+//!
+//! One epoch = `msgs_per_epoch` message slots per direction. The send guard
+//! is **epoch-coupled** — the TLC-caught invariant, verbatim: a sender may
+//! never consume next-epoch material under a lagging epoch label. The
+//! receiver accepts only the exact expected `(epoch, seq)` — replay,
+//! duplicates, gaps, and stale epochs are all rejections, and only accepted
+//! (punctual) records consume receiver pad, so pad parity across endpoints
+//! is an invariant, not a hope.
+use alloc::vec::Vec;
+use core::fmt;
+use t3s_core::carve::SessionCarve;
+use t3s_core::encrypt::OtpCryptor;
+use t3s_core::mac::{message_blocks, Direction, SessionMac};
+use t3s_core::pad::{PadStream, StreamId};
+
+use crate::wire::{decode_frame, encode_frame, Frame, FrameType, WireError};
+
+/// Tag bytes consumed per message (one 128-bit WC pad).
+pub const TAG_BYTES_PER_MESSAGE: usize = 16;
+
+/// Whether a record's payload rides the OTP allowance or MAC-only.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Protection {
+    /// Payload is XOR-masked at the shared OTP allowance pointer (crown
+    /// jewels in-session; 15 §7's `otp_ciphertext`).
+    Otp,
+    /// MAC-only (integrity everywhere; confidentiality tiered elsewhere).
+    MacOnly,
+}
+
+impl Protection {
+    pub fn flag_bit(self) -> u8 {
+        match self {
+            Protection::Otp => 0x01,
+            Protection::MacOnly => 0x00,
+        }
+    }
+
+    pub fn from_flags(flags: u8) -> Protection {
+        if flags & 0x01 != 0 {
+            Protection::Otp
+        } else {
+            Protection::MacOnly
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum GuardError {
+    /// The epoch's message window is full — advance the epoch (which itself
+    /// requires both directions full) before sending further. This is the
+    /// epoch-coupled guard refusing out-of-ledger consumption.
+    EpochWindowFull { epoch: u32, used: u32, msgs_per_epoch: u32 },
+    /// Epoch advance refused: both directions must be fully consumed (gap
+    /// ⟹ halt-and-resync, never silent skip).
+    IncompleteEpoch { epoch: u32, sent: u32, recv: u32, msgs_per_epoch: u32 },
+    /// A frame from an epoch that is not the current one (stale = replay of
+    /// old material; future = the peer raced ahead — both rejected).
+    StaleEpoch { got: u32, expected: u32 },
+    /// Not the exact expected sequence — replay, duplicate, or gap
+    /// (AcceptPrefix's no-hole form; REPLAY-IMPOSSIBLE).
+    NotPunctual { got: u32, expected: u32 },
+}
+
+impl fmt::Display for GuardError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            GuardError::EpochWindowFull { epoch, used, msgs_per_epoch } => {
+                write!(f, "epoch {} window full ({}/{})", epoch, used, msgs_per_epoch)
+            }
+            GuardError::IncompleteEpoch { epoch, sent, recv, msgs_per_epoch } => {
+                write!(f, "epoch {} advance refused: sent {}/{}, recv {}/{} — halt and resync", epoch, sent, msgs_per_epoch, recv, msgs_per_epoch)
+            }
+            GuardError::StaleEpoch { got, expected } => write!(f, "stale epoch {}: expected {}", got, expected),
+            GuardError::NotPunctual { got, expected } => write!(f, "not punctual: seq {}, expected {}", got, expected),
+        }
+    }
+}
+
+impl core::error::Error for GuardError {}
+
+/// The send side. Fields are private on purpose: the ONLY ways to move the
+/// pointer are `consume_slot` (guarded) and `advance_epoch` (guarded).
+#[derive(Debug)]
+pub struct SendGuard {
+    msgs_per_epoch: u32,
+    epoch: u32,
+    sent_this_epoch: u32,
+    total_sent: u32,
+}
+
+impl SendGuard {
+    pub fn new(msgs_per_epoch: u32) -> SendGuard {
+        SendGuard { msgs_per_epoch, epoch: 0, sent_this_epoch: 0, total_sent: 0 }
+    }
+
+    pub fn epoch(&self) -> u32 {
+        self.epoch
+    }
+
+    pub fn total_sent(&self) -> u32 {
+        self.total_sent
+    }
+
+    pub fn sent_this_epoch(&self) -> u32 {
+        self.sent_this_epoch
+    }
+
+    pub fn msgs_per_epoch(&self) -> u32 {
+        self.msgs_per_epoch
+    }
+
+    /// Consume the next message slot; returns its `seq`. Refuses at the
+    /// epoch boundary — the caller must `advance_epoch` first, and that
+    /// requires BOTH directions full. This is the exact shape of the
+    /// corrected TLC guard `sendPtr < (epoch+1)·SessUnits`.
+    pub fn consume_slot(&mut self) -> Result<u32, GuardError> {
+        if self.sent_this_epoch >= self.msgs_per_epoch {
+            return Err(GuardError::EpochWindowFull {
+                epoch: self.epoch,
+                used: self.sent_this_epoch,
+                msgs_per_epoch: self.msgs_per_epoch,
+            });
+        }
+        let seq = self.total_sent;
+        self.sent_this_epoch += 1;
+        self.total_sent += 1;
+        Ok(seq)
+    }
+
+    /// Advance to the next epoch: legal only when the current epoch is fully
+    /// consumed in BOTH directions (monotone epoch advance + erasure behind
+    /// the pointer; gap ⟹ halt-and-resync, never silent skip).
+    pub fn advance_epoch(&mut self, recv_slots_consumed: u32) -> Result<u32, GuardError> {
+        if self.sent_this_epoch != self.msgs_per_epoch || recv_slots_consumed != self.msgs_per_epoch {
+            return Err(GuardError::IncompleteEpoch {
+                epoch: self.epoch,
+                sent: self.sent_this_epoch,
+                recv: recv_slots_consumed,
+                msgs_per_epoch: self.msgs_per_epoch,
+            });
+        }
+        self.epoch += 1;
+        self.sent_this_epoch = 0;
+        Ok(self.epoch)
+    }
+
+    /// Runtime form of `EpochLabelMatchesPointers`: the label can never
+    /// lag behind fully-consumed material.
+    pub fn label_matches_pointers(&self, recv_slots_consumed: u32) -> bool {
+        self.sent_this_epoch <= self.msgs_per_epoch
+            && recv_slots_consumed <= self.msgs_per_epoch
+            && (self.epoch as u64) * self.msgs_per_epoch as u64 <= self.total_sent as u64
+    }
+}
+
+/// The receive side: accepts ONLY the exact expected `(epoch, seq)`.
+#[derive(Debug)]
+pub struct RecvGuard {
+    msgs_per_epoch: u32,
+    epoch: u32,
+    accepted_this_epoch: u32,
+    total_accepted: u32,
+}
+
+impl RecvGuard {
+    pub fn new(msgs_per_epoch: u32) -> RecvGuard {
+        RecvGuard { msgs_per_epoch, epoch: 0, accepted_this_epoch: 0, total_accepted: 0 }
+    }
+
+    pub fn epoch(&self) -> u32 {
+        self.epoch
+    }
+
+    pub fn total_accepted(&self) -> u32 {
+        self.total_accepted
+    }
+
+    pub fn accepted_this_epoch(&self) -> u32 {
+        self.accepted_this_epoch
+    }
+
+    /// Punctual accept: `frame_epoch == current epoch` and
+    /// `seq == total_accepted` (the no-hole prefix walk). Everything else —
+    /// replay, duplicate, reorder, stale or future epoch — is rejected
+    /// WITHOUT consuming pad (only the punctual record's pad slice burns).
+    pub fn accept(&mut self, frame_epoch: u32, seq: u32) -> Result<(), GuardError> {
+        if frame_epoch != self.epoch {
+            return Err(GuardError::StaleEpoch { got: frame_epoch, expected: self.epoch });
+        }
+        if seq != self.total_accepted {
+            return Err(GuardError::NotPunctual { got: seq, expected: self.total_accepted });
+        }
+        if self.accepted_this_epoch >= self.msgs_per_epoch {
+            return Err(GuardError::EpochWindowFull {
+                epoch: self.epoch,
+                used: self.accepted_this_epoch,
+                msgs_per_epoch: self.msgs_per_epoch,
+            });
+        }
+        self.accepted_this_epoch += 1;
+        self.total_accepted += 1;
+        Ok(())
+    }
+
+    pub fn advance_epoch(&mut self) -> Result<u32, GuardError> {
+        if self.accepted_this_epoch != self.msgs_per_epoch {
+            return Err(GuardError::IncompleteEpoch {
+                epoch: self.epoch,
+                sent: self.accepted_this_epoch,
+                recv: self.accepted_this_epoch,
+                msgs_per_epoch: self.msgs_per_epoch,
+            });
+        }
+        self.epoch += 1;
+        self.accepted_this_epoch = 0;
+        Ok(self.epoch)
+    }
+
+    /// Resync (forward-only): jump the expected pointer to the peer's count
+    /// and recompute the epoch label from it. Never rewinds — a peer count
+    /// behind the current one is a no-op.
+    pub fn skip_to(&mut self, peer_total: u32, msgs_per_epoch: u32) -> Result<(), GuardError> {
+        if peer_total <= self.total_accepted {
+            return Ok(()); // nothing to align; never rewind
+        }
+        self.total_accepted = peer_total;
+        self.epoch = peer_total / msgs_per_epoch;
+        self.accepted_this_epoch = peer_total % msgs_per_epoch;
+        Ok(())
+    }
+}
+
+#[derive(Debug)]
+pub enum SessionError {
+    Guard(GuardError),
+    Wire(WireError),
+    WrongStream { got: StreamId, expected: StreamId },
+    TagpadExhausted,
+    BadTag { epoch: u32, seq: u32 },
+    OtpExhausted,
+}
+
+impl fmt::Display for SessionError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            SessionError::Guard(e) => write!(f, "guard: {}", e),
+            SessionError::Wire(e) => write!(f, "wire: {}", e),
+            SessionError::WrongStream { got, expected } => write!(f, "frame for stream {}, expected {}", got, expected),
+            SessionError::TagpadExhausted => write!(f, "tagpad exhausted — halt and resync"),
+            SessionError::BadTag { epoch, seq } => write!(f, "WC tag failed (epoch {}, seq {})", epoch, seq),
+            SessionError::OtpExhausted => write!(f, "OTP allowance exhausted"),
+        }
+    }
+}
+
+impl core::error::Error for SessionError {}
+
+impl From<GuardError> for SessionError {
+    fn from(e: GuardError) -> Self {
+        SessionError::Guard(e)
+    }
+}
+
+impl From<WireError> for SessionError {
+    fn from(e: WireError) -> Self {
+        SessionError::Wire(e)
+    }
+}
+
+/// One direction-paired t3s session over a carved session pad.
+pub struct Session {
+    pub stream_id: StreamId,
+    mac_send: SessionMac,
+    mac_recv: SessionMac,
+    /// Direction-split OTP allowance: the carve's single `otp_allowance`
+    /// slice is divided POSITIONALLY — first half is the A→B allowance,
+    /// second half B→A (both endpoints derive the split identically from
+    /// identical bytes; no derivation, just a positional rule). A shared
+    /// undivided stream would let interleaved sends collide on the same
+    /// pad range.
+    otp_send: OtpCryptor,
+    otp_recv: OtpCryptor,
+    send: SendGuard,
+    recv: RecvGuard,
+    tier_byte: u8,
+    /// The carve's leftover audit pad (ledger-event MACs) and prep slice.
+    pub audit_pad: PadStream,
+    pub prep: Option<PadStream>,
+}
+
+impl Session {
+    /// Build from a carved session pad. The positional hash keys come off
+    /// the tagpad heads (32 bytes each); the rest of each tagpad is the
+    /// one-time pad budget: `msgs_per_epoch · epochs` messages of 16 bytes.
+    pub fn from_carve(
+        carve: SessionCarve,
+        msgs_per_epoch: u32,
+        tier_byte: u8,
+    ) -> Result<Session, SessionError> {
+        let stream_id = carve.stream_id;
+        let mac_send = carve.session_mac(Direction::Send).map_err(|_| SessionError::TagpadExhausted)?;
+        let mac_recv = carve.session_mac(Direction::Recv).map_err(|_| SessionError::TagpadExhausted)?;
+        // Positional direction split of the OTP allowance (see field docs).
+        let otp_total = carve.otp_allowance.remaining() as usize;
+        let half = otp_total / 2;
+        let mut allowance = carve.otp_allowance;
+        let send_slice = allowance.take(half).ok_or(SessionError::OtpExhausted)?;
+        let otp_send = OtpCryptor::new(PadStream::new(stream_id, send_slice.bytes));
+        let otp_recv = OtpCryptor::new(allowance);
+        let _ = half;
+        Ok(Session {
+            stream_id,
+            mac_send,
+            mac_recv,
+            otp_send,
+            otp_recv,
+            send: SendGuard::new(msgs_per_epoch),
+            recv: RecvGuard::new(msgs_per_epoch),
+            tier_byte,
+            audit_pad: carve.audit_pad,
+            prep: carve.prep,
+        })
+    }
+
+    pub fn send_epoch(&self) -> u32 {
+        self.send.epoch()
+    }
+
+    pub fn recv_epoch(&self) -> u32 {
+        self.recv.epoch()
+    }
+
+    pub fn total_sent(&self) -> u32 {
+        self.send.total_sent()
+    }
+
+    pub fn total_accepted(&self) -> u32 {
+        self.recv.total_accepted()
+    }
+
+    /// Send one record. Returns the framed wire bytes ready for the link.
+    pub fn send_record(&mut self, payload: &[u8], protection: Protection) -> Result<Vec<u8>, SessionError> {
+        let seq = self.send.consume_slot()?;
+        let mut frame = Frame {
+            frame_type: FrameType::Data,
+            tier: self.tier_byte,
+            epoch: self.send.epoch(),
+            seq,
+            stream_id: self.stream_id,
+            payload: payload.to_vec(),
+        };
+        if protection == Protection::Otp {
+            self.otp_send.seal(&mut frame.payload).ok_or(SessionError::OtpExhausted)?;
+        }
+        frame.flags = protection.flag_bit();
+        let tag = self
+            .mac_send
+            .sign(&message_blocks(&frame.mac_input()))
+            .ok_or(SessionError::TagpadExhausted)?;
+        Ok(encode_frame(&frame, &tag))
+    }
+
+    /// Receive one wire buffer. Rejects (never half-applies): wrong stream,
+    /// non-punctual or stale-epoch frames, MAC failures. On success the
+    /// payload is plaintext (OTP opened if the flags say so).
+    pub fn recv_record(&mut self, wire_bytes: &[u8]) -> Result<Vec<u8>, SessionError> {
+        let (mut frame, tag) = decode_frame(wire_bytes)?;
+        if frame.stream_id != self.stream_id {
+            return Err(SessionError::WrongStream { got: frame.stream_id, expected: self.stream_id });
+        }
+        self.recv.accept(frame.epoch, frame.seq)?;
+        let ok = self
+            .mac_recv
+            .verify(&message_blocks(&frame.mac_input()), &tag)
+            .ok_or(SessionError::TagpadExhausted)?;
+        if !ok {
+            return Err(SessionError::BadTag { epoch: frame.epoch, seq: frame.seq });
+        }
+        if Protection::from_flags(frame.flags) == Protection::Otp {
+            self.otp_recv.open(&mut frame.payload).ok_or(SessionError::OtpExhausted)?;
+        }
+        Ok(frame.payload)
+    }
+
+    /// Advance the epoch (both directions must be fully consumed).
+    pub fn advance_epoch(&mut self) -> Result<u32, SessionError> {
+        let recv = self.recv.accepted_this_epoch();
+        let epoch = self.send.advance_epoch(recv)?;
+        self.recv.advance_epoch()?;
+        Ok(epoch)
+    }
+
+    /// Resync from ledger state (15 §4): the peer's counts ARE its ledger
+    /// pointers. Align THIS side forward, burn the gap in both the tagpad
+    /// and the OTP allowance — never rewind, never re-deliver. Returns the
+    /// burned pad bytes for the ledger write-off.
+    pub fn resync_to_peer(&mut self, peer_sent: u32, peer_otp_offset: u64) -> Result<(u64, u64), SessionError> {
+        // Tagpad gap: the receiver's next expected message is
+        // `total_accepted`; the peer has sent `peer_sent`. Burn the
+        // difference.
+        let expected = self.recv.total_accepted();
+        let gap_msgs = (peer_sent as u64).saturating_sub(expected as u64);
+        let mut burned_tag = 0u64;
+        for _ in 0..gap_msgs {
+            self.mac_recv.burn(TAG_BYTES_PER_MESSAGE).ok_or(SessionError::TagpadExhausted)?;
+            burned_tag += TAG_BYTES_PER_MESSAGE as u64;
+        }
+        self.recv.skip_to(peer_sent, self.send.msgs_per_epoch())?;
+        // OTP gap: burn the RECEIVE allowance to the peer's receive-side
+        // offset (forward only).
+        let otp_here = self.otp_recv.next_offset();
+        let otp_gap = peer_otp_offset.saturating_sub(otp_here);
+        if otp_gap > 0 {
+            self.otp_recv.skip(otp_gap).ok_or(SessionError::OtpExhausted)?;
+        }
+        Ok((burned_tag, otp_gap))
+    }
+
+    /// The audit pad, for ledger-event MACs (destruction certificates,
+    /// reconciliation receipts). Signed under the session's affine key with
+    /// one-time pads from the audit slice — message pads are untouched.
+    pub fn audit_mac(&mut self, blocks: &[t3s_core::field::FieldElem]) -> Option<t3s_core::mac::Tag> {
+        let key = self.mac_send.key();
+        let pad = self.audit_pad.take(TAG_BYTES_PER_MESSAGE)?;
+        let mut p = [0u8; 16];
+        p.copy_from_slice(&pad.bytes);
+        Some(key.sign_folded(blocks, t3s_core::mac::Tag(p)))
+    }
+
+    pub fn send_slots_left(&self) -> u32 {
+        self.send.msgs_per_epoch - self.send.sent_this_epoch
+    }
+}

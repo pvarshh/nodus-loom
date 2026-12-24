@@ -1,0 +1,10 @@
+[package]
+name = "t3s-transport"
+version.workspace = true
+edition.workspace = true
+description = "Wire format v0, the epoch-coupled send guard, session state machine, resync, TCP framing"
+
+[dependencies]
+t3s-core = { workspace = true }
+t3s-tape = { workspace = true }
+t3s-establish = { workspace = true }
