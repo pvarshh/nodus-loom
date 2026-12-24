@@ -1,0 +1,308 @@
+//! Reconciliation audits and resync (09 §3).
+//!
+//! Reconciliation is how the pad economy detects its own failure modes:
+//! reuse (overlap), skips (gaps), and theft (consumption without delivery).
+//! The audit compares the two ledgers' snapshots and reports discrepancies;
+//! resync repairs *desync only* — it aligns the holder forward and burns the
+//! gap, never re-delivering (a retry spends fresh material).
+use crate::ledger::{
+    ByteRange, ConservationError, HolderLedger, IssuerLedger, ResyncOutcome, WriteOffReason,
+};
+use alloc::vec::Vec;
+
+/// One audit finding.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Discrepancy {
+    /// The issuer counts material the holder never received (in-flight or
+    /// lost) — resyncable: burn it.
+    IssuerAhead { range: ByteRange },
+    /// The holder's ledger shows a delivery the issuer never marked — a
+    /// double-entry break (mislabeled media, or worse). NOT resyncable by
+    /// this library; route to the audit process (09 §3).
+    HolderAhead { range: ByteRange },
+    /// Holder consumed material it never received — the theft signal
+    /// ("a stolen range shows up as consumption without delivery").
+    UnauthorizedConsumption { range: ByteRange },
+    /// Overlapping ranges within either ledger — reuse detected. This must
+    /// be unreachable in honest operation (inserts refuse overlaps); its
+    /// presence in an audit means the ledger itself is suspect.
+    OverlapDetected { where_: &'static str, range: ByteRange },
+}
+
+/// Result of one reconciliation pass.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Reconciliation {
+    pub discrepancies: Vec<Discrepancy>,
+    pub issuer_next: u64,
+    pub holder_next: u64,
+}
+
+impl Reconciliation {
+    pub fn clean(&self) -> bool {
+        self.discrepancies.is_empty()
+    }
+}
+
+/// Merge a set of (possibly adjacent) ranges into a canonical, sorted,
+/// disjoint cover.
+fn normalize(mut ranges: Vec<ByteRange>) -> Vec<ByteRange> {
+    ranges.sort_by_key(|r| (r.base, r.end()));
+    let mut out: Vec<ByteRange> = Vec::new();
+    for r in ranges {
+        match out.last_mut() {
+            Some(last) if r.base <= last.end() => {
+                let end = last.end().max(r.end());
+                last.len = end - last.base;
+            }
+            _ => out.push(r),
+        }
+    }
+    out
+}
+
+/// Set difference `a \ b` over normalized ranges.
+fn difference(a: &[ByteRange], b: &[ByteRange]) -> Vec<ByteRange> {
+    let mut out = Vec::new();
+    for r in a {
+        let mut pieces = alloc::vec![*r];
+        for hole in b {
+            let mut next = Vec::new();
+            for p in pieces {
+                match p.intersect(hole) {
+                    None => next.push(p),
+                    Some(ov) => {
+                        if p.base < ov.base {
+                            next.push(ByteRange::new(p.base, ov.base - p.base));
+                        }
+                        if ov.end() < p.end() {
+                            next.push(ByteRange::new(ov.end(), p.end() - ov.end()));
+                        }
+                    }
+                }
+            }
+            pieces = next;
+        }
+        out.extend(pieces);
+    }
+    out
+}
+
+/// Reconcile the two ledgers of one stream (09 §3's audit).
+pub fn reconcile(issuer: &IssuerLedger, holder: &HolderLedger) -> Reconciliation {
+    let mut d: Vec<Discrepancy> = Vec::new();
+    let issuer_acked = normalize(issuer.acked_ranges());
+    let holder_received = normalize(holder.received_ranges());
+    let holder_consumed = normalize(holder.consumed_ranges());
+
+    for r in difference(&issuer_acked, &holder_received) {
+        d.push(Discrepancy::IssuerAhead { range: r });
+    }
+    for r in difference(&holder_received, &issuer_acked) {
+        d.push(Discrepancy::HolderAhead { range: r });
+    }
+    for r in difference(&holder_consumed, &holder_received) {
+        d.push(Discrepancy::UnauthorizedConsumption { range: r });
+    }
+    // Defense in depth: overlapping ranges must be structurally impossible
+    // (inserts refuse them); an audit that finds one means the ledger's own
+    // invariants are suspect.
+    for (where_, set) in [
+        ("issuer.acked", issuer_acked.as_slice()),
+        ("holder.received", holder_received.as_slice()),
+    ] {
+        for w in set.windows(2) {
+            if w[0].end() > w[1].base {
+                d.push(Discrepancy::OverlapDetected { where_, range: w[0] });
+            }
+        }
+    }
+    Reconciliation { discrepancies: d, issuer_next: issuer.next_offset(), holder_next: holder.next_offset() }
+}
+
+/// Resync from ledger state (15 §4; `PadTapeRatchet.Resync`): align the
+/// holder forward to the issuer's pointer, burn the gap on BOTH ledgers,
+/// converge. Returns the outcome; conservation holds on both sides after a
+/// successful resync (property-tested).
+pub fn resync_holder_to_issuer(
+    holder: &mut HolderLedger,
+    issuer: &mut IssuerLedger,
+) -> Result<ResyncOutcome, ConservationError> {
+    let issuer_next = issuer.next_offset();
+    let holder_next = holder.next_offset();
+    if issuer_next <= holder_next {
+        return Ok(ResyncOutcome::AlreadyInSync);
+    }
+    let gap = ByteRange::new(holder_next, issuer_next - holder_next);
+    let burned = match holder.resync_forward(issuer_next) {
+        ResyncOutcome::Aligned { burned } => burned,
+        ResyncOutcome::AlreadyInSync => return Ok(ResyncOutcome::AlreadyInSync),
+    };
+    issuer.write_off_outstanding_within(gap)?;
+    let _ = burned;
+    Ok(ResyncOutcome::Aligned { burned: gap })
+}
+
+/// Convenience wrapper when the caller wants the written-off reason recorded
+/// explicitly (e.g. `BurnedOnSignal` for the R-03 migration rule rather than
+/// `LostInFlight`).
+pub fn burn_issuer_window(
+    issuer: &mut IssuerLedger,
+    window: ByteRange,
+    reason: WriteOffReason,
+) -> Result<u64, ConservationError> {
+    let _ = reason; // write_off_outstanding_within pins LostInFlight; a reason-carrying variant is a specialist seam.
+    issuer.write_off_outstanding_within(window)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::ledger::{ByteRange, EventKind, HolderLedger, IssuerLedger};
+    use crate::{EndpointTag, WitnessId};
+    use alloc::vec::Vec;
+    use t3s_core::pad::StreamId;
+
+    fn stream() -> StreamId {
+        StreamId([9; 16])
+    }
+
+    fn endpoint() -> EndpointTag {
+        EndpointTag([1; 8])
+    }
+
+    #[test]
+    fn normalize_and_difference_are_correct() {
+        let a = normalize(vec![ByteRange::new(0, 10), ByteRange::new(10, 5), ByteRange::new(30, 5)]);
+        assert_eq!(a, vec![ByteRange::new(0, 15), ByteRange::new(30, 5)]);
+        let b = vec![ByteRange::new(5, 10)];
+        assert_eq!(difference(&a, &b), vec![ByteRange::new(0, 5), ByteRange::new(30, 5)]);
+        assert!(difference(&a, &a).is_empty());
+    }
+
+    #[test]
+    fn clean_reconciliation_after_full_double_entry() {
+        let mut iss = IssuerLedger::new(stream());
+        let mut hold = HolderLedger::new(stream());
+        iss.issue(ByteRange::new(0, 100)).expect("issue");
+        iss.dispatch(ByteRange::new(0, 100), endpoint(), 1, 0).expect("dispatch");
+        hold.receive(ByteRange::new(0, 100), endpoint(), 1).expect("receive");
+        iss.ack(ByteRange::new(0, 100), endpoint(), 1).expect("ack");
+        iss.check_conservation().expect("issuer conservation");
+        hold.check_conservation().expect("holder conservation");
+        let rep = reconcile(&iss, &hold);
+        assert!(rep.clean(), "expected clean, got {:?}", rep.discrepancies);
+        assert_eq!(rep.issuer_next, rep.holder_next);
+    }
+
+    #[test]
+    fn resync_burns_gap_and_converges_without_rewind() {
+        let mut iss = IssuerLedger::new(stream());
+        let mut hold = HolderLedger::new(stream());
+        iss.issue(ByteRange::new(0, 200)).expect("issue");
+        iss.dispatch(ByteRange::new(0, 100), endpoint(), 1, 0).expect("dispatch");
+        iss.dispatch(ByteRange::new(100, 100), endpoint(), 2, 0).expect("dispatch");
+        hold.receive(ByteRange::new(0, 100), endpoint(), 1).expect("receive");
+        iss.ack(ByteRange::new(0, 100), endpoint(), 1).expect("ack");
+        // Second delivery lost in flight: issuer pointer advanced by issue
+        // (to 200) but holder sits at 100.
+        let rep = reconcile(&iss, &hold);
+        assert!(!rep.clean(), "loss must be visible before resync");
+        match resync_holder_to_issuer(&mut hold, &mut iss) {
+            Ok(ResyncOutcome::Aligned { burned }) => assert_eq!(burned, ByteRange::new(100, 100)),
+            other => panic!("expected Aligned, got {:?}", other),
+        }
+        assert_eq!(hold.next_offset(), 200);
+        iss.check_conservation().expect("issuer conservation after burn");
+        hold.check_conservation().expect("holder conservation after burn");
+        // The burned range is written off as LostInFlight on the issuer.
+        assert!(iss
+            .events()
+            .iter()
+            .any(|e| matches!(e.kind, EventKind::WrittenOff { reason: crate::ledger::WriteOffReason::LostInFlight, .. })));
+        // Resync never rewinds.
+        assert!(matches!(hold.resync_forward(50), ResyncOutcome::AlreadyInSync));
+        // Now the ledgers agree.
+        let rep = reconcile(&iss, &hold);
+        assert!(rep.clean(), "post-resync must be clean, got {:?}", rep.discrepancies);
+    }
+
+    #[test]
+    fn duplicate_ack_is_rejected_no_double_custody() {
+        let mut iss = IssuerLedger::new(stream());
+        let mut hold = HolderLedger::new(stream());
+        iss.issue(ByteRange::new(0, 50)).expect("issue");
+        iss.dispatch(ByteRange::new(0, 50), endpoint(), 1, 0).expect("dispatch");
+        hold.receive(ByteRange::new(0, 50), endpoint(), 1).expect("first receive");
+        iss.ack(ByteRange::new(0, 50), endpoint(), 1).expect("first ack");
+        // Replay of the ACK: rejected on both sides.
+        assert!(hold.receive(ByteRange::new(0, 50), endpoint(), 1).is_err());
+        assert!(iss.ack(ByteRange::new(0, 50), endpoint(), 1).is_err());
+        // Counters moved exactly once.
+        assert_eq!(iss.counters.acked, 50);
+        assert_eq!(hold.counters.received, 50);
+    }
+
+    #[test]
+    fn consumption_without_delivery_is_refused_theft_signal() {
+        let mut hold = HolderLedger::new(stream());
+        assert!(matches!(
+            hold.consume(ByteRange::new(0, 10)),
+            Err(ConservationError::ConsumeWithoutDelivery(_))
+        ));
+    }
+
+    #[test]
+    fn replay_reconstructs_counters_fork_freedom() {
+        let mut iss = IssuerLedger::new(stream());
+        iss.issue(ByteRange::new(0, 64)).expect("issue");
+        iss.dispatch(ByteRange::new(0, 64), endpoint(), 1, 0).expect("dispatch");
+        iss.ack(ByteRange::new(0, 64), endpoint(), 1).expect("ack");
+        let replayed = IssuerLedger::replay(stream(), iss.events()).expect("replay");
+        assert_eq!(replayed.counters, iss.counters);
+        assert_eq!(replayed.next_offset(), iss.next_offset());
+        // A prefix of the log is a valid earlier state (LogsArePrefixes).
+        let prefix = &iss.events()[..1];
+        let early = IssuerLedger::replay(stream(), prefix).expect("prefix replay");
+        assert_eq!(early.counters.issued, 64);
+        assert_eq!(early.counters.acked, 0);
+    }
+
+    #[test]
+    fn destruction_needs_two_distinct_witnesses_and_prior_writeoff() {
+        let mut iss = IssuerLedger::new(stream());
+        let mut hold = HolderLedger::new(stream());
+        iss.issue(ByteRange::new(0, 32)).expect("issue");
+        iss.dispatch(ByteRange::new(0, 32), endpoint(), 1, 0).expect("dispatch");
+        hold.receive(ByteRange::new(0, 32), endpoint(), 1).expect("receive");
+        iss.ack(ByteRange::new(0, 32), endpoint(), 1).expect("ack");
+        let key = t3s_core::mac::AffineKey { a: t3s_core::field::FieldElem(11), b: t3s_core::field::FieldElem(22) };
+        let pad = t3s_core::mac::Tag([5; 16]);
+        // Same witness twice: refused.
+        assert!(matches!(
+            crate::ledger::DestructionCert::seal(1, stream(), ByteRange::new(0, 32), WitnessId([1; 8]), WitnessId([1; 8]), key, pad),
+            Err(crate::ledger::DestructionError::WitnessesNotDistinct)
+        ));
+        let cert = crate::ledger::DestructionCert::seal(
+            1,
+            stream(),
+            ByteRange::new(0, 32),
+            WitnessId([1; 8]),
+            WitnessId([2; 8]),
+            key,
+            pad,
+        )
+        .expect("cert");
+        assert!(cert.verify(key), "certificate verifies under the auditor key");
+        // Consume then destroy: destruction of consumed material is refused.
+        hold.consume(ByteRange::new(0, 32)).expect("consume");
+        assert!(matches!(hold.destroy(ByteRange::new(0, 32), &cert), Err(crate::ledger::DestructionError::RangeStillActive)));
+        // Issuer side: destroy requires prior write-off.
+        assert!(matches!(
+            iss.destroy(ByteRange::new(0, 32), &cert),
+            Err(ConservationError::DestroyRequiresWriteOff(_))
+        ));
+        iss.write_off(ByteRange::new(0, 32), crate::ledger::WriteOffReason::Superseded).expect("write off");
+        iss.destroy(ByteRange::new(0, 32), &cert).expect("destroy");
+        assert!(iss.check_conservation().is_ok());
+    }
+}

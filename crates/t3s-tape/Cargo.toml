@@ -1,0 +1,8 @@
+[package]
+name = "t3s-tape"
+version.workspace = true
+edition.workspace = true
+description = "Double-entry pad-accounting ledgers, reconciliation, destruction certificates"
+
+[dependencies]
+t3s-core = { workspace = true }
