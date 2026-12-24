@@ -639,9 +639,10 @@ impl Session {
 
     /// Sign with the next slice of THIS side's audit half.
     pub(crate) fn audit_sign(&mut self, blocks: &[t3s_core::field::FieldElem]) -> Option<t3s_core::mac::Tag> {
-        let pad = self.my_audit.take(TAG_BYTES_PER_MESSAGE)?;
+        let mut pad = self.my_audit.take(TAG_BYTES_PER_MESSAGE)?;
         let mut p = [0u8; 16];
         p.copy_from_slice(&pad.bytes);
+        pad.erase();
         Some(self.audit_key().sign_folded(blocks, t3s_core::mac::Tag(p)))
     }
 
@@ -652,9 +653,10 @@ impl Session {
         blocks: &[t3s_core::field::FieldElem],
         tag: &t3s_core::mac::Tag,
     ) -> Option<bool> {
-        let pad = self.peer_audit.take(TAG_BYTES_PER_MESSAGE)?;
+        let mut pad = self.peer_audit.take(TAG_BYTES_PER_MESSAGE)?;
         let mut p = [0u8; 16];
         p.copy_from_slice(&pad.bytes);
+        pad.erase();
         Some(self.audit_key().verify_folded(blocks, t3s_core::mac::Tag(p), tag))
     }
 

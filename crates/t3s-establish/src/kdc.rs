@@ -166,11 +166,13 @@ impl EndpointTape {
     /// Endpoint→KDC: sign a control message (e.g. T3S-REQ) under the next
     /// positional REQ pad. The pad is consumed strictly once, in order.
     pub fn sign_req(&mut self, preimage: &[u8]) -> Result<Tag, crate::span::SpanError> {
-        let pad = self
+        let mut pad = self
             .req_pads
             .take(TAPE_REQ_TAG_BYTES)
             .ok_or(crate::span::SpanError::TapeExhausted(self.stream))?;
-        Ok(self.tag_key.sign_folded(&message_blocks(preimage), pad_to_tag(&pad.bytes)))
+        let tag = pad_to_tag(&pad.bytes);
+        pad.erase();
+        Ok(self.tag_key.sign_folded(&message_blocks(preimage), tag))
     }
 }
 
@@ -282,11 +284,13 @@ impl KdcNode {
             .iter_mut()
             .find(|t| t.endpoint == endpoint)
             .ok_or(crate::span::SpanError::NoTape(self.id, endpoint))?;
-        let pad = tape
+        let mut pad = tape
             .req_pads
             .take(TAPE_REQ_TAG_BYTES)
             .ok_or(crate::span::SpanError::TapeExhausted(tape.stream))?;
-        Ok(tape.tag_key.verify_folded(&message_blocks(preimage), pad_to_tag(&pad.bytes), tag))
+        let expected = pad_to_tag(&pad.bytes);
+        pad.erase();
+        Ok(tape.tag_key.verify_folded(&message_blocks(preimage), expected, tag))
     }
 
     /// Split-generate one share and deliver it masked to `endpoint` over this
@@ -304,7 +308,7 @@ impl KdcNode {
             .find(|t| t.endpoint == endpoint)
             .ok_or(crate::span::SpanError::NoTape(self.id, endpoint))?;
         // Positional consume: 16 tag bytes, then |share| mask bytes.
-        let tag_pad = tape
+        let mut tag_pad = tape
             .delivery_pads
             .take(TAPE_REQ_TAG_BYTES)
             .ok_or(crate::span::SpanError::TapeExhausted(tape.stream))?;
@@ -320,6 +324,7 @@ impl KdcNode {
         mac_input.extend_from_slice(&masked);
         let blocks = message_blocks(&mac_input);
         let tag = tape.tag_key.sign_folded(&blocks, pad_to_tag(&tag_pad.bytes));
+        tag_pad.erase();
         let base = tag_pad.offset + TAPE_REQ_TAG_BYTES as u64;
         let range = ByteRange::new(tag_pad.offset, TAPE_REQ_TAG_BYTES as u64 + masked.len() as u64);
         let seq = tape.next_seq;
@@ -480,18 +485,22 @@ impl BridgeTape {
     }
 
     pub fn sign(&mut self, preimage: &[u8]) -> Result<Tag, crate::span::SpanError> {
-        let pad = self
+        let mut pad = self
             .send_pads
             .take(TAPE_REQ_TAG_BYTES)
             .ok_or(crate::span::SpanError::TapeExhausted(self.stream))?;
-        Ok(self.key.sign_folded(&message_blocks(preimage), pad_to_tag(&pad.bytes)))
+        let tag = pad_to_tag(&pad.bytes);
+        pad.erase();
+        Ok(self.key.sign_folded(&message_blocks(preimage), tag))
     }
 
     pub fn verify(&mut self, preimage: &[u8], tag: &Tag) -> bool {
-        let Some(pad) = self.recv_pads.take(TAPE_REQ_TAG_BYTES) else {
+        let Some(mut pad) = self.recv_pads.take(TAPE_REQ_TAG_BYTES) else {
             return false; // pads exhausted: reject without state damage
         };
-        self.key.verify_folded(&message_blocks(preimage), pad_to_tag(&pad.bytes), tag)
+        let expected = pad_to_tag(&pad.bytes);
+        pad.erase();
+        self.key.verify_folded(&message_blocks(preimage), expected, tag)
     }
 }
 
@@ -514,7 +523,7 @@ pub fn endpoint_receive_share(
     share: &MaskedShare,
 ) -> Result<Vec<u8>, crate::span::SpanError> {
     debug_assert_eq!(tape.stream, share.stream, "share must ride its own tape");
-    let tag_pad = tape
+    let mut tag_pad = tape
         .delivery_pads
         .take(TAPE_REQ_TAG_BYTES)
         .ok_or(crate::span::SpanError::TapeExhausted(tape.stream))?;
@@ -530,6 +539,7 @@ pub fn endpoint_receive_share(
     mac_input.extend_from_slice(&share.masked);
     let blocks = message_blocks(&mac_input);
     let pad = pad_to_tag(&tag_pad.bytes);
+    tag_pad.erase();
     if !tape.tag_key.verify_folded(&blocks, pad, &share.tag) {
         return Err(crate::span::SpanError::BadDeliveryTag);
     }

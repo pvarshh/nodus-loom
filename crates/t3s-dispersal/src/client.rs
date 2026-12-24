@@ -161,9 +161,12 @@ pub struct DispersalClient {
 }
 
 /// The 16-byte tag pad from a positional carve (take(16) guarantees length).
-fn tag_from_pad(pad: &PadSlice) -> Tag {
+/// Consumes the slice and erases its copy before returning the tag, so the
+/// pad material never lingers in freed heap (the routed RESE-14 fix).
+fn tag_from_pad(mut pad: PadSlice) -> Tag {
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&pad.bytes);
+    pad.erase();
     Tag(bytes)
 }
 
@@ -255,7 +258,7 @@ impl DispersalClient {
         let mut share_tags = Vec::with_capacity(shares.len());
         for (j, s) in shares.iter().enumerate() {
             let pad = pad_for_share(mac_pads, j).ok_or(DispersalError::PadStreamExhausted)?;
-            let tag = mac_key.sign_folded(&message_blocks(&tag_input(&object_id, 0, s)), tag_from_pad(&pad));
+            let tag = mac_key.sign_folded(&message_blocks(&tag_input(&object_id, 0, s)), tag_from_pad(pad));
             share_tags.push(tag);
         }
         Ok((
@@ -294,7 +297,7 @@ impl DispersalClient {
             let pad = pad_for_share(mac_pads, share_i).ok_or(DispersalError::PadStreamExhausted)?;
             let expected = mac_key.sign_folded(
                 &message_blocks(&tag_input(&manifest.object_id, manifest.period, bytes)),
-                tag_from_pad(&pad),
+                tag_from_pad(pad),
             );
             if !t3s_core::mac::ct_eq(&expected.0, &manifest.share_tags[share_i].0) {
                 return Err(DispersalError::ShareTagMismatch { share_index: share_i }); // tampered or rolled back
@@ -352,7 +355,7 @@ impl DispersalClient {
             let pad = pad_for_share(mac_pads_current, share_i).ok_or(DispersalError::PadStreamExhausted)?;
             let expected = mac_key.sign_folded(
                 &message_blocks(&tag_input(&manifest.object_id, manifest.period, bytes)),
-                tag_from_pad(&pad),
+                tag_from_pad(pad),
             );
             if !t3s_core::mac::ct_eq(&expected.0, &manifest.share_tags[share_i].0) {
                 return Err(DispersalError::ShareTagMismatch { share_index: share_i });
@@ -377,7 +380,7 @@ impl DispersalClient {
         let mut share_tags = Vec::with_capacity(new_shares.len());
         for (j, s) in new_shares.iter().enumerate() {
             let pad = pad_for_share(mac_pads_next, j).ok_or(DispersalError::PadStreamExhausted)?;
-            let tag = mac_key.sign_folded(&message_blocks(&tag_input(&manifest.object_id, next_period, s)), tag_from_pad(&pad));
+            let tag = mac_key.sign_folded(&message_blocks(&tag_input(&manifest.object_id, next_period, s)), tag_from_pad(pad));
             share_tags.push(tag);
         }
         Ok((
