@@ -86,20 +86,15 @@ fn reconnect_resyncs_from_ledger_state_over_tcp() {
     // Both sides run the exchange CONCURRENTLY (each blocks until the
     // peer's ack lands, so the two calls must overlap): the acks cross and
     // the idempotent exchange converges either way.
-    let rep_a;
-    let rep_b;
-    {
+    let (_rep_a, rep_b, mut b, mut budgets_b, mut s2) = {
         let handle = std::thread::spawn(move || {
             let rep = reconnect(&mut b, &mut budgets_b, &mut s2);
             (b, budgets_b, s2, rep)
         });
-        rep_a = reconnect(&mut a, &mut budgets_a, &mut c2).expect("a resyncs");
+        let ra = reconnect(&mut a, &mut budgets_a, &mut c2).expect("a resyncs");
         let (b_back, budgets_back, s2_back, rep) = handle.join().expect("b thread");
-        b = b_back;
-        budgets_b = budgets_back;
-        s2 = s2_back;
-        rep_b = rep.expect("b resyncs");
-    }
+        (ra, rep.expect("b resyncs"), b_back, budgets_back, s2_back)
+    };
     assert!(rep_b.aligned, "b was behind and aligned forward");
     assert_eq!(rep_b.burned_tagpad, 16, "exactly the lost record's pad burned");
     assert_eq!(rep_b.peer.send_total, 3);
@@ -194,7 +189,7 @@ fn tier_announce_downgrades_loudly_refuses_upgrades() {
 fn resync_budget_bounds_the_exchange() {
     let (mut a, mut b) = pair();
     let mut budgets = Budgets::new(LinkGuard { max_bad_frames: 64, max_resyncs: 2 });
-    let (_c, mut s) = socketpair();
+    let (_c, _s) = socketpair();
 
     // First two exchanges are fine (a req each; no peer reply needed for
     // the budget to move — handle counts the frame).

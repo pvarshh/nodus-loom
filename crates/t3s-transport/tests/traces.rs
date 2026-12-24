@@ -211,7 +211,7 @@ fn trace_positive_deep_randomized_run() {
 /// race into the next epoch's material under a lagging label.
 #[test]
 fn trace_counterexample_out_of_window_send_rejected() {
-    let (mut a, mut b) = pair(MSGS_PER_EPOCH, EPOCHS);
+    let (mut a, _b) = pair(MSGS_PER_EPOCH, EPOCHS);
     send(&mut a, &[1; 4]); // fills the (single-slot) epoch-0 window
     let before = a.ledger_state();
     assert!(matches!(
@@ -258,7 +258,7 @@ fn trace_counterexample_gap_accept_rejected() {
 /// 1.8 `EpochContiguous` — advance with an unfilled window is refused.
 #[test]
 fn trace_counterexample_advance_with_gap_rejected() {
-    let (mut a, mut b) = pair(4, 3);
+    let (mut a, _b) = pair(4, 3);
     send(&mut a, &[1; 4]);
     send(&mut a, &[1; 4]);
     let before = a.ledger_state();
