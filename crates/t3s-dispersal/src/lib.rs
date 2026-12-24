@@ -1,0 +1,45 @@
+//! t3s-dispersal — the DD-8 bulk menu, with the corrected (erratum⁴)
+//! semantics (11 §1/§2, F-06).
+//!
+//! Three constructions over GF(2^8) (`t3s_core::field8`), all
+//! information-theoretic — the sharing *is* the protection; no keys exist:
+//!
+//! * [`codec::YamamotoRamp`] — the **bulk default**: the Yamamoto /
+//!   Blakley–Meadows (k, L, n) construction at its optimal information ratio.
+//!   In the menu's (ℓ, t, n) notation: recovery at ℓ = k, perfect secrecy
+//!   below t = k−L, overhead n/(ℓ−t). The menu default (8, 4, 10) costs
+//!   **2.5×** with 2-share loss tolerance — the semantics the storage menu
+//!   promised at its true optimal price (11 §2's ERRATUM⁴ row).
+//! * [`codec::DirectRamp`] — the direct polynomial ramp Lean formalized
+//!   (`ItPrimitives.Ramp`): recovers at **ℓ + t** (`ramp_reconstruct_full` —
+//!   the at-ℓ claim was a checked counterexample), perfect below t, grace
+//!   equivocation ≤ q^(ℓ+t−k). The formalized menu alternative (8, 4, 12)
+//!   at 1.5× carries **zero loss tolerance** — dominated for transport,
+//!   kept because it is the F-06 formalization's exact shape.
+//! * [`codec::IdaCodec`] — Rabin information dispersal, n/t× overhead,
+//!   **availability only, zero secrecy of its own** (it composes BENEATH a
+//!   secrecy layer; never counted as one — 11 §6).
+//!
+//! Invariant mirrors (property tests, F-06 / Lean `Ramp.lean`):
+//! * recovery from any `recover` (Yamamoto) / `recover+privacy` (direct)
+//!   surviving shares — exhaustive over subsets at menu scale;
+//! * perfect secrecy below `privacy` shares (constructive: a mask solution
+//!   matching any target secret exists);
+//! * grace-window equivocation dimension = `recover − m` for `privacy < m <
+//!   recover` (the linear-algebra form of Yamamoto's bound);
+//! * the overhead identities: total share bytes = n/(ℓ−t)× (Yamamoto) and
+//!   n/ℓ× (direct) the secret size — `ramp_overhead_log`.
+//!
+//! # Entropy
+//!
+//! Ramp masking needs fresh randomness per sharing (the grace-window
+//! guarantee is against fresh masks). Masks enter as a caller-supplied
+//! generator — in the full stack that is the pad supply (Layer 0), not a
+//! local RNG call; this crate stays entropy-free by construction.
+#![forbid(unsafe_code)]
+
+pub mod client;
+pub mod codec;
+
+pub use codec::{DirectRamp, DispersalError, IdaCodec, YamamotoRamp};
+pub use client::{CodecKind, DispersalClient, Jurisdiction, Manifest, ProviderRef, ShareLocator};

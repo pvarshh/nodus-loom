@@ -1,0 +1,8 @@
+[package]
+name = "t3s-dispersal"
+version.workspace = true
+edition.workspace = true
+description = "Yamamoto/direct ramp secret sharing + IDA availability layer + jurisdictional self-dispersal"
+
+[dependencies]
+t3s-core = { workspace = true }
