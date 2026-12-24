@@ -36,16 +36,40 @@
 //! tag cost; attribution-critical flows route through committee attestation
 //! (DD-10's machinery, out of this crate's scope).
 //!
+//! # The wave-1 runtime around the model
+//!
+//! * [`GroupTagpads`] (`mac`) — per-sender tagpad slices carved positionally
+//!   from the delivered epoch material: the first 32 bytes of each slice ARE
+//!   the affine hash key `(a, b)`, one 16-byte one-time pad per message
+//!   after it. Bit-compatible with `t3s-core`'s `AffineMac` (same GF(2^128),
+//!   same fold) — see `field`.
+//! * [`AttributionPads`] (`attribution`) — the per-sender opt-in: an n² pad
+//!   grid, sender-major/recipient-minor; a verified tag IS an attribution.
+//! * [`GroupChannel`] (`channel`) — drives the model end to end: send
+//!   composes through the model's pinned gates then tags; receive is
+//!   punctual (exact expected counter, replay/gaps untouched, failed
+//!   verifies burn-and-advance exactly as successes).
+//! * [`EpochManifest`] (`manifest`) — the GROUP-EPOCH frame's payload (wire
+//!   v0): group id, epoch, the bound membership version, material length,
+//!   flags, the sorted recipient list.
+//! * [`DeliveryTree`] (`tree`) — OQ-26's bookkeeping: the fanout-ary plan
+//!   any multicast topology must satisfy (deterministic slots, exact
+//!   coverage, removed members routeless, possession-indexed edge masks).
+//!
 //! # The model-check mirror
 //!
 //! `tests/model_check.rs` runs an exhaustive bounded-state exploration of
-//! this state machine — the same action set and bounds as the TLC config
-//! (3 persons, 2 initial, MaxEpochs 2, MaxMsgs 1) — asserting
-//! [`GroupState::held_within_membership`] and
-//! [`GroupState::no_post_removal_reads`] on every reachable state. The
-//! full-scale bounds remain the TLC cluster's job; the Rust mirror exists so
-//! an API change that breaks the verified semantics fails CI immediately
-//! (DD-23: the implementation replays the machine's semantics).
+//! this state machine — the TLC config's bounds (3 persons, MaxEpochs 2,
+//! MaxMsgs 1) — asserting [`GroupState::fs_invariants_hold`] on every
+//! reachable state: both FS invariants plus the stale-epoch close
+//! (diagnostic 2.D2 as a state property). The extended run adds the
+//! CORRECTED prep action (bridge + burn-on-membership-change) and the two
+//! diagnostic replays (naive prep-bridge, permissive compose) that must
+//! FAIL — mirroring `GroupEpochsDiagPrepBridge.cfg` and
+//! `GroupEpochsDiagPermissiveCompose.cfg`. The full-scale bounds remain the
+//! TLC cluster's job; the Rust mirror exists so an API change that breaks
+//! the verified semantics fails CI immediately (DD-23: the implementation
+//! replays the machine's semantics).
 #![forbid(unsafe_code)]
 #![no_std]
 
@@ -53,6 +77,20 @@ extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
+
+mod attribution;
+mod channel;
+mod field;
+mod mac;
+mod manifest;
+mod tree;
+
+pub use attribution::{AttributionPads, ATTR_BLOCK_MIN};
+pub use channel::{GroupChannel, GroupWireMessage};
+pub use field::{fold_message, Field2_128, TAG_LEN};
+pub use mac::{CommitteeAttestor, GroupTagpads};
+pub use manifest::{EpochManifest, ManifestError, MANIFEST_FLAG_PREP};
+pub use tree::{DeliverySource, DeliveryTree};
 
 /// A group member (a person's identity reference).
 #[derive(Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Debug, Hash)]
@@ -123,6 +161,38 @@ pub enum GroupError {
     MaxMembershipVersions,
     /// The member is already in the list (join) or not in it (remove).
     MembershipState(MemberId),
+    // -- runtime (delivery-layer) errors: the model semantics above are
+    //    untouched; these gate the tag/manifest plumbing around it ----------
+    /// The epoch is initialized but its pad material was never installed.
+    EpochMaterialMissing(u64),
+    /// The epoch's material was installed twice (a pad replacement would
+    /// break pad parity — refused, resync instead).
+    EpochMaterialAlreadyInstalled(u64),
+    /// The member's tagpad slice for the epoch is exhausted (halt-and-resync
+    /// condition, never a reuse).
+    TagpadExhausted { member: MemberId, epoch: u64 },
+    /// The message's counter is behind the receiver's expected pointer
+    /// (replay). Rejected without burning anything.
+    Replayed { member: MemberId, counter: u64 },
+    /// The message's counter is ahead of the receiver's expected pointer (a
+    /// gap — records were lost). Rejected without burning; resync.
+    CounterGap { member: MemberId, expected: u64, got: u64 },
+    /// The tag did not verify. The receiver's pad slice is burned and its
+    /// expected counter advanced exactly as on success (pad parity across
+    /// endpoints is an invariant — IMPL-NOTES deviation 5); the record is
+    /// treated as lost; recovery is resync/retransmit.
+    TagMismatch { member: MemberId, counter: u64 },
+    /// `SenderAuth::CommitteeAttested` flow with no committee hook wired.
+    NoCommitteeInstalled,
+    /// The committee hook declined to attest (quorum absent, policy).
+    CommitteeDeclined,
+    /// A structurally malformed message (wrong tag count, missing
+    /// attestation). Rejected WITHOUT burning — it never engaged the pad
+    /// discipline.
+    MalformedMessage(&'static str),
+    /// The delivered material does not fit the deterministic carve layout
+    /// (wrong size, not divisible, empty list).
+    MaterialLayout(&'static str),
 }
 
 impl fmt::Display for GroupError {
@@ -146,6 +216,22 @@ impl fmt::Display for GroupError {
             GroupError::MaxEpochs => write!(f, "epoch budget exhausted"),
             GroupError::MaxMembershipVersions => write!(f, "membership version budget exhausted"),
             GroupError::MembershipState(m) => write!(f, "membership state error for {:?}", m.0),
+            GroupError::EpochMaterialMissing(e) => write!(f, "epoch {} has no installed material", e),
+            GroupError::EpochMaterialAlreadyInstalled(e) => write!(f, "epoch {} material already installed", e),
+            GroupError::TagpadExhausted { member, epoch } => {
+                write!(f, "{:?} tagpad exhausted for epoch {}", member.0, epoch)
+            }
+            GroupError::Replayed { member, counter } => write!(f, "replayed message {:?} counter {}", member.0, counter),
+            GroupError::CounterGap { member, expected, got } => {
+                write!(f, "{:?} counter gap: expected {}, got {}", member.0, expected, got)
+            }
+            GroupError::TagMismatch { member, counter } => {
+                write!(f, "{:?} tag mismatch at counter {} (slice burned, record lost)", member.0, counter)
+            }
+            GroupError::NoCommitteeInstalled => write!(f, "no committee attestation hook wired"),
+            GroupError::CommitteeDeclined => write!(f, "the committee declined to attest"),
+            GroupError::MalformedMessage(why) => write!(f, "malformed group message: {}", why),
+            GroupError::MaterialLayout(why) => write!(f, "material does not fit the carve layout: {}", why),
         }
     }
 }
@@ -175,6 +261,17 @@ pub struct GroupState {
     composed: BTreeSet<GroupMessage>,
     msg_ct: u64,
     reads: BTreeMap<MemberId, BTreeSet<u64>>,
+    /// DIAGNOSTIC switch (the machine's `PrepBridges`): when set, membership
+    /// changes stop burning bridged prep — the naive 0-RTT design
+    /// `GroupEpochsDiagPrepBridge.cfg` shows violates `HeldWithinMembership`.
+    /// Never set in protocol flows; exists so the model-check mirror can
+    /// replay the diagnostic's counterexample on the real port.
+    diag_prep_bridges: bool,
+    /// DIAGNOSTIC switch (the machine's `PermissiveCompose`): when set,
+    /// compose skips the removal floor — the naive design
+    /// `GroupEpochsDiagPermissiveCompose.cfg` shows violates
+    /// `NoPostRemovalReads`. Never set in protocol flows.
+    diag_permissive_compose: bool,
 }
 
 impl GroupState {
@@ -208,6 +305,8 @@ impl GroupState {
             composed: BTreeSet::new(),
             msg_ct: 0,
             reads: BTreeMap::new(),
+            diag_prep_bridges: false,
+            diag_permissive_compose: false,
         }
     }
 
@@ -269,6 +368,15 @@ impl GroupState {
         if !self.mem_list.contains(&m) {
             return Err(GroupError::MembershipState(m));
         }
+        // The corrected prep rule (diagnostic 2.D1): ANY membership change
+        // burns the material bridged for the not-yet-initialized epoch — the
+        // next epoch will be bound fresh to the post-change recipient set, so
+        // pre-delivered material for it is dead and must be erased (FS by
+        // erasure). Held sets can only contain `ep_init` via [`prep_epoch`];
+        // delivered material is always < `ep_init`, so this never touches it.
+        if !self.diag_prep_bridges {
+            self.burn_bridged_prep();
+        }
         let next_list = self.list_hist[&self.mem_ver].clone();
         let next_list = { let mut l = next_list; l.remove(&m); l };
         self.list_hist.insert(self.mem_ver + 1, next_list);
@@ -291,6 +399,12 @@ impl GroupState {
         if !self.persons.contains(&m) || self.mem_list.contains(&m) {
             return Err(GroupError::MembershipState(m));
         }
+        // Same burn as removal: a join changes the recipient set the next
+        // epoch is bound to, so bridged prep dies with the change (the
+        // joiner holds none of it — the epoch is delivered fresh to all).
+        if !self.diag_prep_bridges {
+            self.burn_bridged_prep();
+        }
         let next_list = { let mut l = self.list_hist[&self.mem_ver].clone(); l.insert(m); l };
         self.list_hist.insert(self.mem_ver + 1, next_list);
         self.mem_ver += 1;
@@ -298,6 +412,61 @@ impl GroupState {
         self.removal.insert(m, self.max_epochs);
         self.removal_tick.insert(m, self.max_msgs + 1);
         Ok(())
+    }
+
+    /// Authority: bridge the NEXT epoch's material (`ep_init`, not yet
+    /// initialized) to the current member set — 16 §3.2's 0-RTT group opens.
+    ///
+    /// The bridge is guarded by construction: any later membership change
+    /// (add or remove) burns it, because the epoch will be bound fresh to the
+    /// post-change recipient set and the pre-delivered bytes are dead to
+    /// everyone ([`GroupEpochsDiagPrepBridge.cfg`]'s corrected rule). With no
+    /// intervening change, the prepped index survives the current epoch's
+    /// open-erasure (`y ≥ e` keeps it) and the members already hold the
+    /// epoch's material when it initializes.
+    ///
+    /// Model semantics, stated honestly: prep puts material in members'
+    /// HANDS (`held`); the epoch-level receipt events (`deliver`) still fill
+    /// the authority's ledger when the epoch initializes — the open guard
+    /// tracks the ledger, not the bytes, exactly as the TLC machine pins it.
+    /// Repeated prep for the same not-yet-initialized epoch is idempotent.
+    pub fn prep_epoch(&mut self) -> Result<(), GroupError> {
+        if self.ep_init >= self.max_epochs {
+            return Err(GroupError::MaxEpochs);
+        }
+        let e = self.ep_init;
+        for m in &self.mem_list {
+            self.held.entry(*m).or_default().insert(e);
+        }
+        Ok(())
+    }
+
+    /// Erase the bridged prep for the not-yet-initialized epoch from every
+    /// holder. Delivered material always has index < `ep_init`, so this can
+    /// only ever erase prep-bridged bytes.
+    fn burn_bridged_prep(&mut self) {
+        let e = self.ep_init;
+        for h in self.held.values_mut() {
+            h.remove(&e);
+        }
+    }
+
+    /// DIAGNOSTIC ONLY — mirrors `GroupEpochsDiagPrepBridge.cfg`
+    /// (`PrepBridges = TRUE`): membership changes stop burning bridged prep.
+    /// The model-check mirror replays the diagnostic's expected violation on
+    /// this switch; protocol flows must never call it.
+    #[doc(hidden)]
+    pub fn diagnostic_prep_bridges(&mut self) {
+        self.diag_prep_bridges = true;
+    }
+
+    /// DIAGNOSTIC ONLY — mirrors `GroupEpochsDiagPermissiveCompose.cfg`
+    /// (`PermissiveCompose = TRUE`): compose skips the removal floor. The
+    /// model-check mirror replays the diagnostic's expected violation on
+    /// this switch; protocol flows must never call it.
+    #[doc(hidden)]
+    pub fn diagnostic_permissive_compose(&mut self) {
+        self.diag_permissive_compose = true;
     }
 
     /// Delivery: member `m` receives epoch `e`'s material. Guarded by the
@@ -335,7 +504,7 @@ impl GroupState {
         if !self.mem_list.contains(&m) {
             return Err(GroupError::NotMember(m));
         }
-        if e < self.compose_floor {
+        if !self.diag_permissive_compose && e < self.compose_floor {
             return Err(GroupError::BelowComposeFloor { epoch: e, floor: self.compose_floor });
         }
         let msg = GroupMessage { epoch: e, from: m, id: self.msg_ct, tick: self.msg_ct };
@@ -382,9 +551,34 @@ impl GroupState {
         })
     }
 
-    /// Both FS invariants at once (the model-check mirror's per-state check).
+    /// `NoCompositionUnderRemovedMaterial` — diagnostic 2.D2's rule as a
+    /// state property: a message composed under an epoch a removed member
+    /// still holds must predate that member's removal event. The composition
+    /// floor (jumped to `ep_init` at every removal) is what forces this; the
+    /// permissive diagnostic machine violates it on the same trace TLC found.
+    pub fn no_composition_under_removed_material(&self) -> bool {
+        self.composed.iter().all(|msg| {
+            self.persons.iter().all(|p| {
+                if self.mem_list.contains(p) {
+                    return true;
+                }
+                let holds = self.held.get(p).map(|h| h.contains(&msg.epoch)).unwrap_or(false);
+                if !holds {
+                    return true;
+                }
+                let tick = self.removal_tick.get(p).copied().unwrap_or(self.max_msgs + 1);
+                msg.tick < tick
+            })
+        })
+    }
+
+    /// Both FS invariants at once, plus the stale-epoch close (diagnostic
+    /// 2.D2's rule as a state property) — the model-check mirror's per-state
+    /// check.
     pub fn fs_invariants_hold(&self) -> bool {
-        self.held_within_membership() && self.no_post_removal_reads()
+        self.held_within_membership()
+            && self.no_post_removal_reads()
+            && self.no_composition_under_removed_material()
     }
 
     // -- read-only accessors for tests and the delivery layer ---------------
@@ -407,6 +601,39 @@ impl GroupState {
 
     pub fn held_epochs(&self, m: MemberId) -> Option<&BTreeSet<u64>> {
         self.held.get(&m)
+    }
+
+    /// The membership version epoch `e` was bound to at init (`ep_bound`).
+    pub fn bound_version(&self, e: u64) -> Option<u64> {
+        self.ep_bound.get(&e).copied()
+    }
+
+    /// The composition floor a removal set (stale-epoch close, 2.D2).
+    pub fn compose_floor(&self) -> u64 {
+        self.compose_floor
+    }
+
+    /// The epoch index a member was removed at (`max_epochs` = never removed).
+    pub fn removal_epoch_of(&self, m: MemberId) -> u64 {
+        self.removal.get(&m).copied().unwrap_or(self.max_epochs)
+    }
+
+    /// The message tick a member was removed at (`max_msgs + 1` = never).
+    pub fn removal_tick_of(&self, m: MemberId) -> u64 {
+        self.removal_tick.get(&m).copied().unwrap_or(self.max_msgs + 1)
+    }
+
+    /// The message ids a member has read (the FS observability surface).
+    /// `None` when the member has read nothing.
+    pub fn reads_of(&self, m: MemberId) -> Option<&BTreeSet<u64>> {
+        self.reads.get(&m)
+    }
+
+    /// Whether the next epoch's material is currently prep-bridged to the
+    /// member set (the outstanding bridge a membership change would burn).
+    pub fn prep_bridged(&self) -> bool {
+        self.ep_init < self.max_epochs
+            && self.mem_list.iter().any(|m| self.held.get(m).map(|h| h.contains(&self.ep_init)).unwrap_or(false))
     }
 
     pub fn composed_messages(&self) -> impl Iterator<Item = &GroupMessage> {
