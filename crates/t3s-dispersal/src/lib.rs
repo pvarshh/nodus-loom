@@ -43,3 +43,7 @@ pub mod codec;
 
 pub use codec::{DirectRamp, DispersalError, IdaCodec, YamamotoRamp};
 pub use client::{CodecKind, DispersalClient, Jurisdiction, Manifest, ProviderRef, ShareLocator};
+
+// The crate uses `alloc` paths throughout (Vec) while staying std-free in
+// spirit; declare the alloc crate explicitly.
+extern crate alloc;

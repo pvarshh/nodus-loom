@@ -150,12 +150,6 @@ fn mutual_finish(sess_a: &mut EstablishedSession, sess_b: &mut EstablishedSessio
     Ok(())
 }
 
-fn nonce_for(seq: u64) -> [u8; 16] {
-    let mut n = [0u8; 16];
-    n[..8].copy_from_slice(&seq.to_be_bytes());
-    n
-}
-
 /// The uniform span contract.
 pub trait EstablishmentSpan {
     fn establish_pair(
@@ -409,9 +403,9 @@ impl EstablishmentSpan for PhysicsSpan {
         let mut k = alloc::vec![0u8; self.layout.total()];
         self.source.fill(&mut k).map_err(SpanError::Entropy)?;
         let id = self.next_session_id();
+        let ksv = ksv_tag(&k, self.audit_key);
         let carve_a = SessionCarve::carve(PadStream::new(id, k.clone().into_boxed_slice()), self.layout)?;
         let carve_b = SessionCarve::carve(PadStream::new(id, k.into_boxed_slice()), self.layout)?;
-        let ksv = ksv_tag(&k, self.audit_key);
         let mut sess_a = EstablishedSession { stream_id: id, carve: carve_a, tier: Tier::Physics, layout: self.layout, ksv: Some(ksv) };
         let mut sess_b = EstablishedSession { stream_id: id, carve: carve_b, tier: Tier::Physics, layout: self.layout, ksv: Some(ksv) };
         mutual_finish(&mut sess_a, &mut sess_b, self.session_seq)?;

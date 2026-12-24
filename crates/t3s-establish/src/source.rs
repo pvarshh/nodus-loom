@@ -65,7 +65,9 @@ impl core::error::Error for EntropyError {}
 
 /// A physical-entropy source behind one interface (DD-5's plugin point; QKD
 /// enters here via an ETSI 014/004-shaped driver, never as a KDF input).
-pub trait KeySource {
+/// `Send` because federation state (and therefore sources) crosses threads
+/// in any real service.
+pub trait KeySource: Send {
     /// Fill `out` with fresh entropy. Implementations must not reuse state
     /// across calls beyond the source's own (certified) physics.
     fn fill(&mut self, out: &mut [u8]) -> Result<(), EntropyError>;

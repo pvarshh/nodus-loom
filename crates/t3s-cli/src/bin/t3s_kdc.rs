@@ -21,7 +21,6 @@
 //! development simulators of the physics supply — see
 //! docs/deployment-readiness.md.
 use std::collections::HashMap;
-use std::io::Write;
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
@@ -38,6 +37,8 @@ const TAPE_LEN: usize = 8 * 1024;
 struct Fed {
     nodes: Vec<KdcNode>,
     session_seq: u64,
+    /// The demo's shared KSV audit key (32 bytes = one affine key).
+    audit_key: [u8; 32],
 }
 
 fn main() {
@@ -56,7 +57,16 @@ fn main() {
         };
         nodes.push(KdcNode::new(id, src));
     }
-    let fed = Arc::new(Mutex::new(Fed { nodes, session_seq: 0 }));
+    let mut audit_key = [0u8; 32];
+    if use_os_rng {
+        t3s_establish::source::OsRngSource.fill(&mut audit_key).expect("os rng");
+    } else {
+        for (i, b) in audit_key.iter_mut().enumerate() {
+            *b = (seed.wrapping_mul((i as u64) + 1).wrapping_add(seed >> 3)) as u8;
+        }
+    }
+    let fed = Arc::new(Mutex::new(Fed { nodes, session_seq: 0, audit_key }));
+    let established: Arc<Mutex<std::collections::HashSet<String>>> = Arc::new(Mutex::new(std::collections::HashSet::new()));
     // name → the WRITER half of that endpoint's control connection (each
     // serving thread keeps its own reader locally; no lock is held while
     // blocking on a read).
@@ -78,11 +88,17 @@ fn main() {
         };
         let fed = Arc::clone(&fed);
         let writers = Arc::clone(&writers);
-        std::thread::spawn(move || serve(fed, writers, stream));
+        let established = Arc::clone(&established);
+        std::thread::spawn(move || serve(fed, writers, established, stream));
     }
 }
 
-fn serve(fed: Arc<Mutex<Fed>>, writers: Arc<Mutex<HashMap<String, TcpStream>>>, mut stream: TcpStream) {
+fn serve(
+    fed: Arc<Mutex<Fed>>,
+    writers: Arc<Mutex<HashMap<String, TcpStream>>>,
+    established: Arc<Mutex<std::collections::HashSet<String>>>,
+    mut stream: TcpStream,
+) {
     let peer_addr = stream.peer_addr().map(|a| a.to_string()).unwrap_or_default();
     let (kind, payload) = match recv_msg(&mut stream) {
         Ok(x) => x,
@@ -124,7 +140,7 @@ fn serve(fed: Arc<Mutex<Fed>>, writers: Arc<Mutex<HashMap<String, TcpStream>>>, 
                 let a = String::from_utf8_lossy(&payload[..half]).to_string();
                 let b = String::from_utf8_lossy(&payload[half..]).to_string();
                 eprintln!("[kdc] establishment requested: {a} ↔ {b}");
-                if let Err(e) = establish(&fed, &writers, &a, &b) {
+                if let Err(e) = establish(&fed, &writers, &established, &a, &b) {
                     eprintln!("[kdc] establishment failed: {e}");
                 }
             }
@@ -148,9 +164,22 @@ fn serve(fed: Arc<Mutex<Fed>>, writers: Arc<Mutex<HashMap<String, TcpStream>>>, 
 fn establish(
     fed: &Arc<Mutex<Fed>>,
     writers: &Arc<Mutex<HashMap<String, TcpStream>>>,
+    established: &Arc<Mutex<std::collections::HashSet<String>>>,
     a: &str,
     b: &str,
 ) -> Result<(), String> {
+    // Idempotent: whichever endpoint's ESTABLISH arrives first drives the
+    // flow; the duplicate request is a no-op.
+    let mut pair_key = [a, b];
+    pair_key.sort();
+    let key = format!("{}↔{}", pair_key[0], pair_key[1]);
+    {
+        let mut seen = established.lock().map_err(|_| "poisoned".to_string())?;
+        if !seen.insert(key.clone()) {
+            eprintln!("[kdc] establishment for {key} already in flight/done — ignoring duplicate");
+            return Ok(());
+        }
+    }
     let layout = CarveLayout::DEFAULT;
     let session_id = {
         let mut g = fed.lock().map_err(|_| "poisoned".to_string())?;
@@ -180,7 +209,7 @@ fn establish(
     // 2. Ship the tapes (the ceremony's receipt is the endpoint building its
     //    holder ledger from the identical bytes).
     {
-        let w = writers.lock().map_err(|_| "poisoned".to_string())?;
+        let mut w = writers.lock().map_err(|_| "poisoned".to_string())?;
         for name in [a, b] {
             let mut stream = w.get_mut(name).ok_or("endpoint not connected")?;
             for (id, stream_id, bytes) in &envelopes[name] {
@@ -193,27 +222,36 @@ fn establish(
         }
     }
 
-    // 3. Split generation + masked delivery: each node generates its share
-    //    from its OWN source and ships it XOR-masked to BOTH endpoints. No
-    //    node ever holds K.
+    // 3. Split generation + masked delivery: each node generates ONE share
+    //    from its OWN source and ships it XOR-masked to BOTH endpoints (the
+    //    15 §3.3 flow — the same s_i recombines at both ends). No node ever
+    //    holds K.
     let mut masked: HashMap<String, Vec<MaskedShare>> = HashMap::new();
     {
         let mut g = fed.lock().map_err(|_| "poisoned".to_string())?;
-        for name in [a, b] {
-            let mut for_ep = Vec::new();
-            for node in g.nodes.iter_mut() {
-                let share = node.random_share(layout.total()).map_err(|e| e.to_string())?;
-                let m = node.deliver_share(ep_tag(name), &share).map_err(|e| e.to_string())?;
-                for_ep.push(m);
-            }
-            masked.insert(name.to_string(), for_ep);
+        let a_tag = ep_tag(a);
+        let b_tag = ep_tag(b);
+        let mut for_a = Vec::new();
+        let mut for_b = Vec::new();
+        for node in g.nodes.iter_mut() {
+            let share = node.random_share(layout.total()).map_err(|e| e.to_string())?;
+            for_a.push(node.deliver_share(a_tag, &share).map_err(|e| e.to_string())?);
+            for_b.push(node.deliver_share(b_tag, &share).map_err(|e| e.to_string())?);
         }
+        masked.insert(a.to_string(), for_a);
+        masked.insert(b.to_string(), for_b);
     }
 
-    // 4. Ship the masked shares; the demo link's arrival is the ACK, so
-    //    custody moves on the issuer ledgers now.
+    // A SHARED audit key rides ahead of ESTABLISHED so both endpoints
+    // compute comparable KSVs (ceremony-delivered material like everything
+    // else — the demo KDC ships it because the demo's ceremony is the
+    // localhost link itself).
+    let audit_key_bytes = {
+        let g = fed.lock().map_err(|_| "poisoned".to_string())?;
+        g.audit_key
+    };
     {
-        let w = writers.lock().map_err(|_| "poisoned".to_string())?;
+        let mut w = writers.lock().map_err(|_| "poisoned".to_string())?;
         for name in [a, b] {
             let mut stream = w.get_mut(name).ok_or("endpoint not connected")?;
             for m in &masked[name] {
@@ -226,6 +264,7 @@ fn establish(
                 payload.extend_from_slice(&m.tag.0);
                 send_msg(&mut stream, msg::DELIVERY, &payload).map_err(|e| e.to_string())?;
             }
+            send_msg(&mut stream, msg::AUDITKEY, &audit_key_bytes).map_err(|e| e.to_string())?;
             send_msg(&mut stream, msg::ESTABLISHED, &session_id.0).map_err(|e| e.to_string())?;
         }
     }

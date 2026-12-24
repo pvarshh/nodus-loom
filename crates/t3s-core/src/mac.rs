@@ -56,7 +56,7 @@ impl AffineKey {
     /// `tag = a·m ⊕ b ⊕ pad`.
     pub fn sign(&self, message: FieldElem, pad: Tag) -> Tag {
         let masked = self.a.mul(message).xor(self.b);
-        Tag(*masked.xor(FieldElem::from_be_bytes(&pad.0)).to_be_bytes())
+        Tag(masked.xor(FieldElem::from_be_bytes(&pad.0)).to_be_bytes())
     }
 
     /// Sign a multi-block message by folding it to one field element first
@@ -191,7 +191,7 @@ impl SessionMac {
         let pad_bytes = self.tagpad.take(16)?;
         let mut pad = [0u8; 16];
         pad.copy_from_slice(&pad_bytes.bytes);
-        Some(self.key.verify_folded(blocks, pad, tag))
+        Some(self.key.verify_folded(blocks, Tag(pad), tag))
     }
 
     /// Burn `bytes` of pad (resync: the gap is aligned forward and the pad
@@ -287,7 +287,8 @@ mod tests {
         let t2 = mac.sign(&blocks).expect("pad available");
         assert_ne!(t1, t2, "fresh pad per message ⟹ tags differ");
         assert_eq!(mac.consumed(), 32);
-        // Exhaust: 64-byte pad ⟹ 4 messages max.
+        // Exhaust: 64-byte pad ⟹ 4 messages total.
+        assert!(mac.sign(&blocks).is_some());
         assert!(mac.sign(&blocks).is_some());
         assert!(mac.sign(&blocks).is_none(), "exhausted tagpad must refuse, not reuse");
     }

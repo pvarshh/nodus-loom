@@ -34,6 +34,8 @@
 //!   the fallback ladder downgrades labels loudly, never silently (15 §6).
 #![forbid(unsafe_code)]
 
+extern crate alloc;
+
 pub mod kdc;
 pub mod source;
 pub mod span;

@@ -39,14 +39,16 @@
 //! [`WriteOffReason`] (including `BurnedOnSignal`, R-03's migration rule).
 #![forbid(unsafe_code)]
 
+extern crate alloc;
+
 pub mod ledger;
 pub mod reconcile;
 
 pub use ledger::{
-    ByteRange, DestructionCert, DestructionError, EventKind, HolderLedger, IssuerLedger,
-    LedgerEvent, WriteOffReason,
+    ByteRange, DestructionCert, DestructionError, EventKind, HolderCounters, HolderLedger,
+    IssuerCounters, IssuerLedger, LedgerEvent, ResyncOutcome, WriteOffReason,
 };
-pub use reconcile::{reconcile, resync_holder_to_issuer, Reconciliation, ResyncOutcome};
+pub use reconcile::{reconcile, resync_holder_to_issuer, Reconciliation};
 
 /// Witness identity for two-person control (07 §6's institutional layer; a
 /// stand-in type for the ceremony infrastructure specialists will bind to

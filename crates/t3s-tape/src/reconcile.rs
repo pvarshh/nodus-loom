@@ -33,6 +33,9 @@ pub enum Discrepancy {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reconciliation {
     pub discrepancies: Vec<Discrepancy>,
+    /// Dispatched-but-unacked ranges: in flight or lost. Informational —
+    /// resync burns exactly these (with the holder's pointer as the window).
+    pub in_flight: Vec<ByteRange>,
     pub issuer_next: u64,
     pub holder_next: u64,
 }
@@ -116,7 +119,12 @@ pub fn reconcile(issuer: &IssuerLedger, holder: &HolderLedger) -> Reconciliation
             }
         }
     }
-    Reconciliation { discrepancies: d, issuer_next: issuer.next_offset(), holder_next: holder.next_offset() }
+    Reconciliation {
+        discrepancies: d,
+        in_flight: normalize(issuer.outstanding_ranges()),
+        issuer_next: issuer.next_offset(),
+        holder_next: holder.next_offset(),
+    }
 }
 
 /// Resync from ledger state (15 §4; `PadTapeRatchet.Resync`): align the
@@ -159,7 +167,6 @@ mod tests {
     use super::*;
     use crate::ledger::{ByteRange, EventKind, HolderLedger, IssuerLedger};
     use crate::{EndpointTag, WitnessId};
-    use alloc::vec::Vec;
     use t3s_core::pad::StreamId;
 
     fn stream() -> StreamId {
@@ -204,9 +211,11 @@ mod tests {
         hold.receive(ByteRange::new(0, 100), endpoint(), 1).expect("receive");
         iss.ack(ByteRange::new(0, 100), endpoint(), 1).expect("ack");
         // Second delivery lost in flight: issuer pointer advanced by issue
-        // (to 200) but holder sits at 100.
+        // (to 200) but holder sits at 100. The audit sees it as in-flight
+        // (dispatched, unacked) — the resync burn's raw material.
         let rep = reconcile(&iss, &hold);
-        assert!(!rep.clean(), "loss must be visible before resync");
+        assert!(rep.discrepancies.is_empty(), "acked/received agree; unexpected {:?}", rep.discrepancies);
+        assert_eq!(rep.in_flight, vec![ByteRange::new(100, 100)], "the lost delivery must be visible");
         match resync_holder_to_issuer(&mut hold, &mut iss) {
             Ok(ResyncOutcome::Aligned { burned }) => assert_eq!(burned, ByteRange::new(100, 100)),
             other => panic!("expected Aligned, got {:?}", other),

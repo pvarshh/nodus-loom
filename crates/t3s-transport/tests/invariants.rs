@@ -4,9 +4,8 @@
 //! these are protocol-discipline tests, not entropy tests.
 
 use t3s_core::carve::{CarveLayout, SessionCarve};
-use t3s_core::mac::Tag;
 use t3s_core::pad::{PadStream, StreamId};
-use t3s_transport::session::{GuardError, Protection, Session, SessionError};
+use t3s_transport::session::{GuardError, Protection, Session, SessionError, Side};
 use t3s_transport::wire::{decode_frame, encode_frame, TIER_FEDERATED};
 
 const MSGS_PER_EPOCH: u32 = 4;
@@ -15,13 +14,13 @@ const STREAM: StreamId = StreamId([7; 16]);
 
 fn layout() -> CarveLayout {
     let tagpad = 32 + (MSGS_PER_EPOCH as usize) * EPOCHS * 16;
-    CarveLayout { tagpad_send: tagpad, tagpad_recv: tagpad, otp_allowance: 512, prep: 0, audit_pad: 64 }
+    CarveLayout { tagpad_send: tagpad, tagpad_recv: tagpad, otp_allowance: 4096, prep: 0, audit_pad: 64 }
 }
 
 /// Identical delivered pad bytes for both endpoints (a deterministic
 /// stand-in for the delivery's product).
 fn delivered_pad(seed: u8) -> PadStream {
-    let bytes: alloc::vec::Vec<u8> =
+    let bytes: Vec<u8> =
         (0..layout().total()).map(|i| (i as u8).wrapping_mul(seed).wrapping_add(seed ^ 0x5a)).collect();
     PadStream::new(STREAM, bytes.into_boxed_slice())
 }
@@ -31,12 +30,14 @@ fn session_pair() -> (Session, Session) {
         SessionCarve::carve(delivered_pad(11), layout()).expect("carve a"),
         MSGS_PER_EPOCH,
         TIER_FEDERATED,
+        Side::Initiator,
     )
     .expect("session a");
     let b = Session::from_carve(
         SessionCarve::carve(delivered_pad(11), layout()).expect("carve b"),
         MSGS_PER_EPOCH,
         TIER_FEDERATED,
+        Side::Responder,
     )
     .expect("session b");
     (a, b)
@@ -82,7 +83,8 @@ fn no_reuse_under_random_sending() {
             }
         }
         a.advance_epoch().expect("sender advance");
-        b.advance_epoch().expect("receiver advance");
+        // The receiver auto-advanced at its boundary (punctual accepts).
+        assert_eq!(b.recv_epoch(), epoch + 1);
     }
     assert_eq!(a.total_sent(), 3 * MSGS_PER_EPOCH);
     assert_eq!(b.total_accepted(), 3 * MSGS_PER_EPOCH);
@@ -115,7 +117,8 @@ fn replay_and_reorder_are_rejected() {
     b.recv_record(&wires[1]).expect("accept 1");
     b.recv_record(&wires[2]).expect("accept 2");
     b.recv_record(&wires[3]).expect("accept 3");
-    assert!(matches!(b.recv_record(&wires[3]), Err(SessionError::Guard(GuardError::NotPunctual { .. }))));
+    assert!(matches!(b.recv_record(&wires[3]), Err(SessionError::Guard(_))),
+        "a replay after completion is rejected (stale epoch or non-punctual)");
 
     // A forged frame with a future epoch is rejected by the guard before any
     // MAC work (the label gate is the outer check).
@@ -124,7 +127,7 @@ fn replay_and_reorder_are_rejected() {
     let forged_wire = encode_frame(&forged, &tag);
     assert!(matches!(
         b.recv_record(&forged_wire),
-        Err(SessionError::Guard(GuardError::StaleEpoch { got: 9, expected: 0 }))
+        Err(SessionError::Guard(GuardError::StaleEpoch { got: 9, .. }))
     ));
 }
 
@@ -166,12 +169,8 @@ fn epoch_advance_requires_full_consumption() {
         a.advance_epoch(),
         Err(SessionError::Guard(GuardError::IncompleteEpoch { epoch: 0, .. }))
     ));
-    // Send the last slot; sender full, receiver has accepted nothing.
+    // Send the last slot; the sender's window is now full.
     let last = a.send_record(b"y", Protection::MacOnly).expect("send");
-    assert!(matches!(
-        a.advance_epoch(),
-        Err(SessionError::Guard(GuardError::IncompleteEpoch { epoch: 0, .. }))
-    ));
     // THE TLC-CAUGHT HOLE, closed: a further send is refused — no
     // next-epoch consumption under the lagging label.
     assert!(matches!(
@@ -179,12 +178,13 @@ fn epoch_advance_requires_full_consumption() {
         Err(SessionError::Guard(GuardError::EpochWindowFull { epoch: 0, .. }))
     ));
     assert_eq!(a.send_epoch(), 0, "the label must not have silently advanced");
-    // Receiver catches up; advance now succeeds on both sides, contiguously.
+    // The receiver catches up and auto-advances at its boundary; the sender
+    // advances explicitly. Labels move contiguously on both sides.
     for w in wires.iter().chain(std::iter::once(&last)) {
         b.recv_record(w).expect("accept");
     }
     assert_eq!(a.advance_epoch().expect("sender advance"), 1);
-    assert_eq!(b.advance_epoch().expect("receiver advance"), 1);
+    assert_eq!(b.recv_epoch(), 1, "receiver auto-advanced at the boundary");
     let w = a.send_record(b"epoch 1", Protection::MacOnly).expect("send in epoch 1");
     let (frame, _) = decode_frame(&w).unwrap();
     assert_eq!(frame.epoch, 1, "label advanced contiguously");
@@ -229,7 +229,7 @@ fn resync_converges_from_lost_records() {
 fn otp_payloads_roundtrip_across_the_wire() {
     let (mut a, mut b) = session_pair();
     for i in 0..3u32 {
-        let payload: Vec<u8> = (0..40).map(|j| (i as u8).wrapping_mul(j as u8 + 1)).collect();
+        let payload: Vec<u8> = (0..40).map(|j| (i as u8).wrapping_mul(j as u8 + 1).wrapping_add(1)).collect();
         let wire = a.send_record(&payload, Protection::Otp).expect("send");
         // The wire bytes must NOT contain the plaintext.
         assert!(!wire.windows(payload.len().min(8)).any(|w| w == &payload[..payload.len().min(8)]));

@@ -11,7 +11,6 @@
 //! t3s-endpoint --name A --peer B --kdc 127.0.0.1:7600 --listen 7701
 //! t3s-endpoint --name B --peer A --kdc 127.0.0.1:7600 --connect 127.0.0.1:7701
 //! ```
-use std::io::Write as _;
 use std::net::{TcpListener, TcpStream};
 use std::sync::{Arc, Mutex};
 
@@ -40,15 +39,28 @@ fn main() {
     send_msg(&mut kdc, msg::HELLO, name.as_bytes()).expect("hello");
     eprintln!("[{name}] connected to KDC at {kdc_addr}");
 
-    // Establish: tapes, masked shares, session id.
-    let mut establish_payload = Vec::with_capacity(name.len() + peer.len());
-    establish_payload.extend_from_slice(name.as_bytes());
-    establish_payload.extend_from_slice(peer.as_bytes());
-    send_msg(&mut kdc, msg::ESTABLISH, &establish_payload).expect("establish");
+    // The --connect side drives establishment (it is the one that knows the
+    // data-plane rendezvous is imminent); the --listen side waits for its
+    // deliveries. The data listener binds EARLY so the peer can connect the
+    // moment its establishment completes (the backlog holds the socket).
+    let data_listener = if let Some(port) = listen_port {
+        let l = TcpListener::bind(("127.0.0.1", port)).expect("bind data listener");
+        eprintln!("[{name}] data plane listening on 127.0.0.1:{port}");
+        Some(l)
+    } else {
+        None
+    };
+    if connect_addr.is_some() {
+        let mut establish_payload = Vec::with_capacity(name.len() + peer.len());
+        establish_payload.extend_from_slice(name.as_bytes());
+        establish_payload.extend_from_slice(peer.as_bytes());
+        send_msg(&mut kdc, msg::ESTABLISH, &establish_payload).expect("establish");
+    }
 
     let mut tapes: Vec<EndpointTape> = Vec::new();
     let mut shares: Vec<Vec<u8>> = Vec::new();
-    let mut session_id = StreamId([0; 16]);
+    let session_id;
+    let mut audit_key: Option<t3s_core::mac::AffineKey> = None;
     loop {
         let (kind, payload) = recv_msg(&mut kdc).expect("kdc message");
         match kind {
@@ -76,6 +88,16 @@ fn main() {
                 shares.push(s);
                 eprintln!("[{name}] masked share received and unmasked (tape {})", tape_idx + 1);
             }
+            msg::AUDITKEY => {
+                // The shared KSV audit key (ceremony-delivered material).
+                if payload.len() == 32 {
+                    audit_key = Some(t3s_core::mac::AffineKey {
+                        a: t3s_core::field::FieldElem::from_be_bytes(payload[0..16].try_into().expect("16")),
+                        b: t3s_core::field::FieldElem::from_be_bytes(payload[16..32].try_into().expect("16")),
+                    });
+                    eprintln!("[{name}] audit key received (KSV verifier armed)");
+                }
+            }
             msg::ESTABLISHED => {
                 session_id = StreamId(payload[..16].try_into().expect("16"));
                 break;
@@ -94,27 +116,30 @@ fn main() {
     let k = recombine(&shares);
     eprintln!("[{name}] session pad recombined ({} B) for session {}", k.len(), session_id);
 
-    // KSV: the accident check (09 §2 item 7). Both endpoints print theirs;
-    // matching KSVs mean both ends loaded the same pad stream. Demo-grade:
-    // the audit key is the first commissioned tape's positional key — an
-    // accident detector, not an adversarial verifier.
-    let audit_key = tapes[0].tag_key();
+    // KSV: the accident check (09 §2 item 7) under the shared audit key the
+    // ceremony delivered. Matching KSVs mean both ends loaded the same pad
+    // stream.
+    let audit_key = audit_key.expect("audit key must arrive before ESTABLISHED");
     let ksv = ksv_tag(&k, audit_key);
     eprintln!("[{name}] KSV {}", hex(&ksv.0));
 
     let layout = CarveLayout::DEFAULT;
     let carve = SessionCarve::carve(PadStream::new(session_id, k.into_boxed_slice()), layout).expect("carve");
-    let mut session = Session::from_carve(carve, MSGS_PER_EPOCH, TIER_FEDERATED).expect("session");
+    // The --listen side is the session initiator; --connect is the responder.
+    let side = if listen_port.is_some() {
+        t3s_transport::session::Side::Initiator
+    } else {
+        t3s_transport::session::Side::Responder
+    };
+    let session = Session::from_carve(carve, MSGS_PER_EPOCH, TIER_FEDERATED, side).expect("session");
     eprintln!(
         "[{name}] session open (tier federated, {} msgs/epoch) — data plane next",
         MSGS_PER_EPOCH
     );
 
     // Data plane: direct link to the peer.
-    let data: TcpStream = if let Some(port) = listen_port {
-        let listener = TcpListener::bind(("127.0.0.1", port)).expect("bind data listener");
-        eprintln!("[{name}] data plane listening on 127.0.0.1:{port}");
-        let (s, addr) = listener.accept().expect("accept peer");
+    let data: TcpStream = if let Some(l) = data_listener {
+        let (s, addr) = l.accept().expect("accept peer");
         eprintln!("[{name}] peer connected from {addr}");
         s
     } else {
@@ -185,7 +210,7 @@ fn ep_tag(name: &str) -> EndpointTag {
 
 fn hex(bytes: &[u8]) -> String {
     let mut s = String::with_capacity(bytes.len() * 2);
-    for b in bytes {
+    for &b in bytes {
         s.push_str(&alloc_format(b));
     }
     s

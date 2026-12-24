@@ -96,7 +96,8 @@ mod tests {
         let mut x = [1u8; 32];
         a.seal(&mut x).expect("fits");
         assert!(a.seal(&mut x).is_none(), "second seal has no pad left — reuse is structurally impossible");
-        let mut y = [1u8; 32];
+        // x now holds the ciphertext; the peer's identical pad opens it.
+        let mut y = x;
         b.open(&mut y).expect("fits");
         assert_eq!(y, [1u8; 32]);
         assert!(b.open(&mut y).is_none());

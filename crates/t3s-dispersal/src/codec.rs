@@ -70,8 +70,9 @@ fn gauss_solve_columns(a: &[Vec<Gf8>], b: &[Vec<Gf8>]) -> Option<Vec<Vec<Gf8>>> 
 }
 
 /// Dimension of the null space of `rows` (m rows, k columns), via
-/// row-reduction — the grace-window equivocation measure.
-fn null_space_dim(rows: &[Vec<Gf8>], k: usize) -> usize {
+/// row-reduction — the grace-window equivocation measure. Public: the
+/// leak-quantification harness (OQ-21's acceptance test) builds on it.
+pub fn null_space_dim(rows: &[Vec<Gf8>], k: usize) -> usize {
     let mut rows: Vec<Vec<Gf8>> = rows.to_vec();
     let mut rank = 0usize;
     let mut col = 0usize;
@@ -152,7 +153,7 @@ impl YamamotoRamp {
     }
 
     fn check(&self) -> Result<(), DispersalError> {
-        if self.privacy == 0 || self.privacy >= self.recover || self.shares < self.recover || self.shares > 255 {
+        if self.privacy == 0 || self.privacy >= self.recover || self.shares < self.recover {
             return Err(DispersalError::BadParameters);
         }
         Ok(())
@@ -218,18 +219,22 @@ impl YamamotoRamp {
         }
         points.truncate(k);
         columns.truncate(k);
-        // Transpose to per-group right-hand sides.
-        let mut rhs: Vec<Vec<Gf8>> = vec![Vec::with_capacity(k); groups];
+        // gauss_solve_columns expects one right-hand-side Vec per MATRIX ROW
+        // (share), each holding the groups' values for that share — the
+        // transpose of the per-group view.
+        let mut rhs: Vec<Vec<Gf8>> = vec![Vec::with_capacity(groups); k];
         for (r, col) in columns.iter().enumerate() {
             for g in 0..groups {
-                rhs[g].push(col[r]);
+                rhs[r].push(col[g]);
             }
         }
-        let solutions = gauss_solve_columns(&vandermonde(&points, k), &rhs).ok_or(DispersalError::SingularSystem)?;
+        let solved = gauss_solve_columns(&vandermonde(&points, k), &rhs).ok_or(DispersalError::SingularSystem)?;
+        // solved[i][g] = coefficient i of group g's polynomial (solutions
+        // live DOWN the eliminated rows, one column per group).
         let mut secret = Vec::with_capacity(secret_len);
-        for coeffs in &solutions {
+        for g in 0..groups {
             for j in 0..l {
-                secret.push(coeffs[t + j].0);
+                secret.push(solved[t + j][g].0);
             }
         }
         secret.truncate(secret_len);
@@ -267,7 +272,7 @@ impl DirectRamp {
     }
 
     fn check(&self) -> Result<(), DispersalError> {
-        if self.privacy == 0 || self.recover_width == 0 || self.shares < self.recovery_threshold() as u8 || self.shares > 255 {
+        if self.privacy == 0 || self.recover_width == 0 || self.shares < self.recovery_threshold() as u8 {
             return Err(DispersalError::BadParameters);
         }
         Ok(())
@@ -327,17 +332,19 @@ impl DirectRamp {
         }
         points.truncate(need);
         columns.truncate(need);
-        let mut rhs: Vec<Vec<Gf8>> = vec![Vec::with_capacity(need); groups];
+        // Same orientation as the Yamamoto decode (one rhs Vec per share).
+        let mut rhs: Vec<Vec<Gf8>> = vec![Vec::with_capacity(groups); need];
         for (r, col) in columns.iter().enumerate() {
             for g in 0..groups {
-                rhs[g].push(col[r]);
+                rhs[r].push(col[g]);
             }
         }
-        let solutions = gauss_solve_columns(&vandermonde(&points, width), &rhs).ok_or(DispersalError::SingularSystem)?;
+        let solved = gauss_solve_columns(&vandermonde(&points, width), &rhs).ok_or(DispersalError::SingularSystem)?;
+        // solved[i][g] = coefficient i of group g's polynomial.
         let mut secret = Vec::with_capacity(secret_len);
-        for coeffs in &solutions {
+        for g in 0..groups {
             for j in 0..l {
-                secret.push(coeffs[t + j].0);
+                secret.push(solved[t + j][g].0);
             }
         }
         secret.truncate(secret_len);
@@ -424,6 +431,10 @@ impl IdaCodec {
             rows.push(m[idx].clone());
             cols.push(bytes.to_vec());
         }
+        // Exactly the threshold drives the solve; extras are ignored (any t
+        // of n suffices — that is the availability contract).
+        rows.truncate(t);
+        cols.truncate(t);
         let stripe_len = secret_len.div_ceil(t);
         // Solve the t×t system column-wise (each byte position is a system).
         let mut stripes = vec![Vec::with_capacity(t); t];
@@ -524,25 +535,21 @@ mod tests {
         }
         // Δs target: any nonzero vector (s2's first group differs from s1's).
         let delta: Vec<Gf8> = (0..4).map(|j| Gf8(s2[j] ^ s1[j])).collect();
-        let rhs = vec![delta];
+        // b is one right-hand-side COLUMN in row-major form: b[r] = [Δs[r]].
+        let rhs: Vec<Vec<Gf8>> = delta.iter().map(|&d| vec![d]).collect();
         let g_solution = gauss_solve_columns(&m, &rhs).expect("M must be invertible for |P| ≤ privacy");
-        // Build f2's masks from f1's masks plus the h solution: h's LOW
-        // coefficients are Δm (positions 0..3).
+        // Build h = v_P · g from the solution (g's components live down the
+        // solved rows: g_solution[c][0] = g_c).
         let shares2_with_same_p = {
-            // Recompute f2 directly with masks m' = m1 + Δm_low and secret s2.
             let k = 8usize;
             let t = 4usize;
             let l = 4usize;
             let mut masks = vec![0u8; t]; // one group suffices for the check on group 0
-            // f1's group-0 masks: unknown here; instead verify share equality
-            // directly: share_i(f2) = share_i(f1) ⟺ h(x_i) = 0 for i ∈ P.
-            // Build h from Δm (g_solution gives g; h = v_P·g) and check its
-            // top block equals Δs and it vanishes at P.
             let mut h = vec![Gf8::ZERO; k];
             for (d, &vc) in v_p.iter().enumerate() {
-                for (cc, &gc) in g_solution[0].iter().enumerate() {
+                for (cc, gc) in g_solution.iter().enumerate() {
                     if d + cc < k {
-                        h[d + cc] = h[d + cc].xor(vc.mul(gc));
+                        h[d + cc] = h[d + cc].xor(vc.mul(gc[0]));
                     }
                 }
             }

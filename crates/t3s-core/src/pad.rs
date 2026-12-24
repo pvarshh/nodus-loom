@@ -39,21 +39,18 @@ impl fmt::Display for StreamId {
     }
 }
 
-/// A carved pad slice, owned by the caller. Zeroized on drop so a slice's
-/// lifetime is explicit at the type level.
+/// A carved pad slice, owned by the caller.
+///
+/// Storage-side erasure happened at carve time (the stream zeroed its copy
+/// the moment these bytes were handed out). The handed-out copy stays usable
+/// until the consumer finishes with it — zeroing on drop here would destroy
+/// exactly the material the consumer still needs. A dedicated zeroize-on-
+/// consume wrapper is a hardening-wave item (IMPL-NOTES row 1).
 #[derive(Debug)]
 pub struct PadSlice {
     /// The stream offset this slice was carved at (the ledger's record).
     pub offset: u64,
     pub bytes: Box<[u8]>,
-}
-
-impl Drop for PadSlice {
-    fn drop(&mut self) {
-        for b in self.bytes.iter_mut() {
-            *b = 0;
-        }
-    }
 }
 
 /// A delivered pad stream under monotone consumption.

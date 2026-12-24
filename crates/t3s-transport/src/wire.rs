@@ -19,6 +19,7 @@
 //! with the record).
 use alloc::vec::Vec;
 use core::fmt;
+use t3s_core::mac::Tag;
 use t3s_core::pad::StreamId;
 
 pub const WIRE_VERSION: u8 = 0;
@@ -217,7 +218,7 @@ mod tests {
     fn strict_rejection() {
         let f = sample();
         let mut buf = encode_frame(&f, &Tag([1; 16]));
-        assert!(matches!(decode_frame(&buf[..buf.len() - 1]), Err(WireError::TooShort)));
+        assert!(matches!(decode_frame(&buf[..buf.len() - 1]), Err(WireError::Truncated { .. })));
         buf[0] = b'X';
         assert!(matches!(decode_frame(&buf), Err(WireError::BadMagic)));
         buf[0] = b'T';

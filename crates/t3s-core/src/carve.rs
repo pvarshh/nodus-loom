@@ -62,6 +62,7 @@ pub enum CarveError {
 /// with its own monotone pointer; consumption of one slice never touches
 /// another (NoCarveOverlap's object-level form; the stream-level form is
 /// checked by the delivery ledgers).
+#[derive(Debug)]
 pub struct SessionCarve {
     pub stream_id: StreamId,
     pub tagpad_send: PadStream,
@@ -166,7 +167,7 @@ mod tests {
     #[test]
     fn carve_slices_are_disjoint_and_positional() {
         let layout = CarveLayout { tagpad_send: 16, tagpad_recv: 16, otp_allowance: 8, prep: 8, audit_pad: 8 };
-        let carve = SessionCarve::carve(pad_of(56), layout).expect("fits");
+        let mut carve = SessionCarve::carve(pad_of(56), layout).expect("fits");
         assert_eq!(carve.tagpad_send.next_offset(), 0);
         assert_eq!(carve.tagpad_send.remaining(), 16);
         assert_eq!(carve.tagpad_recv.remaining(), 16);
@@ -188,8 +189,7 @@ mod tests {
     #[test]
     fn prep_epoch_opens_exactly_once() {
         let layout = CarveLayout { tagpad_send: 8, tagpad_recv: 8, otp_allowance: 0, prep: 0, audit_pad: 0 };
-        let mut prep = PrepEpoch::sealed(SessionCarve::carve(pad_of(16), layout).expect("fits"));
-        assert!(prep.is_sealed());
+        let mut prep = PrepEpoch::sealed(SessionCarve::carve(pad_of(16), layout).expect("fits"));        assert!(prep.is_sealed());
         assert!(prep.open().is_ok());
         assert!(!prep.is_sealed());
         assert_eq!(prep.open().unwrap_err(), PrepError::AlreadyOpened, "replay of flight-1 is rejected");

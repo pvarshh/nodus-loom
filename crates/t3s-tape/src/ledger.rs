@@ -129,8 +129,11 @@ impl HolderCounters {
 
 /// A destruction certificate (09 §3): burned ranges are certified destroyed,
 /// the certificate is IT-authenticated (WC-MAC under the audit pad), and
-/// two-person control is recorded as two distinct witnesses. Build only via
-/// [`DestructionCert::seal`], which enforces the witness discipline.
+/// two-person control is recorded as two distinct witnesses. The certificate
+/// carries BOTH the one-time audit pad slice and the tag: the verifier holds
+/// the same delivered pad stream, so possession of the pad is the audit
+/// authority. Build only via [`DestructionCert::seal`], which enforces the
+/// witness discipline.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DestructionCert {
     pub id: DestructionCertId,
@@ -138,7 +141,10 @@ pub struct DestructionCert {
     pub range: ByteRange,
     pub witness_a: WitnessId,
     pub witness_b: WitnessId,
-    /// Auditor's WC-MAC over the canonical certificate bytes (audit pad).
+    /// The one-time audit pad slice consumed for this certificate (the
+    /// auditor's copy of the same delivered pad stream verifies with it).
+    pub pad: t3s_core::mac::Tag,
+    /// The WC tag over the canonical certificate bytes under `pad`.
     pub tag: t3s_core::mac::Tag,
 }
 
@@ -177,15 +183,23 @@ impl DestructionCert {
         if witness_a == witness_b {
             return Err(DestructionError::WitnessesNotDistinct);
         }
-        let cert = DestructionCert { id, stream, range, witness_a, witness_b, tag: audit_pad };
+        let cert = DestructionCert {
+            id,
+            stream,
+            range,
+            witness_a,
+            witness_b,
+            pad: audit_pad,
+            tag: audit_pad,
+        };
         let tag = audit_key.sign_folded(&cert.message_blocks(), audit_pad);
         Ok(DestructionCert { tag, ..cert })
     }
 
-    /// Verify against the auditor's key (the audit pad is one-time, so a
-    /// verify burns its pad at the auditor — same discipline as session MACs).
+    /// Verify against the auditor's key using the certificate's own recorded
+    /// pad (the verifier holds the matching delivered pad stream).
     pub fn verify(&self, audit_key: t3s_core::mac::AffineKey) -> bool {
-        let expected = audit_key.sign_folded(&self.message_blocks(), self.tag);
+        let expected = audit_key.sign_folded(&self.message_blocks(), self.pad);
         t3s_core::mac::ct_eq(&expected.0, &self.tag.0)
     }
 }
@@ -302,6 +316,12 @@ impl IssuerLedger {
         self.written_off.0.clone()
     }
 
+    /// Dispatched-but-unacked ranges (in flight or lost — the resync burn's
+    /// raw material).
+    pub fn outstanding_ranges(&self) -> Vec<ByteRange> {
+        self.outstanding.0.clone()
+    }
+
     /// Write off every outstanding (dispatched, unacked) range intersecting
     /// `window` — the issuer side of a resync burn. Returns the bytes lost.
     pub fn write_off_outstanding_within(&mut self, window: ByteRange) -> Result<u64, ConservationError> {
@@ -333,6 +353,9 @@ impl IssuerLedger {
     /// violating implementation, this one refuses).
     pub fn issue(&mut self, range: ByteRange) -> Result<(), ConservationError> {
         if !self.issued.insert(range) {
+            return Err(ConservationError::OverlappingIssue(range));
+        }
+        if !self.outstanding.insert(range) {
             return Err(ConservationError::OverlappingIssue(range));
         }
         self.counters.issued += range.len;
@@ -457,6 +480,7 @@ impl IssuerLedger {
                         range: *range,
                         witness_a: WitnessId([0; 8]),
                         witness_b: WitnessId([1; 8]),
+                        pad: t3s_core::mac::Tag([0; 16]),
                         tag: t3s_core::mac::Tag([0; 16]),
                     };
                     lg.destroy(*range, &c)?;

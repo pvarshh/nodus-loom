@@ -29,10 +29,12 @@
 //! `CustodyLedger.ResyncRestamps`).
 #![forbid(unsafe_code)]
 
+extern crate alloc;
+
 pub mod link;
 pub mod session;
 pub mod wire;
 
 pub use session::{GuardError, Protection, RecvGuard, SendGuard, Session, SessionError};
 pub use wire::{decode_frame, encode_frame, Frame, FrameType, HEADER_LEN, TAG_LEN, WIRE_VERSION};
-pub use t3s_tape::reconcile::{resync_holder_to_issuer, ResyncOutcome};
+pub use t3s_tape::{resync_holder_to_issuer, ResyncOutcome};

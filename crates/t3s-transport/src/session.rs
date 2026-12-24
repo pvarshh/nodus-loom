@@ -129,15 +129,19 @@ impl SendGuard {
         Ok(seq)
     }
 
-    /// Advance to the next epoch: legal only when the current epoch is fully
-    /// consumed in BOTH directions (monotone epoch advance + erasure behind
-    /// the pointer; gap ⟹ halt-and-resync, never silent skip).
-    pub fn advance_epoch(&mut self, recv_slots_consumed: u32) -> Result<u32, GuardError> {
-        if self.sent_this_epoch != self.msgs_per_epoch || recv_slots_consumed != self.msgs_per_epoch {
+    /// Advance to the next epoch: legal only when this direction's window is
+    /// fully consumed. Per-direction by design (see IMPL-NOTES deviation 15):
+    /// the byte-level transport's directions have SEPARATE pads, so each
+    /// direction's monotone pointer guards its own slice — the label can
+    /// never outrun its own pointer. The model's joint both-directions
+    /// advance reflects its single shared session pad; the coordination
+    /// equivalent (epoch confirmation frames) is the transport wave's seam.
+    pub fn advance_epoch(&mut self) -> Result<u32, GuardError> {
+        if self.sent_this_epoch != self.msgs_per_epoch {
             return Err(GuardError::IncompleteEpoch {
                 epoch: self.epoch,
                 sent: self.sent_this_epoch,
-                recv: recv_slots_consumed,
+                recv: self.sent_this_epoch,
                 msgs_per_epoch: self.msgs_per_epoch,
             });
         }
@@ -185,6 +189,10 @@ impl RecvGuard {
     /// `seq == total_accepted` (the no-hole prefix walk). Everything else —
     /// replay, duplicate, reorder, stale or future epoch — is rejected
     /// WITHOUT consuming pad (only the punctual record's pad slice burns).
+    ///
+    /// Reaching the window boundary auto-advances the epoch: the receiver
+    /// consumed the epoch exactly (punctual accepts never skip), so the
+    /// label moves contiguously without a separate advance action.
     pub fn accept(&mut self, frame_epoch: u32, seq: u32) -> Result<(), GuardError> {
         if frame_epoch != self.epoch {
             return Err(GuardError::StaleEpoch { got: frame_epoch, expected: self.epoch });
@@ -201,21 +209,11 @@ impl RecvGuard {
         }
         self.accepted_this_epoch += 1;
         self.total_accepted += 1;
-        Ok(())
-    }
-
-    pub fn advance_epoch(&mut self) -> Result<u32, GuardError> {
-        if self.accepted_this_epoch != self.msgs_per_epoch {
-            return Err(GuardError::IncompleteEpoch {
-                epoch: self.epoch,
-                sent: self.accepted_this_epoch,
-                recv: self.accepted_this_epoch,
-                msgs_per_epoch: self.msgs_per_epoch,
-            });
+        if self.accepted_this_epoch == self.msgs_per_epoch {
+            self.epoch += 1;
+            self.accepted_this_epoch = 0;
         }
-        self.epoch += 1;
-        self.accepted_this_epoch = 0;
-        Ok(self.epoch)
+        Ok(())
     }
 
     /// Resync (forward-only): jump the expected pointer to the peer's count
@@ -269,17 +267,28 @@ impl From<WireError> for SessionError {
     }
 }
 
+/// Which endpoint of the pair this session is. The carve's slices are
+/// direction-labeled by CONVENTION (slice 1 = initiator→responder, slice 2 =
+/// responder→initiator): both endpoints hold identical bytes, and the side
+/// decides which slice it signs with and which it verifies with. This is
+/// 09 §2's direction-separated ledger discipline made explicit.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Side {
+    Initiator,
+    Responder,
+}
+
 /// One direction-paired t3s session over a carved session pad.
 pub struct Session {
     pub stream_id: StreamId,
     mac_send: SessionMac,
     mac_recv: SessionMac,
     /// Direction-split OTP allowance: the carve's single `otp_allowance`
-    /// slice is divided POSITIONALLY — first half is the A→B allowance,
-    /// second half B→A (both endpoints derive the split identically from
-    /// identical bytes; no derivation, just a positional rule). A shared
-    /// undivided stream would let interleaved sends collide on the same
-    /// pad range.
+    /// slice is divided POSITIONALLY — first half is the initiator→responder
+    /// allowance, second half responder→initiator (both endpoints derive the
+    /// split identically from identical bytes; no derivation, just a
+    /// positional rule). A shared undivided stream would let interleaved
+    /// sends collide on the same pad range.
     otp_send: OtpCryptor,
     otp_recv: OtpCryptor,
     send: SendGuard,
@@ -295,21 +304,31 @@ impl Session {
     /// the tagpad heads (32 bytes each); the rest of each tagpad is the
     /// one-time pad budget: `msgs_per_epoch · epochs` messages of 16 bytes.
     pub fn from_carve(
-        carve: SessionCarve,
+        mut carve: SessionCarve,
         msgs_per_epoch: u32,
         tier_byte: u8,
+        side: Side,
     ) -> Result<Session, SessionError> {
         let stream_id = carve.stream_id;
-        let mac_send = carve.session_mac(Direction::Send).map_err(|_| SessionError::TagpadExhausted)?;
-        let mac_recv = carve.session_mac(Direction::Recv).map_err(|_| SessionError::TagpadExhausted)?;
+        // Slice 1 (tagpad_send) protects initiator→responder; slice 2
+        // (tagpad_recv) responder→initiator. The side swaps the roles.
+        let mac_ab = carve.session_mac(Direction::Send).map_err(|_| SessionError::TagpadExhausted)?;
+        let mac_ba = carve.session_mac(Direction::Recv).map_err(|_| SessionError::TagpadExhausted)?;
+        let (mac_send, mac_recv) = match side {
+            Side::Initiator => (mac_ab, mac_ba),
+            Side::Responder => (mac_ba, mac_ab),
+        };
         // Positional direction split of the OTP allowance (see field docs).
         let otp_total = carve.otp_allowance.remaining() as usize;
         let half = otp_total / 2;
         let mut allowance = carve.otp_allowance;
-        let send_slice = allowance.take(half).ok_or(SessionError::OtpExhausted)?;
-        let otp_send = OtpCryptor::new(PadStream::new(stream_id, send_slice.bytes));
-        let otp_recv = OtpCryptor::new(allowance);
-        let _ = half;
+        let first = allowance.take(half).ok_or(SessionError::OtpExhausted)?;
+        let otp_ab = OtpCryptor::new(PadStream::new(stream_id, first.bytes));
+        let otp_ba = OtpCryptor::new(allowance);
+        let (otp_send, otp_recv) = match side {
+            Side::Initiator => (otp_ab, otp_ba),
+            Side::Responder => (otp_ba, otp_ab),
+        };
         Ok(Session {
             stream_id,
             mac_send,
@@ -346,6 +365,7 @@ impl Session {
         let mut frame = Frame {
             frame_type: FrameType::Data,
             tier: self.tier_byte,
+            flags: 0,
             epoch: self.send.epoch(),
             seq,
             stream_id: self.stream_id,
@@ -384,12 +404,11 @@ impl Session {
         Ok(frame.payload)
     }
 
-    /// Advance the epoch (both directions must be fully consumed).
+    /// Advance the epoch on the SEND side (this direction's window must be
+    /// full). The receive side auto-advances at its boundary (see
+    /// `RecvGuard::accept`).
     pub fn advance_epoch(&mut self) -> Result<u32, SessionError> {
-        let recv = self.recv.accepted_this_epoch();
-        let epoch = self.send.advance_epoch(recv)?;
-        self.recv.advance_epoch()?;
-        Ok(epoch)
+        Ok(self.send.advance_epoch()?)
     }
 
     /// Resync from ledger state (15 §4): the peer's counts ARE its ledger

@@ -22,6 +22,7 @@ pub mod msg {
     pub const RELAY: u8 = 5; // payload: a t3s wire frame, relayed between endpoints
     pub const KSV: u8 = 6; // payload: name ‖ ksv tag — the demo's session confirmation
     pub const ESTABLISHED: u8 = 7; // payload: "ok"
+    pub const AUDITKEY: u8 = 8; // payload: 32-byte positional audit key (shared KSV verifier)
 }
 
 /// Write one length-prefixed control message.

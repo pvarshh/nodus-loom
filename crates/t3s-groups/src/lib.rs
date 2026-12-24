@@ -47,6 +47,9 @@
 //! an API change that breaks the verified semantics fails CI immediately
 //! (DD-23: the implementation replays the machine's semantics).
 #![forbid(unsafe_code)]
+#![no_std]
+
+extern crate alloc;
 
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
@@ -150,7 +153,7 @@ impl fmt::Display for GroupError {
 /// The group state machine. Possession-indexed: `held` records which epoch
 /// indexes a member holds *material for*; the actual bytes flow through
 /// `t3s-core` carves at the delivery layer.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct GroupState {
     /// Everyone: current, past, and future members (the model's `Persons`).
     pub persons: BTreeSet<MemberId>,
