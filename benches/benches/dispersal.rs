@@ -134,9 +134,16 @@ fn bench_dispersal(c: &mut Criterion) {
 fn bench_1gb_stream() {
     let ramp = YamamotoRamp::MENU_DEFAULT;
     const CHUNK: usize = 4 * 1024 * 1024; // 4 MiB blocks — group-aligned (ℓ = 4)
-    const OBJECT: usize = 1024 * 1024 * 1024; // 1 GiB
+    // Object size: 1024 MiB by default; T3S_DISPERSAL_1GB_MB=<mib> down-scales
+    // for disk-capped machines (the streaming rate is scale-independent, so
+    // the throughput figures carry over).
     const N: usize = 10;
     const RECOVER_SHARES: usize = 8;
+    let object_mib: usize = std::env::var("T3S_DISPERSAL_1GB_MB")
+        .ok()
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(1024);
+    let object = object_mib * 1024 * 1024;
 
     let root = std::env::var("T3S_DISPERSAL_1GB_DIR")
         .map(std::path::PathBuf::from)
@@ -150,7 +157,7 @@ fn bench_1gb_stream() {
     std::fs::create_dir_all(&root).expect("create temp dir");
     println!(
         "[dispersal-1gb] object: {} MiB, codec: Yamamoto (8,4,10) at 2.5×, temp dir: {}",
-        OBJECT / (1024 * 1024),
+        object_mib,
         root.display()
     );
 
@@ -163,7 +170,7 @@ fn bench_1gb_stream() {
     let mut mask_gen = masks(0xABCD);
     let encode_start = Instant::now();
     let mut written = 0usize;
-    while written < OBJECT {
+    while written < object {
         gen.fill(&mut chunk);
         let groups = CHUNK / 4;
         let m = mask_gen(groups * 4);
@@ -182,8 +189,8 @@ fn bench_1gb_stream() {
     println!(
         "[dispersal-1gb] encode: {:.2} s → {:.0} MiB/s ({:.2} GiB/s) across {} share files",
         encode_secs,
-        OBJECT as f64 / encode_secs / (1024.0 * 1024.0),
-        OBJECT as f64 / encode_secs / (1024.0 * 1024.0 * 1024.0),
+        object as f64 / encode_secs / (1024.0 * 1024.0),
+        object as f64 / encode_secs / (1024.0 * 1024.0 * 1024.0),
         N
     );
 
@@ -198,7 +205,7 @@ fn bench_1gb_stream() {
     let mut expected = vec![0u8; CHUNK];
     let recover_start = Instant::now();
     let mut verified = 0usize;
-    while verified < OBJECT {
+    while verified < object {
         for (buf, r) in read_bufs.iter_mut().zip(&readers) {
             use std::io::Read;
             r.take(CHUNK as u64 / 4).read_exact(buf).expect("read share chunk");
@@ -214,8 +221,8 @@ fn bench_1gb_stream() {
     println!(
         "[dispersal-1gb] recover (8 of 10, byte-verified): {:.2} s → {:.0} MiB/s ({:.2} GiB/s)",
         recover_secs,
-        OBJECT as f64 / recover_secs / (1024.0 * 1024.0),
-        OBJECT as f64 / recover_secs / (1024.0 * 1024.0 * 1024.0),
+        object as f64 / recover_secs / (1024.0 * 1024.0),
+        object as f64 / recover_secs / (1024.0 * 1024.0 * 1024.0),
     );
 
     // --- cleanup: remove every temp file, then the directory ---
