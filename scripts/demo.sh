@@ -28,8 +28,8 @@ PORT=${PORT:-7699}
 pkill -f "t3s-kdc --port $PORT" 2>/dev/null || true
 sleep 0.3
 "$BIN"/t3s-kdc --port "$PORT" --seed 7 2>&1 | sed 's/^/[kdc] /' &
-KDC_PID=$!
 sleep 0.7
+KDC_PID=$(pgrep -f "t3s-kdc --port $PORT" | head -1)
 (printf 'A1: one pad, no derivation\nA2: OTP both ways\nA3: epochs at the boundary\nA4: flight done\nBYE\n' \
   | "$BIN"/t3s-endpoint --name A --peer B --kdc "127.0.0.1:$PORT" --listen 7701 \
       --demo-drop-frame 2 --demo-break-after-reads 4 2>&1 | sed 's/^/[A] /') &
