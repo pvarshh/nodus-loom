@@ -7,13 +7,15 @@
 //! producing the identical [`t3s_core::carve::SessionCarve`] so everything
 //! downstream is span-agnostic (15 §3.1, §6):
 //!
-//! * **Span A — [`span::RingSpan`]**: combinatorial-locality ring material;
-//!   mutual WC-MAC challenge, next ring slice carved directly. Zero
+//! * **Span A — [`span::RingSpan`]**: combinatorial ring material; mutual
+//!   WC-MAC challenge, next ring slice carved directly. Zero
 //!   infrastructure, metadata-free (15 §3.2).
 //! * **Span B — [`span::FederatedSpan`]**: split delivery through a KDC
 //!   federation (DD-9) — *no single KDC ever holds a session key*. This is
 //!   the internet default (15 §3.3); here as an in-process state machine the
-//!   transport/CLI layers can wire onto TCP.
+//!   transport/CLI layers can wire onto TCP. The share construction is the
+//!   [`split::SplitStyle`] seam (DD-24): threshold t-of-n sharing (DKG-style,
+//!   dealer-free) or the literal v0 XOR.
 //! * **Span C — [`span::PhysicsSpan`]**: physics-supplied pads (QKD-fed,
 //!   SKG-fed, courier-carried) carved directly, KDC-free (15 §3.4).
 //!
@@ -23,22 +25,34 @@
 //! the F-11 independence premise) is a supply-chain property no test in this
 //! repository can discharge — see `docs/deployment-readiness.md`.
 //!
+//! The message-level cuts of the flows live in [`wire`]: strict
+//! REQ/BRIDGE/DELIVERY/FINISH encodings with their tape-MAC discipline, so
+//! transport and CLI layers can run the same bytes the in-process spans
+//! drive. The 0-RTT stock is the [`prep::PrepWindow`] (15 §5): bounded,
+//! one-time-open, revocable as material, epoch-labeled.
+//!
 //! # Establishment invariants (mirrored as property tests)
 //!
 //! * Punctual delivery into ledgers (TLC `PunctualTape`): a share is accepted
-//!   only at the holder's expected pointer.
-//! * Split-delivery privacy (DD-9): no KDC state contains the recombined
-//!   key; the endpoints' tapes are the only other custodians.
+//!   only at the holder's expected pointer; a REQ/BRIDGE replay verifies
+//!   against the wrong positional pad and is rejected.
+//! * Split-delivery privacy (DD-9 / I12): no KDC state contains the
+//!   recombined key; any proper subset of contributions is IT-uniform.
 //! * One-time prep (TLC `OneTimePrep`): a prep epoch opens exactly once.
-//! * Tier labels are explicit (R7): every session carries its [`span::Tier`];
-//!   the fallback ladder downgrades labels loudly, never silently (15 §6).
+//! * Tier labels are explicit (R7): every session carries its [`span::Tier`]
+//!   and its [`span::EpochLabel`]; the fallback ladder downgrades labels
+//!   loudly, never silently (15 §6).
 #![forbid(unsafe_code)]
 
 extern crate alloc;
 
 pub mod kdc;
+pub mod prep;
 pub mod source;
 pub mod span;
+pub mod split;
+pub mod wire;
 
-pub use span::{EstablishedSession, EstablishmentSpan, SpanError, Tier};
+pub use span::{EstablishedSession, EpochLabel, EstablishmentSpan, SpanError, Tier};
 pub use source::{EntropyError, KeySource};
+pub use split::SplitStyle;
