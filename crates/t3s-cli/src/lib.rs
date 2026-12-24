@@ -4,6 +4,8 @@
 //! and `t3s-transport`'s session.
 #![forbid(unsafe_code)]
 
+pub mod persist;
+
 use std::io::{Read, Write};
 use std::net::TcpStream;
 
@@ -23,6 +25,10 @@ pub mod msg {
     pub const KSV: u8 = 6; // payload: name ‖ ksv tag — the demo's session confirmation
     pub const ESTABLISHED: u8 = 7; // payload: "ok"
     pub const AUDITKEY: u8 = 8; // payload: 32-byte positional audit key (shared KSV verifier)
+    // ---- federation (KDC↔KDC, one process per node) ----
+    pub const KDCHELLO: u8 = 9; // peer → coordinator: node index (u8)
+    pub const BRIDGE: u8 = 10; // coordinator → peer: req_id(4) ‖ session(16) ‖ a ‖ b ‖ audit_key(32)
+    pub const SHAREDONE: u8 = 11; // peer → coordinator: req_id(4)
 }
 
 /// Write one length-prefixed control message.
@@ -55,6 +61,24 @@ pub fn arg(args: &[String], key: &str) -> Option<String> {
         .position(|a| a == key)
         .and_then(|i| args.get(i + 1))
         .cloned()
+}
+
+/// All values for a repeatable `--key value` flag (the federation's
+/// `--kdc` and `--kdc-peer` lists).
+pub fn arg_multi(args: &[String], key: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == key {
+            if let Some(v) = args.get(i + 1) {
+                out.push(v.clone());
+            }
+            i += 2;
+        } else {
+            i += 1;
+        }
+    }
+    out
 }
 
 pub fn arg_flag(args: &[String], key: &str) -> bool {
