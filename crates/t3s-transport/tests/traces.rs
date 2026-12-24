@@ -183,7 +183,7 @@ fn trace_positive_deep_randomized_run() {
     for epoch in 0..3u32 {
         for _ in 0..4 {
             let len = 1 + (next() % 50) as usize;
-            let payload: Vec<u8> = (0..len).map(|j| (next() % 256) as u8).collect();
+            let payload: Vec<u8> = (0..len).map(|_| (next() % 256) as u8).collect();
             let protect = if next() & 1 == 0 { Protection::Otp } else { Protection::MacOnly };
             let wire = a.send_record(&payload, protect).expect("Send within window");
             let (frame, tag) = decode_frame(&wire).expect("decode");
