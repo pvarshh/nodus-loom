@@ -267,10 +267,26 @@ fn vandermonde_inverse(points: &[Gf8]) -> Option<Vec<Vec<Gf8>>> {
 /// Evaluate group-major coefficients at every share point:
 /// `coeffs[g·width + c]` is coefficient `c` of group `g`'s polynomial, and
 /// the returned vector holds, per point, that point's one byte per group —
-/// the share layout. One pass, `n·width` mults per group.
+/// the share layout. `n·width` field mults per group.
+///
+/// The inner loop runs over the BYTE POSITION with the multiplier held
+/// constant (`powers[c]` is fixed per (point, coefficient)) — the
+/// vectorizable shape, identical to IDA's stripe loops: the compiler lowers
+/// the Russian-peasant multiply against a constant into a branchless
+/// masked-XOR chain it can SIMD across bytes. The naive per-group Horner
+/// form (4-byte inner loop, data-varying multiplier) computes the same
+/// arithmetic at a fraction of the rate — layout is the optimization here,
+/// not tables (DD-22 keeps the multiply table-free and access-flat).
 fn eval_group_major_coeffs(points: &[Gf8], coeffs: &[u8], width: usize) -> Vec<Vec<u8>> {
     debug_assert!(coeffs.len() % width == 0, "coeffs must be group-major");
     let groups = coeffs.len() / width;
+    // Transpose to coefficient-major: cm[c·groups + g].
+    let mut cm = vec![0u8; coeffs.len()];
+    for g in 0..groups {
+        for c in 0..width {
+            cm[c * groups + g] = coeffs[g * width + c];
+        }
+    }
     points
         .iter()
         .map(|&x| {
@@ -280,15 +296,15 @@ fn eval_group_major_coeffs(points: &[Gf8], coeffs: &[u8], width: usize) -> Vec<V
                 powers.push(p);
                 p = p.mul(x);
             }
-            (0..groups)
-                .map(|g| {
-                    let mut acc = Gf8::ZERO;
-                    for c in 0..width {
-                        acc = acc.xor(powers[c].mul(Gf8(coeffs[g * width + c])));
-                    }
-                    acc.0
-                })
-                .collect()
+            let mut out = vec![0u8; groups];
+            for c in 0..width {
+                let a = powers[c];
+                let row = &cm[c * groups..(c + 1) * groups];
+                for (dst, &src) in out.iter_mut().zip(row) {
+                    *dst ^= a.mul(Gf8(src)).0;
+                }
+            }
+            out
         })
         .collect()
 }
@@ -356,21 +372,34 @@ impl RampSolver {
                 });
             }
         }
+        // The vectorizable shape (same arithmetic as the per-group form):
+        // hold the multiplier `vinv[c][r]` constant and run the inner loop
+        // over the byte position — see `eval_group_major_coeffs`.
+        let mut acc = vec![0u8; self.width * groups];
+        for c in 0..self.width {
+            for r in 0..self.width {
+                let a = self.vinv[c][r];
+                if a.0 == 0 {
+                    continue;
+                }
+                let row = &share_blocks[r][..groups];
+                for (dst, &src) in acc[c * groups..(c + 1) * groups].iter_mut().zip(row) {
+                    *dst ^= a.mul(Gf8(src)).0;
+                }
+            }
+        }
         for g in 0..groups {
             for c in self.secret_off..self.secret_off + self.secret_width {
-                let mut acc = Gf8::ZERO;
-                for r in 0..self.width {
-                    acc = acc.xor(self.vinv[c][r].mul(Gf8(share_blocks[r][g])));
-                }
-                out.push(acc.0);
+                out.push(acc[c * groups + g]);
             }
         }
         Ok(())
     }
 
     /// Recover the FULL coefficient vector per group (masks included) —
-        /// the proactive re-sharing primitive's input (`reshare` re-mints
-    /// shares from these with fresh masks). Appends `width` bytes per group.
+    /// the proactive re-sharing primitive's input (`reshare` re-mints
+    /// shares from these with fresh masks). Appends `width` bytes per group,
+    /// group-major.
     pub fn coeffs_block_into(&self, share_blocks: &[&[u8]], out: &mut Vec<u8>) -> Result<(), DispersalError> {
         if share_blocks.len() != self.width {
             return Err(DispersalError::TooFewShares { have: share_blocks.len(), need: self.width });
@@ -385,13 +414,23 @@ impl RampSolver {
                 });
             }
         }
+        // Vectorizable shape, as in `decode_block_into`.
+        let mut acc = vec![0u8; self.width * groups];
+        for c in 0..self.width {
+            for r in 0..self.width {
+                let a = self.vinv[c][r];
+                if a.0 == 0 {
+                    continue;
+                }
+                let row = &share_blocks[r][..groups];
+                for (dst, &src) in acc[c * groups..(c + 1) * groups].iter_mut().zip(row) {
+                    *dst ^= a.mul(Gf8(src)).0;
+                }
+            }
+        }
         for g in 0..groups {
             for c in 0..self.width {
-                let mut acc = Gf8::ZERO;
-                for r in 0..self.width {
-                    acc = acc.xor(self.vinv[c][r].mul(Gf8(share_blocks[r][g])));
-                }
-                out.push(acc.0);
+                out.push(acc[c * groups + g]);
             }
         }
         Ok(())
