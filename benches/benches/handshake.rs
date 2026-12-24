@@ -31,8 +31,13 @@ fn fresh_federated() -> FederatedSpan {
         .collect();
     let mut span = FederatedSpan::new(nodes, LAYOUT, AffineKey { a: FieldElem(7), b: FieldElem(9) })
         .expect("federation of 3");
-    span.commission(ep(1), 8 * 1024).expect("commission a");
-    span.commission(ep(2), 8 * 1024).expect("commission b");
+    // 64 KiB per endpoint tape: the merged tape v1 layout costs a full-size
+    // share (16 B tag + |K| mask ≈ 4.1 KiB) per split delivery, and the
+    // batch8 prep scenario needs the standing session plus 8 × |K| stored
+    // prep (≈ 37 KiB) — the spine's 8 KiB commission exhausted the tape
+    // (routed RESE-15 note: commission sizes move with the tape layout).
+    span.commission(ep(1), 64 * 1024).expect("commission a");
+    span.commission(ep(2), 64 * 1024).expect("commission b");
     span
 }
 
