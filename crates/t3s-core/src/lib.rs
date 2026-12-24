@@ -32,6 +32,32 @@
 //! hazards. Nothing here ever blocks, allocates on the hot path beyond the
 //! output buffer, or reads a clock — consumption is pure index arithmetic.
 //!
+//! ## Building for an embedded target (verified commands)
+//!
+//! ```text
+//! # one-time toolchain fetch (~40 MB, the only network this crate needs):
+//! rustup target add thumbv7em-none-eabi
+//! # the crate itself (no std, alloc via the target's bundled core/alloc):
+//! cargo build --package t3s-core --target thumbv7em-none-eabi
+//! # host build and tests (no target install needed):
+//! cargo test  --package t3s-core
+//! ```
+//!
+//! Notes for the embedded class (DD-17):
+//! * `#![forbid(unsafe_code)]` holds on the target too — the whole data path
+//!   is safe code over `alloc`'s boxes; a bare-metal port swaps the global
+//!   allocator, not this crate.
+//! * No atomics, no clocks, no syscalls: `PadStream` consumption is pure
+//!   index arithmetic, and the erase-after-consume writes are plain stores
+//!   (the hardware-erasure premise is below this crate — see "Erasure
+//!   honesty").
+//! * `heapleft`-style allocator integration is a deployment concern; the
+//!   crate's only allocation is the delivered pad buffer and the carved
+//!   slices handed out — sizes are fixed by the session carve layout.
+//! * Bench parity (`benches/pad_throughput.rs`, `benches/mac_rate.rs`) is
+//!   measured on the host; embedded numbers depend on the target's memory
+//!   system and are measured per-device, not assumed.
+//!
 //! # Erasure honesty
 //!
 //! Erase-after-consume is implemented as zeroization of the consumed region
