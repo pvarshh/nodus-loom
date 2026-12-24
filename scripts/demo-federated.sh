@@ -32,6 +32,9 @@ K1=$!
 "$BIN"/t3s-kdc --port "$P2" --node-index 2 --seed 7 2>&1 | sed 's/^/[kdc2] /' &
 K2=$!
 sleep 1
+K0=$(pgrep -f "t3s-kdc --port $P0" | head -1)
+K1=$(pgrep -f "t3s-kdc --port $P1" | head -1)
+K2=$(pgrep -f "t3s-kdc --port $P2" | head -1)
 ALL="--kdc 127.0.0.1:$P0 --kdc 127.0.0.1:$P1 --kdc 127.0.0.1:$P2"
 (printf 'A1: three independent entropy sources, one recombined pad\nA2: no KDC state contains K (I12)\nBYE\n' \
   | "$BIN"/t3s-endpoint --name A --peer B $ALL --listen 7711 2>&1 | sed 's/^/[A] /') &
