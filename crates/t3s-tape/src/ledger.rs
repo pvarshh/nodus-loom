@@ -1488,3 +1488,35 @@ impl core::error::Error for ConservationError {}
 pub fn describe(err: &ConservationError) -> String {
     err.to_string()
 }
+
+#[cfg(test)]
+mod review_systems_tests {
+    use super::*;
+    use crate::EndpointTag;
+    use t3s_core::pad::StreamId;
+
+    #[test]
+    fn watermark_at_seq_max_never_reaches_the_add() {
+        // review-systems: `ConsumeWatermark::check` computes `ws + 1` only
+        // AFTER the `seq <= ws` early return — at ws = u64::MAX every
+        // follow-up seq is behind the watermark, so the plain add is
+        // unreachable and cannot overflow. This test pins the guard ORDER:
+        // hoisting or reordering `ws + 1` would reintroduce the fuzzer's
+        // overflow class (debug panic / release wrap) on hostile log bytes.
+        let mut holder = HolderLedger::new(StreamId([9; 16]));
+        holder
+            .receive(ByteRange::new(0, 32), EndpointTag([1; 8]), 1)
+            .expect("delivery");
+        let mut wm = ConsumeWatermark::new(0);
+        wm.record_frame(&mut holder, ByteRange::new(0, 16), None, 0, u64::MAX)
+            .expect("first frame at the top of the seq space");
+        assert!(matches!(
+            wm.record_frame(&mut holder, ByteRange::new(16, 16), None, 0, u64::MAX),
+            Err(ConservationError::ConsumptionBehindWatermark { .. })
+        ));
+        assert!(matches!(
+            wm.record_frame(&mut holder, ByteRange::new(16, 16), None, 0, 0),
+            Err(ConservationError::ConsumptionBehindWatermark { .. })
+        ));
+    }
+}

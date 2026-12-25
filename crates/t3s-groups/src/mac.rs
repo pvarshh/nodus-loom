@@ -49,7 +49,7 @@
 #![allow(dead_code)]
 
 use crate::field::{ct_eq, fold_message, Field2_128, TAG_LEN};
-use crate::{GroupError, MemberId};
+use crate::{erase_bytes, GroupError, MemberId};
 use alloc::vec::Vec;
 
 /// The affine hash key occupies the head of every member's slice:
@@ -109,6 +109,14 @@ impl GroupTagpads {
         &self.members
     }
 
+    /// Erase this copy's material in place — the deployment copy's erasure
+    /// duty (review-systems R-6). Callers must drop the object afterwards:
+    /// the pointer discipline documents NO-REUSE, but erased bytes cannot
+    /// serve pads, and the model's erasure-at-open needs a byte-level hook.
+    pub fn erase_material(&mut self) {
+        erase_bytes(&mut self.material);
+    }
+
     fn slice_range(&self, sender: MemberId) -> Option<(usize, usize)> {
         let idx = self.members.binary_search(&sender).ok()?;
         let start = idx * self.slice_len;
@@ -140,8 +148,14 @@ impl GroupTagpads {
     /// endpoints actually rests on.
     pub fn pad_at(&self, sender: MemberId, counter: u64) -> Option<[u8; TAG_LEN]> {
         let (start, end) = self.slice_range(sender)?;
-        let off = start + KEY_LEN + (counter as usize).checked_mul(TAG_LEN)?;
-        if off + TAG_LEN > end {
+        // Fully checked: a counter near usize::MAX / TAG_LEN must be an
+        // exhaustion (`None`), never an overflowing add — in release builds
+        // the old `start + KEY_LEN + counter*16` could wrap back into the
+        // slice and serve the KEY bytes as a "pad" (review-systems R-8).
+        let off = start
+            .checked_add(KEY_LEN)?
+            .checked_add((counter as usize).checked_mul(TAG_LEN)?)?;
+        if off.checked_add(TAG_LEN)? > end {
             return None;
         }
         let mut pad = [0u8; TAG_LEN];

@@ -32,8 +32,8 @@
 //! than rhetorical.
 #![allow(dead_code)]
 
-use crate::field::{fold_message, Field2_128, TAG_LEN};
-use crate::{GroupError, MemberId};
+use crate::field::{ct_eq, fold_message, Field2_128, TAG_LEN};
+use crate::{erase_bytes, GroupError, MemberId};
 use alloc::vec::Vec;
 
 /// The smallest useful attribution block: one tag.
@@ -83,6 +83,11 @@ impl AttributionPads {
         &self.members
     }
 
+    /// Erase this copy's grid in place (see `GroupTagpads::erase_material`).
+    pub fn erase_material(&mut self) {
+        erase_bytes(&mut self.material);
+    }
+
     /// Bytes of material the grid consumes at this member count (the n²
     /// price, for budget checks before a group opts in).
     pub fn required_material(n_members: usize, block_len: usize) -> Option<u64> {
@@ -108,8 +113,11 @@ impl AttributionPads {
         counter: u64,
     ) -> Option<[u8; TAG_LEN]> {
         let (start, end) = self.block_range(sender, recipient)?;
-        let off = start + (counter as usize).checked_mul(TAG_LEN)?;
-        if off + TAG_LEN > end {
+        // Fully checked (review-systems R-8, as `GroupTagpads::pad_at`): a
+        // counter near usize::MAX / TAG_LEN is an exhaustion, never an
+        // overflowing add that wraps back into the grid.
+        let off = start.checked_add((counter as usize).checked_mul(TAG_LEN)?)?;
+        if off.checked_add(TAG_LEN)? > end {
             return None;
         }
         let mut pad = [0u8; TAG_LEN];
@@ -132,8 +140,11 @@ impl AttributionPads {
         Ok(folded.xor(Field2_128::from_be_bytes(&pad)).to_be_bytes())
     }
 
-    /// Verify as recipient `r` (recompute and constant-time compare; burns
-    /// the pad exactly as a sign does).
+    /// Verify as recipient `r`: recompute and compare in constant time
+    /// (`ct_eq`, matching `GroupTagpads::verify` — the doc previously
+    /// claimed a constant-time compare while the code used plain `==`,
+    /// review-systems R-9). Pad consumption is the channel's punctual
+    /// pointer (`GroupChannel::receive`), not a state change here.
     pub fn verify(
         &mut self,
         sender: MemberId,
@@ -143,7 +154,7 @@ impl AttributionPads {
         claimed: &[u8; TAG_LEN],
     ) -> Result<bool, GroupError> {
         let expected = self.tag(sender, recipient, counter, payload)?;
-        Ok(expected == *claimed)
+        Ok(ct_eq(&expected, claimed))
     }
 }
 

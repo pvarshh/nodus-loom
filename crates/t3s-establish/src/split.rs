@@ -58,6 +58,9 @@ pub enum SplitError {
     UnderThreshold { active: usize, threshold: usize },
     /// A contribution is not n·|K| — it did not ride this construction.
     LengthMismatch { got: usize, expected: usize },
+    /// The (t, n) shape is outside GF(2^8)'s capacity (1 ≤ t ≤ n ≤ 255);
+    /// release-checked, not a debug_assert (review-systems R-7).
+    BadShape,
 }
 
 /// One KDC's threshold contribution: `evals[j] = f_i(j+1)` for `j in 0..n`,
@@ -71,7 +74,13 @@ pub fn threshold_evals_from(
     t: usize,
     n: usize,
 ) -> Result<Vec<Vec<u8>>, EntropyError> {
-    debug_assert!(t >= 1 && t <= n && n <= 255, "t-of-n needs 1 ≤ t ≤ n ≤ 255 (GF(2^8) points)");
+    // Release-checked (review-systems R-7): eval_points(n) duplicates point
+    // 0 for n > 255 (`i as u8` wraps), which makes the Lagrange coefficients
+    // silently wrong in release builds (inverse(0) → 0 folds the term to
+    // zero) — a debug_assert alone left release misconfigurations undetected.
+    if t == 0 || t > n || n > 255 {
+        return Err(EntropyError("t-of-n needs 1 ≤ t ≤ n ≤ 255 (GF(2^8) evaluation points)"));
+    }
     let points = eval_points(n);
     // coefficients[deg][byte]; degree 0 is the key contribution c_i.
     let mut coeffs = alloc::vec![alloc::vec![0u8; k_len]; t];
@@ -121,7 +130,10 @@ fn lagrange_constants_at_zero(points: &[Gf8]) -> Vec<Gf8> {
 /// columns work; the first t is the deterministic choice both endpoints
 /// make identically).
 pub fn threshold_recombine(contribs: &[Vec<u8>], k_len: usize, t: usize, n: usize) -> Result<Vec<u8>, SplitError> {
-    if t == 0 || contribs.len() < t {
+    if t == 0 || t > n || n > 255 {
+        return Err(SplitError::BadShape);
+    }
+    if contribs.len() < t {
         return Err(SplitError::UnderThreshold { active: contribs.len(), threshold: t });
     }
     let expected = n.checked_mul(k_len).ok_or(SplitError::LengthMismatch { got: usize::MAX, expected: usize::MAX })?;

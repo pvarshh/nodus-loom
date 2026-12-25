@@ -176,6 +176,28 @@ impl GroupChannel {
         self.committee = Some(committee);
     }
 
+    /// Retire an epoch's installed material: erase every byte this channel
+    /// still holds for `epoch` and drop the entries. The model erases held
+    /// epochs at the NEXT open ("FS by erasure"); the runtime's material
+    /// copies previously lived in `pads`/`attribution` for the channel's
+    /// whole life with no erasure point, so a memory-disclosure adversary
+    /// could recover epochs the model counted as erased (review-systems
+    /// R-6). Returns whether anything was retired. In deployment each
+    /// member's own copy is erased behind its own pointer; this retires the
+    /// bytes THIS object owns.
+    pub fn retire_epoch(&mut self, epoch: u64) -> bool {
+        let mut retired = false;
+        if let Some(mut pads) = self.pads.remove(&epoch) {
+            pads.erase_material();
+            retired = true;
+        }
+        if let Some(mut attr) = self.attribution.remove(&epoch) {
+            attr.erase_material();
+            retired = true;
+        }
+        retired
+    }
+
     // -- flow delegates (the model's pinned semantics, one object) ----------
 
     pub fn init_epoch(&mut self) -> Result<u64, GroupError> {
@@ -567,3 +589,44 @@ mod tests {
     }
 }
 
+
+#[cfg(test)]
+mod review_systems_tests {
+    use super::*;
+    use crate::{GroupState, SenderAuth};
+
+    fn m(i: u8) -> MemberId {
+        MemberId([i; 4])
+    }
+
+    fn material(len: usize) -> Vec<u8> {
+        (0..len).map(|i| (i as u8).wrapping_mul(29).wrapping_add(11)).collect()
+    }
+
+    fn channel2() -> GroupChannel {
+        let persons: Vec<MemberId> = (1..=2).map(m).collect();
+        let mut ch = GroupChannel::new(
+            GroupState::new(persons.iter().copied(), persons.iter().copied(), 8, 8),
+            SenderAuth::MembershipClaimed,
+        );
+        let e = ch.init_epoch().unwrap();
+        for p in &persons {
+            ch.deliver(e, *p).unwrap();
+        }
+        ch.open_epoch(e).unwrap();
+        ch.install_material(e, &material(2 * 64)).unwrap();
+        ch
+    }
+
+    #[test]
+    fn retire_epoch_erases_and_frees_the_material() {
+        let mut ch = channel2();
+        assert!(ch.retire_epoch(0), "installed material retires");
+        assert!(!ch.retire_epoch(0), "second retirement is a no-op");
+        // The send path refuses: the material is GONE, not access-gated.
+        let err = ch.send(m(1), 0, b"x").unwrap_err();
+        assert!(matches!(err, GroupError::EpochMaterialMissing(0)));
+        // The slot is free again: reinstalling the same epoch is legal.
+        assert!(ch.install_material(0, &material(2 * 64)).is_ok());
+    }
+}
