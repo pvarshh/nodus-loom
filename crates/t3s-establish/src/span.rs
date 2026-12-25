@@ -17,8 +17,8 @@
 //! match its pointer by construction (PadTapeRatchet 1.9), so establishment
 //! supplies the label; transport never guesses it.
 use crate::kdc::{
-    EndpointTape, check_finish, endpoint_receive_share, make_finish, recombine, FinishProof, KdcId,
-    KdcNode, MaskedShare,
+    EndpointTape, FinishIdentity, check_finish, endpoint_receive_share, make_finish, recombine,
+    FinishProof, KdcId, KdcNode, MaskedShare,
 };
 use crate::source::{EntropyError, KeySource};
 use crate::split::{SplitError, SplitStyle, threshold_recombine};
@@ -184,11 +184,21 @@ pub fn ksv_tag(pad: &[u8], audit_key: AffineKey) -> Tag {
 /// slice. Both directions. The proofs ride the strict wire form
 /// ([`crate::wire::finish_encode`]/[`finish_decode`]) — the in-process flow
 /// exercises exactly the bytes the transport layer will cut.
-fn mutual_finish(sess_a: &mut EstablishedSession, sess_b: &mut EstablishedSession, seq: u64) -> Result<(), SpanError> {
+fn mutual_finish(
+    sess_a: &mut EstablishedSession,
+    sess_b: &mut EstablishedSession,
+    seq: u64,
+    a: EndpointTag,
+    b: EndpointTag,
+) -> Result<(), SpanError> {
     let label = sess_a.label;
     debug_assert_eq!(label, sess_b.label, "both endpoints ride the same epoch label");
     let mut nonce = [0u8; 16];
     nonce[..8].copy_from_slice(&seq.to_be_bytes());
+    // Identity contexts (15 §3.3's binding + the model's hardened form): the
+    // AB proof binds (Send, a, b); the BA proof binds (Recv, b, a).
+    let id_ab = FinishIdentity { requester: a, peer: b, direction: Direction::Send };
+    let id_ba = FinishIdentity { requester: b, peer: a, direction: Direction::Recv };
     // Direction discipline (transport's `Side` docs, 09 §2): tagpad_send
     // protects initiator→responder, tagpad_recv responder→initiator. The
     // verifier holds the IDENTICAL slice bytes and verifies under the
@@ -197,26 +207,26 @@ fn mutual_finish(sess_a: &mut EstablishedSession, sess_b: &mut EstablishedSessio
     // spine's tests never drove establish_pair).
     let mut mac_a = sess_a.carve.session_mac(Direction::Send)?;
     let mut mac_b = sess_b.carve.session_mac(Direction::Send)?;
-    let proof_ab = make_finish(&mut mac_a, nonce, &label)?;
-    let wire_ab = finish_encode(&proof_ab, &label);
+    let proof_ab = make_finish(&mut mac_a, nonce, &label, &id_ab)?;
+    let wire_ab = finish_encode(&proof_ab, &label, &id_ab);
     let fm = finish_decode(&wire_ab)?;
-    if fm.label != label || fm.nonce != nonce {
+    if fm.requester != a || fm.peer != b || fm.label != label || fm.nonce != nonce {
         return Err(SpanError::FinishFailed);
     }
-    if !check_finish(&mut mac_b, &FinishProof { nonce: fm.nonce, tag: fm.tag }, &label)? {
+    if !check_finish(&mut mac_b, &FinishProof { nonce: fm.nonce, tag: fm.tag }, &label, &id_ab)? {
         return Err(SpanError::FinishFailed);
     }
     let mut nonce_ba = nonce;
     nonce_ba[15] = 1;
     let mut mac_b2 = sess_b.carve.session_mac(Direction::Recv)?;
     let mut mac_a2 = sess_a.carve.session_mac(Direction::Recv)?;
-    let proof_ba = make_finish(&mut mac_b2, nonce_ba, &label)?;
-    let wire_ba = finish_encode(&proof_ba, &label);
+    let proof_ba = make_finish(&mut mac_b2, nonce_ba, &label, &id_ba)?;
+    let wire_ba = finish_encode(&proof_ba, &label, &id_ba);
     let fm_ba = finish_decode(&wire_ba)?;
-    if fm_ba.label != label || fm_ba.nonce != nonce_ba {
+    if fm_ba.requester != b || fm_ba.peer != a || fm_ba.label != label || fm_ba.nonce != nonce_ba {
         return Err(SpanError::FinishFailed);
     }
-    if !check_finish(&mut mac_a2, &FinishProof { nonce: fm_ba.nonce, tag: fm_ba.tag }, &label)? {
+    if !check_finish(&mut mac_a2, &FinishProof { nonce: fm_ba.nonce, tag: fm_ba.tag }, &label, &id_ba)? {
         return Err(SpanError::FinishFailed);
     }
     Ok(())
@@ -305,7 +315,7 @@ impl EstablishmentSpan for RingSpan {
         let carve_b = SessionCarve::carve(PadStream::new(id, slice_b.bytes), self.layout)?;
         let mut sess_a = EstablishedSession { stream_id: id, carve: carve_a, tier: Tier::Ring, layout: self.layout, label, ksv: None };
         let mut sess_b = EstablishedSession { stream_id: id, carve: carve_b, tier: Tier::Ring, layout: self.layout, label, ksv: None };
-        mutual_finish(&mut sess_a, &mut sess_b, self.session_seq)?;
+        mutual_finish(&mut sess_a, &mut sess_b, self.session_seq, a, b)?;
         Ok((sess_a, sess_b))
     }
 }
@@ -565,7 +575,7 @@ impl EstablishmentSpan for FederatedSpan {
         let carve_b = SessionCarve::carve(PadStream::new(id, k_b.into_boxed_slice()), self.layout)?;
         let mut sess_a = EstablishedSession { stream_id: id, carve: carve_a, tier: Tier::Federated, layout: self.layout, label, ksv: Some(ksv) };
         let mut sess_b = EstablishedSession { stream_id: id, carve: carve_b, tier: Tier::Federated, layout: self.layout, label, ksv: Some(ksv) };
-        mutual_finish(&mut sess_a, &mut sess_b, self.session_seq)?;
+        mutual_finish(&mut sess_a, &mut sess_b, self.session_seq, a, b)?;
         Ok((sess_a, sess_b))
     }
 }
@@ -632,7 +642,7 @@ impl EstablishmentSpan for PhysicsSpan {
         let carve_b = SessionCarve::carve(PadStream::new(id, k.into_boxed_slice()), self.layout)?;
         let mut sess_a = EstablishedSession { stream_id: id, carve: carve_a, tier: Tier::Physics, layout: self.layout, label, ksv: Some(ksv) };
         let mut sess_b = EstablishedSession { stream_id: id, carve: carve_b, tier: Tier::Physics, layout: self.layout, label, ksv: Some(ksv) };
-        mutual_finish(&mut sess_a, &mut sess_b, self.session_seq)?;
+        mutual_finish(&mut sess_a, &mut sess_b, self.session_seq, a, b)?;
         Ok((sess_a, sess_b))
     }
 }

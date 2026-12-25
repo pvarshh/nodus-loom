@@ -47,7 +47,7 @@ use crate::source::KeySource;
 use crate::split::threshold_evals_from;
 use alloc::vec::Vec;
 use t3s_core::field::FieldElem;
-use t3s_core::mac::{AffineKey, Tag, message_blocks};
+use t3s_core::mac::{AffineKey, Direction, Tag, message_blocks};
 use t3s_core::pad::{PadStream, StreamId, erase_bytes};
 use t3s_tape::{ByteRange, EndpointTag, HolderLedger, IssuerLedger};
 
@@ -586,37 +586,66 @@ pub struct FinishProof {
     pub tag: Tag,
 }
 
-/// The FINISH MAC input: nonce ‖ stream id ‖ epoch0 ‖ msgs/epoch as three
-/// fixed-width 16-byte blocks (the last pads the two u32 fields with zeros —
-/// fixed widths make this injective, no length prefix needed). Covers the
-/// epoch label so a wire-delivered label cannot be rewritten past a valid
-/// tag (RESE-28 F-2 / diag-label; the hardened form the primary model
-/// validates). The direction and pad slot are bound by possession: the
+/// The identity context a FINISH proof binds: who proves, to whom, and which
+/// direction the proof rides. 15 §3.3's normative sentence ("the FINISH tag
+/// binds (nonce, epoch label, both endpoint identities)") and the
+/// machine-validated hardened form (`docs/symbolic/t3s-federated.pv`:
+/// `(dir, A, B, nonce, stream, epoch0, mpe)`) both name this bound set; the
+/// label-only binding was F-2's half-fix (RESE-34 review-spec D-8).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FinishIdentity {
+    /// The proving endpoint's identity (as the wire form carries it).
+    pub requester: EndpointTag,
+    /// The peer the proof is addressed to.
+    pub peer: EndpointTag,
+    /// The SIGNER's direction: `Send` for the requester→peer proof, `Recv`
+    /// for the reverse proof — the slice the proof is signed under.
+    pub direction: Direction,
+}
+
+/// The FINISH MAC input: requester ‖ peer, then nonce, then stream id, then
+/// direction ‖ epoch0 ‖ msgs/epoch — four fixed-width 16-byte blocks (the
+/// tail pads the one-byte direction and two u32 fields with zeros; fixed
+/// widths make the packing injective, no length prefix needed). Binds the
+/// full identity/label tuple so a wire-delivered label or identity cannot be
+/// rewritten past a valid tag (RESE-28 F-2 / diag-label's hardened form the
+/// primary model validates). The pad slot is bound by possession: the
 /// signing slice IS the per-direction positional pad the model's (dir,
 /// slot) pair names.
 fn finish_blocks(
     nonce: [u8; 16],
     label: &crate::span::EpochLabel,
-) -> [t3s_core::field::FieldElem; 3] {
+    id: &FinishIdentity,
+) -> [t3s_core::field::FieldElem; 4] {
+    let mut head = [0u8; 16];
+    head[..8].copy_from_slice(&id.requester.0);
+    head[8..].copy_from_slice(&id.peer.0);
     let mut tail = [0u8; 16];
-    tail[..4].copy_from_slice(&label.epoch0.to_be_bytes());
-    tail[4..8].copy_from_slice(&label.msgs_per_epoch.to_be_bytes());
+    tail[0] = match id.direction {
+        Direction::Send => 0,
+        Direction::Recv => 1,
+    };
+    tail[1..5].copy_from_slice(&label.epoch0.to_be_bytes());
+    tail[5..9].copy_from_slice(&label.msgs_per_epoch.to_be_bytes());
     [
+        t3s_core::field::FieldElem::from_be_bytes(&head),
         t3s_core::field::FieldElem::from_be_bytes(&nonce),
         t3s_core::field::FieldElem::from_be_bytes(&label.stream_id.0),
         t3s_core::field::FieldElem::from_be_bytes(&tail),
     ]
 }
 
-/// Sign the FINISH proof under the label: the tag covers the nonce AND the
-/// epoch label (see [`finish_blocks`]).
+/// Sign the FINISH proof under the identity context: the tag covers the
+/// nonce, the epoch label, both endpoint identities, and the direction
+/// (see [`finish_blocks`]).
 pub fn make_finish(
     mac: &mut t3s_core::mac::SessionMac,
     nonce: [u8; 16],
     label: &crate::span::EpochLabel,
+    id: &FinishIdentity,
 ) -> Result<FinishProof, crate::span::SpanError> {
     let tag = mac
-        .sign(&finish_blocks(nonce, label))
+        .sign(&finish_blocks(nonce, label, id))
         .ok_or(crate::span::SpanError::TagpadExhausted)?;
     Ok(FinishProof { nonce, tag })
 }
@@ -625,10 +654,69 @@ pub fn check_finish(
     mac: &mut t3s_core::mac::SessionMac,
     proof: &FinishProof,
     label: &crate::span::EpochLabel,
+    id: &FinishIdentity,
 ) -> Result<bool, crate::span::SpanError> {
     Ok(mac
-        .verify(&finish_blocks(proof.nonce, label), &proof.tag)
+        .verify(&finish_blocks(proof.nonce, label, id), &proof.tag)
         .ok_or(crate::span::SpanError::TagpadExhausted)?)
+}
+
+#[cfg(test)]
+mod finish_tests {
+    use super::*;
+    use crate::span::EpochLabel;
+    use t3s_core::carve::{CarveLayout, SessionCarve};
+    use t3s_core::mac::Direction;
+    use t3s_core::pad::{PadStream, StreamId};
+
+    fn test_carve() -> SessionCarve {
+        let bytes: alloc::vec::Vec<u8> = (0..8192u32).map(|i| (i as u8).wrapping_mul(17).wrapping_add(5)).collect();
+        SessionCarve::carve(PadStream::new(StreamId([9; 16]), bytes.into_boxed_slice()), CarveLayout::DEFAULT)
+            .expect("carve fits")
+    }
+
+    fn label() -> EpochLabel {
+        EpochLabel { stream_id: StreamId([4; 16]), epoch0: 0, msgs_per_epoch: 16 }
+    }
+
+    /// The full hardened bound set: same nonce/label/bytes under a different
+    /// identity context must NOT verify (15 §3.3 binds both endpoint
+    /// identities; the label-only form was F-2's half-fix).
+    #[test]
+    fn finish_proof_fails_under_a_different_identity_context() {
+        let mut signer = test_carve();
+        let mut mac_sign = signer.session_mac(Direction::Send).expect("send mac");
+        let id_a = FinishIdentity { requester: EndpointTag([1; 8]), peer: EndpointTag([2; 8]), direction: Direction::Send };
+        let proof = make_finish(&mut mac_sign, [7u8; 16], &label(), &id_a).expect("sign");
+        // Verifier with the same session bytes but a WRONG identity context.
+        let mut verifier = test_carve();
+        let mut mac_verify = verifier.session_mac(Direction::Send).expect("send mac");
+        let id_wrong_peer = FinishIdentity { requester: EndpointTag([1; 8]), peer: EndpointTag([3; 8]), direction: Direction::Send };
+        assert!(!check_finish(&mut mac_verify, &proof, &label(), &id_wrong_peer).expect("verify"));
+        let id_wrong_requester = FinishIdentity { requester: EndpointTag([9; 8]), peer: EndpointTag([2; 8]), direction: Direction::Send };
+        // Fresh verifier copy: the wrong check above already consumed its slice.
+        let mut verifier2 = test_carve();
+        let mut mac_verify2 = verifier2.session_mac(Direction::Send).expect("send mac");
+        assert!(!check_finish(&mut mac_verify2, &proof, &label(), &id_wrong_requester).expect("verify"));
+        // The correct context verifies.
+        let mut verifier3 = test_carve();
+        let mut mac_verify3 = verifier3.session_mac(Direction::Send).expect("send mac");
+        assert!(check_finish(&mut mac_verify3, &proof, &label(), &id_a).expect("verify"));
+    }
+
+    /// Direction confusion: a Send-direction proof must not verify as a
+    /// Recv-direction proof (the model's `dirab ≠ dirba`).
+    #[test]
+    fn finish_proof_fails_under_direction_confusion() {
+        let mut signer = test_carve();
+        let mut mac_sign = signer.session_mac(Direction::Send).expect("send mac");
+        let id_send = FinishIdentity { requester: EndpointTag([1; 8]), peer: EndpointTag([2; 8]), direction: Direction::Send };
+        let proof = make_finish(&mut mac_sign, [7u8; 16], &label(), &id_send).expect("sign");
+        let mut verifier = test_carve();
+        let mut mac_verify = verifier.session_mac(Direction::Recv).expect("recv mac");
+        let id_recv = FinishIdentity { requester: EndpointTag([1; 8]), peer: EndpointTag([2; 8]), direction: Direction::Recv };
+        assert!(!check_finish(&mut mac_verify, &proof, &label(), &id_recv).expect("verify"));
+    }
 }
 
 /// Direction helper for readability at call sites.

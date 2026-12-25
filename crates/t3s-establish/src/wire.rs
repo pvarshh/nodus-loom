@@ -289,22 +289,33 @@ pub fn delivery_decode(wire: &[u8]) -> Result<MaskedShare, MsgError> {
 // ---------------------------------------------------------------------------
 
 /// 15 §3.3's last step on the wire: the FINISH MAC proof plus the **epoch
-/// confirmation** — the epoch label rides with the delivered material so the
-/// transport send guard's label matches its pointer by construction
+/// confirmation** — the epoch label AND both endpoint identities ride with
+/// the delivered material so the transport send guard's label matches its
+/// pointer by construction and the proof binds who proved to whom
 /// (PadTapeRatchet 1.9 / `EpochLabelMatchesPointers`; the guard lives in
 /// t3s-transport, the label is establishment's to supply).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FinishMessage {
+    pub requester: EndpointTag,
+    pub peer: EndpointTag,
     pub nonce: [u8; 16],
     pub tag: Tag,
     pub label: EpochLabel,
 }
 
-const FINISH_WIRE_LEN: usize = 16 + TAG_LEN + 16 + 4 + 4; // 56
+const FINISH_WIRE_LEN: usize = 8 + 8 + 16 + TAG_LEN + 16 + 4 + 4; // 72
 
-/// Encode a FINISH proof + epoch label into the strict wire form.
-pub fn finish_encode(proof: &FinishProof, label: &EpochLabel) -> Vec<u8> {
+/// Encode a FINISH proof + identity context + epoch label into the strict
+/// wire form (requester ‖ peer ‖ nonce ‖ tag ‖ stream ‖ epoch0 ‖
+/// msgs_per_epoch).
+pub fn finish_encode(
+    proof: &FinishProof,
+    label: &EpochLabel,
+    id: &crate::kdc::FinishIdentity,
+) -> Vec<u8> {
     let mut out = Vec::with_capacity(FINISH_WIRE_LEN);
+    out.extend_from_slice(&id.requester.0);
+    out.extend_from_slice(&id.peer.0);
     out.extend_from_slice(&proof.nonce);
     out.extend_from_slice(&proof.tag.0);
     out.extend_from_slice(&label.stream_id.0);
@@ -322,18 +333,20 @@ pub fn finish_decode(wire: &[u8]) -> Result<FinishMessage, MsgError> {
         return Err(MsgError::TrailingBytes { got: wire.len(), expected: FINISH_WIRE_LEN });
     }
     let mut nonce = [0u8; 16];
-    nonce.copy_from_slice(&wire[0..16]);
+    nonce.copy_from_slice(&wire[16..32]);
     let mut tag_bytes = [0u8; 16];
-    tag_bytes.copy_from_slice(&wire[16..32]);
+    tag_bytes.copy_from_slice(&wire[32..48]);
     let mut stream = [0u8; 16];
-    stream.copy_from_slice(&wire[32..48]);
+    stream.copy_from_slice(&wire[48..64]);
     Ok(FinishMessage {
+        requester: EndpointTag(wire[0..8].try_into().expect("8")),
+        peer: EndpointTag(wire[8..16].try_into().expect("8")),
         nonce,
         tag: Tag(tag_bytes),
         label: EpochLabel {
             stream_id: StreamId(stream),
-            epoch0: u32::from_le_bytes(wire[48..52].try_into().expect("4")),
-            msgs_per_epoch: u32::from_le_bytes(wire[52..56].try_into().expect("4")),
+            epoch0: u32::from_le_bytes(wire[64..68].try_into().expect("4")),
+            msgs_per_epoch: u32::from_le_bytes(wire[68..72].try_into().expect("4")),
         },
     })
 }
@@ -448,16 +461,23 @@ mod tests {
     }
 
     #[test]
-    fn finish_roundtrips_with_its_epoch_label() {
+    fn finish_roundtrips_with_identity_context_and_epoch_label() {
         let label = EpochLabel { stream_id: StreamId([2; 16]), epoch0: 0, msgs_per_epoch: 16 };
+        let id = crate::kdc::FinishIdentity {
+            requester: EndpointTag([5; 8]),
+            peer: EndpointTag([6; 8]),
+            direction: t3s_core::mac::Direction::Send,
+        };
         let proof = FinishProof { nonce: [1; 16], tag: Tag([3; 16]) };
-        let wire = finish_encode(&proof, &label);
+        let wire = finish_encode(&proof, &label, &id);
         assert_eq!(wire.len(), FINISH_WIRE_LEN);
         let msg = finish_decode(&wire).expect("decode");
+        assert_eq!(msg.requester, id.requester);
+        assert_eq!(msg.peer, id.peer);
         assert_eq!(msg.nonce, proof.nonce);
         assert_eq!(msg.tag, proof.tag);
         assert_eq!(msg.label, label);
-        assert!(matches!(finish_decode(&wire[..55]), Err(MsgError::Truncated { .. })));
+        assert!(matches!(finish_decode(&wire[..FINISH_WIRE_LEN - 1]), Err(MsgError::Truncated { .. })));
         assert!(matches!(finish_decode(&[&wire[..], &[0][..]].concat()), Err(MsgError::TrailingBytes { .. })));
     }
 }

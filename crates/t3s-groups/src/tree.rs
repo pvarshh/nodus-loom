@@ -2,9 +2,12 @@
 //! for group epochs must satisfy.
 //!
 //! Doc 16 §3.2: for large groups the federation delivers epoch material via
-//! a multicast tree — the root masks material per subtree, subtree leaders
-//! unmask-and-remask down their subtree, each hop holding only its hop's
-//! mask. The topology OPTIMIZATION (fanout, depth, leader placement) is the
+//! a multicast tree — the root masks material per subtree, and subtree
+//! leaders relay by **mask re-combination in place** (each hop computes
+//! child-mask = parent-mask ⊕ own-mask and swaps masks without ever
+//! observing unmasked material — no relay node ever holds the epoch key;
+//! the erratum-corrected mechanism, I-D §5.2 IM1). The topology OPTIMIZATION
+//! (fanout, depth, leader placement) is the
 //! open question OQ-26; this type pins the part that is not open:
 //!
 //! * **Determinism:** members in sorted `MemberId` order occupy the BFS
