@@ -1,0 +1,126 @@
+# t3s fuzzing — the 24 h semantic gate (RESE-31, live)
+
+The §10 deployment-readiness gate's fuzzing pass, weighted to the SEMANTIC
+layers per the RESE-26 lesson (replay accounting, ledger state machines,
+establishment guards) rather than only framing parsers. This report
+accumulates live results as batches land.
+
+- Branch `impl/fuzz24`, from main `b2ed0ed`
+  (194/194 green at clone). Clone: `~/.capy/work/t3s/fuzz24`.
+- Toolchain: cargo-fuzz 0.13.2, nightly rustc 1.103.0-nightly
+  (aarch64-apple-darwin), AddressSanitizer, debug-assertions ON.
+  Shared `CARGO_TARGET_DIR=~/.capy/work/t3s/target` (disk rule).
+- Budget: ~24 h wall across targets, semantic-weighted, batched libFuzzer
+  sessions of ~90 min chained by timers (`-jobs=6 -workers=2
+  -max_total_time=1800` per batch), single target at a time, workers kept
+  at 2 to coexist with the other concurrent swarm threads.
+- Disk: data volume at 15 GiB free at campaign start (gate > 8 GiB);
+  df checked before any > 1 GB fetch (none needed — everything was already
+  installed and the clone is 12 MB).
+
+## New semantic targets (this pass)
+
+| Target | Surface | Input | Oracles |
+|---|---|---|---|
+| `ledger_replay` | t3s-tape ledgers — apply/replay/resync/supersede through BOTH ledgers' public ops | op program, 9 B/op, address-book ranges | conservation (F-05) + no-poison after every op; range sets pairwise disjoint; no-double-custody (acked∩outstanding, received∩consumed); watermark monotonicity; consumption enumeration sums to `counters.consumed`; fork-freedom (replay of the ledger's own log reproduces the counters); honest `CertChain` appends keep `verify_chain()` true |
+| `pad_lifecycle` | t3s-core PadStream — take/xor/erase/resync-rebuild/drop lifecycle | op program, 5 B/op | NO-REUSE interval set after every op (consumed intervals pairwise disjoint, never overlapping burned gaps); every successful carve byte-identical to the reference pad at that offset; prefix discipline (failed carve moves nothing, touches no data); `erased_so_far == next_offset`; erased slices read all-zero |
+| `establish_schedule` | t3s-establish — three span state machines + REQ/BRIDGE/DELIVERY/FINISH wire | op program, 13 B/op | both endpoints agree on stream id/label/tier/KSV on establish; prep one-time-open + label-rides-carve + both-halves-same-stream-id + revoke burns all; fresh REQ/BRIDGE decode byte-exactly and verify exactly once (replay refused, corruption refused); delivery encode/decode round-trips, corrupted shares refused with pad parity preserved; FINISH tag covers the epoch label (F-2) — rewritten label fails |
+
+Seeds: `fuzz/seedgen_rese31.py` (deterministic op programs — canonical
+roundtrips, mixed hostile schedules, overflow shapes, double-custody
+shapes, tiny pads, resync chains, re-commission flows), committed as
+corpus alongside RESE-26's 4.8 MB parser corpus.
+
+## Crashes so far (each triaged → root cause → fix → regression test)
+
+### 1. `CertChain::append` accepts overlapping certifications — t3s-tape (FIXED)
+
+Found 40 s into the first `ledger_replay` smoke run; minimal repro is an
+18-byte program: two chain-append ops over the same range.
+
+- Impact: `verify_chain()` documents "the certified ranges are pairwise
+  disjoint", but `append` never checked overlap — the public API could
+  build a chain that can never verify again. The destruction chain's
+  tamper-evidence is destroyed WITHOUT any tampering: every future
+  `verify_chain()` on that chain returns false, so a real tamper event
+  would be indistinguishable from a chain the API broke by construction.
+- Fix: `append` refuses an overlapping range at the entry point
+  (`DestructionError::RangeAlreadyCertified(range)`) — the ledger's
+  `AlreadyDestroyed` guard (each burned byte closes exactly once),
+  mirrored at the chain. Refused appends leave no certificate behind and
+  consume no audit-pad slice.
+- Regression: `cert_chain_refuses_overlapping_certification`
+  (t3s-tape/tests/invariants.rs) + the minimal repro committed as corpus
+  `fuzz/corpus/ledger_replay/regression-chain-overlap.bin`.
+- Severity (honest): LOW-MED — bookkeeping invariant, no key compromise,
+  but the chain's core property (tamper-evidence) becomes permanently
+  false through legitimate use.
+
+### 2. `FederatedSpan::commission` panics on short tapes in dev/test — t3s-establish (FIXED)
+
+Found ~40 s into the first `establish_schedule` smoke run.
+
+- Impact: a `debug_assert!(tape_len >= 32)` fired in dev/test and the
+  fuzz profile for tape lengths the release build handles cleanly — the
+  KDC's `commission_tape` already refuses anything below the
+  commissionable minimum (304 B: key + req region + one delivery stride)
+  with a clean `TapeExhausted`. Same operation, two behaviors depending
+  on the build profile.
+- Fix: the redundant assert removed; the KDC's clean refusal is the
+  contract. Regression `short_tape_commission_is_a_clean_error`
+  (commission of 0/1/32/303 refused, 304 succeeds, no tapes installed).
+- Severity (honest): LOW — dev/test-only panic; release behavior was
+  already correct.
+
+### 3. Re-commission diverges the KDC's active tape from the endpoint's copy — t3s-establish (FIXED)
+
+Found in the first `establish_schedule` campaign batch (a 62-byte program:
+two commissions of the same endpoint at different tape lengths, then a
+delivery op).
+
+- Impact: re-commission on exhaustion is the DESIGNED tape lifecycle
+  (IMPL-NOTES row 184: 16 REQ slots per tape, then re-commission).
+  `FederatedSpan::commission` replaces the endpoint's tape vec with fresh
+  tapes, but `KdcNode` kept the OLD tape first in its list and every
+  lookup (`verify_req`, `deliver_share`, `ack_delivery`, `tape_audit`)
+  `find()`s the stale one — so after a re-commission the KDC signs with
+  the old key while the endpoint verifies with the new one: every later
+  exchange fails (MacExhausted / BadDeliveryTag / TapeExhausted). The two
+  sides silently stop being in lockstep; the designed exhaustion-recovery
+  flow is broken (fails closed, not silently).
+- Fix: the node's ACTIVE tape is the newest commission (`active_tape`);
+  the stale tape stays in the list with its ledger for the audit trail.
+  Same fix on the bridge side (`install_bridge` pushes; `bridge_with`
+  now takes the newest). Regression
+  `recommissioned_endpoint_stays_in_lockstep` drives REQ-sign/verify +
+  delivery/receive/ack across the re-commission boundary; the stale-tape
+  repro is committed as
+  `fuzz/corpus/establish_schedule/regression-recommission-stale-tape.bin`.
+- Severity (honest): MED — liveness/functional bug in a designed flow,
+  fail-closed (no security break: a stale-keyed tag is rejected, not
+  accepted).
+- Open design item (NOT fixed here — needs a design call): the tape
+  stream id is derived from (kdc_id, endpoint), so a re-commission
+  re-issues the SAME stream id with a fresh in-memory ledger and a
+  possibly-overlapping delivery range. In-process that is invisible; the
+  persistence layer would see two ledgers claiming the same stream. A
+  production re-commission should mint a fresh stream id per commission
+  (and supersede the old one through the tape ledgers). Routed to the
+  open-items register.
+
+## Batch log
+
+(appended live as batches land)
+
+## Honest scope
+
+- The §10 gate's letter is "≥ 24 h clean continuous fuzzing per parser,
+  from multiple seeds". This campaign banks ~24 h wall ACROSS targets,
+  semantic-weighted — it does NOT bring every parser to 24 h. Per-target
+  hours-banked are listed in the batch log; targets under 24 h stay
+  first-pass-only.
+- LSan remains off (macOS pairing, per RESE-26) — leak findings need the
+  Linux pass.
+- MAC forgery is out of scope by construction (the WC-MAC ≤ 2⁻¹²⁸ bound
+  is the Lean-verified claim, not a fuzz target).
+- Coverage = libFuzzer edge counters, not llvm-cov.
