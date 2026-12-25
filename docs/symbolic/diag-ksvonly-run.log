@@ -1,0 +1,122 @@
+Process 0 (that is, the initial process):
+{1}new e1: esec;
+{2}new e2: esec;
+{3}new e3: esec;
+{4}out(cerA, (e1,e2,e3));
+{5}out(cerB, (e1,e2,e3));
+(
+    {6}in(cerA, (e1_1: esec,e2_1: esec,e3_1: esec));
+    {7}let K: skey = comb3(e1_1,e2_1,e3_1) in
+    {8}out(c, ksv(ak,K));
+    {9}in(c, (kn: ep,kt: bitstring));
+    {10}if (kt = ksv(ak,K)) then
+    {11}event established_init(a,b,sid1)
+) | (
+    {12}in(cerB, (e1_2: esec,e2_2: esec,e3_2: esec));
+    {13}let K_1: skey = comb3(e1_2,e2_2,e3_2) in
+    {14}out(c, ksv(ak,K_1));
+    {15}in(c, (kn_1: ep,kt_1: bitstring));
+    {16}if (kt_1 = ksv(ak,K_1)) then
+    {17}event established_resp(a,b,sid1)
+)
+
+-- Query inj-event(established_resp(x,y,s)) ==> inj-event(established_init(x,y,s)) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query inj-event(established_resp(x,y,s)) ==> inj-event(established_init(x,y,s))
+goal reachable: attacker(kn_2) -> inj-event(established_resp(a[],b[],sid1[]),@occ17_1)
+Abbreviations:
+@occ17_1 = @occ17[kt_1 = ksv(ak[],comb3(e1[],e2[],e3[])),kn_1 = kn_2,e3_2 = e3[],e2_2 = e2[],e1_2 = e1[]]
+
+Derivation:
+Abbreviations:
+@occ17_1 = @occ17[kt_1 = ksv(ak[],comb3(e1[],e2[],e3[])),kn_1 = kn_2,e3_2 = e3[],e2_2 = e2[],e1_2 = e1[]]
+
+1. The message (e1[],e2[],e3[]) may be sent on channel cerB[] at output {5}.
+mess(cerB[],(e1[],e2[],e3[])).
+
+2. The message (e1[],e2[],e3[]) may be sent on channel cerA[] at output {4}.
+mess(cerA[],(e1[],e2[],e3[])).
+
+3. The message (e1[],e2[],e3[]) that may be sent on channel cerA[] by 2 may be received at input {6}.
+So the message ksv(ak[],comb3(e1[],e2[],e3[])) may be sent to the attacker at output {8}.
+attacker(ksv(ak[],comb3(e1[],e2[],e3[]))).
+
+4. We assume as hypothesis that
+attacker(kn_2).
+
+5. By 4, the attacker may know kn_2.
+By 3, the attacker may know ksv(ak[],comb3(e1[],e2[],e3[])).
+Using the function 2-tuple the attacker may obtain (kn_2,ksv(ak[],comb3(e1[],e2[],e3[]))).
+attacker((kn_2,ksv(ak[],comb3(e1[],e2[],e3[])))).
+
+6. The message (e1[],e2[],e3[]) that may be sent on channel cerB[] by 1 may be received at input {12}.
+The message (kn_2,ksv(ak[],comb3(e1[],e2[],e3[]))) that the attacker may have by 5 may be received at input {15}.
+So event established_resp(a[],b[],sid1[]) may be executed at {17}.
+inj-event(established_resp(a[],b[],sid1[]),@occ17_1).
+
+7. By 6, inj-event(established_resp(a[],b[],sid1[]),@occ17_1).
+The goal is reached, represented in the following fact:
+inj-event(established_resp(a[],b[],sid1[]),@occ17_1).
+
+
+Could not find a trace corresponding to this derivation.
+RESULT inj-event(established_resp(x,y,s)) ==> inj-event(established_init(x,y,s)) cannot be proved.
+RESULT (even event(established_resp(x,y,s)) ==> event(established_init(x,y,s)) cannot be proved.)
+-- Query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s))
+goal reachable: attacker(kn_2) -> inj-event(established_init(a[],b[],sid1[]),@occ11_2)
+Abbreviations:
+@occ11_2 = @occ11_1[kt = ksv(ak[],comb3(e1[],e2[],e3[])),kn = kn_2,e3_1 = e3[],e2_1 = e2[],e1_1 = e1[]]
+
+Derivation:
+Abbreviations:
+@occ11_2 = @occ11_1[kt = ksv(ak[],comb3(e1[],e2[],e3[])),kn = kn_2,e3_1 = e3[],e2_1 = e2[],e1_1 = e1[]]
+
+1. The message (e1[],e2[],e3[]) may be sent on channel cerA[] at output {4}.
+mess(cerA[],(e1[],e2[],e3[])).
+
+2. The message (e1[],e2[],e3[]) that may be sent on channel cerA[] by 1 may be received at input {6}.
+So the message ksv(ak[],comb3(e1[],e2[],e3[])) may be sent to the attacker at output {8}.
+attacker(ksv(ak[],comb3(e1[],e2[],e3[]))).
+
+3. We assume as hypothesis that
+attacker(kn_2).
+
+4. By 3, the attacker may know kn_2.
+By 2, the attacker may know ksv(ak[],comb3(e1[],e2[],e3[])).
+Using the function 2-tuple the attacker may obtain (kn_2,ksv(ak[],comb3(e1[],e2[],e3[]))).
+attacker((kn_2,ksv(ak[],comb3(e1[],e2[],e3[])))).
+
+5. The message (e1[],e2[],e3[]) that may be sent on channel cerA[] by 1 may be received at input {6}.
+The message (kn_2,ksv(ak[],comb3(e1[],e2[],e3[]))) that the attacker may have by 4 may be received at input {9}.
+So event established_init(a[],b[],sid1[]) may be executed at {11}.
+inj-event(established_init(a[],b[],sid1[]),@occ11_2).
+
+6. By 5, inj-event(established_init(a[],b[],sid1[]),@occ11_2).
+The goal is reached, represented in the following fact:
+inj-event(established_init(a[],b[],sid1[]),@occ11_2).
+
+
+Could not find a trace corresponding to this derivation.
+RESULT inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) cannot be proved.
+RESULT (even event(established_init(x,y,s)) ==> event(established_resp(x,y,s)) cannot be proved.)
+-- Query not attacker(ak[]) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(ak[])
+RESULT not attacker(ak[]) is true.
+
+--------------------------------------------------------------
+Verification summary:
+
+Query inj-event(established_resp(x,y,s)) ==> inj-event(established_init(x,y,s)) cannot be proved.
+
+Query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) cannot be proved.
+
+Query not attacker(ak[]) is true.
+
+--------------------------------------------------------------
+

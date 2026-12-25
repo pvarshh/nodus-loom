@@ -1,0 +1,253 @@
+(* =========================================================================
+   t3s-establish — federated split delivery, XorAll style (15 §3.3's
+   literal v0 flow: K = ⊕ shares), in Tamarin's MSR language.
+
+   STATUS: UNEXECUTED — written 2026-12-25 without a Tamarin toolchain
+   (Haskell/stack was outside the disk budget; see README). The model is
+   the durable artifact: validate syntax, then run the lemmas below.
+
+   WHY TAMARIN ALONGSIDE PROVERIF: Tamarin's built-in AC XOR lets the
+   adversary ALGEBRAICALLY combine masked shares (cancellation, mixing),
+   which ProVerif's guarded-destructor abstraction deliberately cannot
+   express. Here the recombination is real algebra: K = s1 ⊕ s2 ⊕ s3, and
+   the secrecy lemma must survive an adversary holding any proper subset
+   of shares plus every wire term. With ALL three shares the adversary
+   computes K by public algebra — the model should (and does) lose there,
+   which ProVerif's [private]-constructor models cannot express; that is
+   the division of labor between the two halves.
+
+   The t-of-n threshold style (DD-24) is the SAME argument at the IT level
+   (each KDC's constant term is uniform; xor with one unknown is uniform)
+   — its recovery algebra is GF(2^8) Lagrange, Lean/property-test
+   territory, not MSR algebra. The ProVerif models carry the threshold
+   flow's delivery discipline.
+
+   WHAT IS AND ISN'T MODELED:
+   * The WC-MAC is an uninterpreted function mac(key, msg, pad) — the
+     SU-family forgery bounds are Lean's; the symbolic content is that
+     tags need both the key and the one-time pad.
+   * Tape pads: each consumed slice is a fresh name minted at use and
+     handed to both parties in one step — at-most-once per slice holds by
+     freshness. The POSITIONAL order across sessions (slot n strictly
+     before n+1) is the state machine's guarantee (PadTapeRatchet, TLC) —
+     deliberately not re-proven here; the lemmas below are message-level.
+   * Two KDC-side corruption rules give the adversary the tape key and the
+     shares of any corrupted KDC (semi-honest).
+   * FINISH: hardened form — the tag covers (endpoints, nonce, session id,
+     epoch0, msgs_per_epoch) under the recombined pad.
+
+   EXPECTED LEMMA OUTCOMES (verify when a toolchain lands):
+   * secrecy_K: holds (any proper subset of shares + all wire terms).
+   * secrecy_K fails if CorruptKdc fires for all of kdc1,kdc2,kdc3.
+   * resp_init / init_resp [injective]: hold (label is inside the FINISH
+     tag; the nonce-only v0 form would break resp_init — see the ProVerif
+     diag-label model).
+   * share_auth: every accepted share was delivered by the named KDC,
+     injectively.
+   ========================================================================= *)
+
+theory t3s-establish-xorall
+begin
+
+builtins: xor
+
+functions: mac/3, tapeid/2, ksv/2
+
+rule Commission_tape[ i: fid, x: eid ]:
+  [ Fr( ~tk ) ]
+  --[ Commission( i, x ) ]->
+  [ !TapeI( i, x, ~tk )       (* issuer side (KDC) — persistent: the tape
+                                 head key amortizes over the tape's life *)
+  , !TapeH( x, i, ~tk )       (* holder side (endpoint) *)
+  ]
+
+(* One REQ pad slice: minted once, split to the endpoint (signer) and the
+   KDC (verifier). Consumed on use — at most one REQ verifies per slice. *)
+rule ReqSlice[ i: fid, x: eid ]:
+  [ Fr( ~rp ) ]
+  --[ ReqSlice( i, x ) ]->
+  [ ReqPadH( x, i, ~rp )
+  , ReqPadK( i, x, ~rp )
+  ]
+
+(* One delivery stride: tag pad + mask, split to the KDC (sender) and the
+   endpoint (verifier/unmasker). *)
+rule StrideSlice[ i: fid, x: eid ]:
+  [ Fr( ~tp ); Fr( ~mx ) ]
+  --[ StrideSlice( i, x ) ]->
+  [ StridePadK( i, x, ~tp, ~mx )
+  , StridePadH( x, i, ~tp, ~mx )
+  ]
+
+(* T3S-REQ {A, B, sid, caps} — the requester signs under its tape's REQ
+   slice; the nonce IS the session stream id. *)
+rule REQ[ a: eid, b: eid, i1: fid ]:
+  [ Fr( ~sid )
+  , !TapeH( a, i1, ~tk )
+  , ReqPadH( a, i1, ~rp ) ]
+  --[ ReqSent( a, ~sid ) ]->
+  [ Out( < a, b, ~sid, 'caps', mac( ~tk, < a, b, ~sid, 'caps' >, ~rp ) > )
+  , SessOpen( a, b, ~sid )          (* A's establishment in progress *)
+  ]
+
+(* The entry KDC verifies the REQ — pad consumed whether the verify passes
+   (the model's failure branch is the absence of the success action). *)
+rule ReqVerify[ i1: fid ]:
+  [ !TapeI( i1, x, ~tk )
+  , ReqPadK( i1, x, ~rp )
+  , In( < x, y, sid, caps, mac( ~tk, < x, y, sid, caps >, ~rp ) > ) ]
+  --[ ReqAccepted( i1, x, y, sid ) ]->
+  [ ReqOpen( i1, x, y, sid ) ]
+
+(* T3S-BRIDGE {A, B, sid} — coordinator to peer under the bridge tape. *)
+rule Bridge[ i1: fid, i2: fid ]:
+  [ ReqOpen( i1, x, y, sid )
+  , !BridgeKey( i1, i2, ~bk )
+  , Fr( ~bp ) ]
+  --[ Bridged( i1, i2, x, y, sid ) ]->
+  [ Out( < i1, i2, x, y, sid, mac( ~bk, < x, y, sid >, ~bp ) > )
+  , BridgePad( i2, ~bp )            (* the peer's verify slice *)
+  ]
+
+rule BridgeVerify[ i2: fid ]:
+  [ !BridgeKey( i1, i2, ~bk )
+  , BridgePad( i2, ~bp )
+  , In( < i1, i2, x, y, sid, mac( ~bk, < x, y, sid >, ~bp ) > ) ]
+  --[ BridgeAccepted( i2, x, y, sid ) ]->
+  [ DelivOpen( i2, x, y, sid ) ]
+
+(* KDC i delivers its share to BOTH endpoints (the same share, per the
+   code): masked under each tape's stride mask, WC-MAC'd over
+   (tape id, base, masked) under each tape key. The share leaves ONLY
+   masked (DD-9). One rule, one action block. *)
+rule Deliver[ i: fid ]:
+  [ DelivOpen( i, x, y, sid )
+  , !TapeI( i, x, ~tkx )
+  , StridePadK( i, x, ~tp, ~mx )
+  , !TapeI( i, y, ~tky )
+  , StridePadK( i, y, ~tpy, ~my )
+  , Fr( ~s )
+  , Fr( ~base ) ]
+  --[ KdcDelivered( i, x, ~base )
+    , KdcDelivered( i, y, ~base )
+    , !ShareIssued( i, ~s ) ]->
+  [ Out( < x, tapeid( i, x ), ~base, xor( ~s, ~mx )
+         , mac( ~tkx, < tapeid( i, x ), ~base, xor( ~s, ~mx ) >, ~tp ) > )
+  , Out( < y, tapeid( i, y ), ~base, xor( ~s, ~my )
+         , mac( ~tky, < tapeid( i, y ), ~base, xor( ~s, ~my ) >, ~tpy ) > )
+  ]
+
+(* Endpoint x accepts one delivery: the tag must verify under the holder's
+   stride slice, and the masked bytes must be the stride's mask applied to
+   the share — the AC matching extracts the share; without the mask bytes
+   the adversary cannot produce a term matching this premise. *)
+rule Receive[ x: eid ]:
+  [ !TapeH( x, i, ~tk )
+  , StridePadH( x, i, ~tp, ~mx )
+  , In( < x, tid, base, xor( ~s, ~mx )
+       , mac( ~tk, < tid, base, xor( ~s, ~mx ) >, ~tp ) > ) ]
+  --[ ShareAccepted( x, i, base ) ]->
+  [ Share( x, ~s ) ]
+
+(* Recombination: the endpoint needs ALL THREE shares (XorAll). *)
+rule Recombine[ x: eid ]:
+  [ Share( x, ~s1 )
+  , Share( x, ~s2 )
+  , Share( x, ~s3 ) ]
+  --[ KDerived( x, < ~s1, ~s2, ~s3 > ) ]->
+  [ SessKey( x, xor( ~s1, xor( ~s2, ~s3 ) ) )
+  , SessOpen2( x )
+  ]
+
+(* KSV publication (the accident detector — public by design). *)
+rule PublishKSV[ x: eid ]:
+  [ SessOpen2( x )
+  , !AuditKey( ~ak )
+  , SessKey( x, ~K ) ]
+  --[ ]->
+  [ Out( ksv( ~ak, ~K ) )
+  , SessOpen2( x )
+  ]
+
+(* T3S-FINISH — hardened form: the tag binds both endpoints, the nonce,
+   the session id and the full epoch label under the recombined pad. *)
+rule FinishInit[ a: eid, b: eid ]:
+  [ SessOpen( a, b, sid )
+  , SessKey( a, ~K )
+  , Fr( ~n ) ]
+  --[ ]->
+  [ Out( < a, b, ~n, sid, 'e0', 'mpe', mac( ~K, < a, b, ~n, sid, 'e0', 'mpe' >, ~K ) > )
+  , FinishSent( a, b, sid )
+  ]
+
+rule FinishResp[ b: eid ]:
+  [ SessKey( b, ~K )
+  , Fr( ~n2 )
+  , In( < a, b, n, sid, e0, mpe
+        , mac( ~K, < a, b, n, sid, e0, mpe >, ~K ) > ) ]
+  --[ BEstablished( a, b, sid ) ]->
+  [ Out( < a, b, ~n2, sid, e0, mpe
+         , mac( ~K, < a, b, ~n2, sid, e0, mpe >, ~K ) > )
+  ]
+
+rule FinishInitAccept[ a: eid ]:
+  [ SessKey( a, ~K )
+  , In( < a, b, n, sid, e0, mpe
+        , mac( ~K, < a, b, n, sid, e0, mpe >, ~K ) > ) ]
+  --[ AEstablished( a, b, sid ) ]->
+  [ ]
+
+(* Corruption: a compromised KDC hands the adversary its tape keys and its
+   issued shares (semi-honest: it still follows the protocol). *)
+rule CorruptKdc[ i: fid ]:
+  [ !TapeI( i, x, ~tk )
+  , !ShareIssued( i, ~s ) ]
+  --[ KdcCorrupted( i ) ]->
+  [ Out( ~tk )
+  , Out( ~s )
+  , !Corrupt( i )
+  ]
+
+(* Bridge tapes are commissioned like endpoint tapes (ceremony). *)
+rule Commission_bridge[ i1: fid, i2: fid ]:
+  [ Fr( ~bk ) ]
+  --[ Commission( i1, i2 ) ]->
+  [ !BridgeKey( i1, i2, ~bk )
+  , !BridgeKey( i2, i1, ~bk )
+  ]
+
+rule Commission_audit:
+  [ Fr( ~ak ) ]
+  --[ ]->
+  [ !AuditKey( ~ak ) ]
+
+(* ---- Lemmas ------------------------------------------------------------ *)
+
+(* Secrecy of the recombined session pad against an adversary holding
+   every wire term and any proper subset of shares. *)
+lemma secrecy_K [ use_induction ]:
+  " All x K #i. SessKey( x, K ) @i
+    ==> not ( Ex t #j. K = t @ attacker ) "
+
+(* Injective agreement on the session identity: the responder's
+   establishment implies the initiator's, uniquely. *)
+lemma resp_init [ injective ]:
+  " All a b sid #i. BEstablished( a, b, sid ) @i
+    ==> ( Ex #j. AEstablished( a, b, sid ) @j & #j < #i ) "
+
+lemma init_resp [ injective ]:
+  " All a b sid #i. AEstablished( a, b, sid ) @i
+    ==> ( Ex #j. BEstablished( a, b, sid ) @j & #j < #i ) "
+
+(* Delivery authentication: every accepted share was delivered by the
+   named KDC at that position, injectively (no replay of DELIVERY). *)
+lemma share_auth [ injective ]:
+  " All x i base #i. ShareAccepted( x, i, base ) @i
+    ==> ( Ex #j. KdcDelivered( i, x, base ) @j & #j < #i ) "
+
+(* REQ authentication: no replay of ESTABLISH requests. *)
+lemma req_auth [ injective ]:
+  " All i a b sid #i. ReqAccepted( i, a, b, sid ) @i
+    ==> ( Ex #j. ReqSent( a, sid ) @j & #j < #i ) "
+
+end

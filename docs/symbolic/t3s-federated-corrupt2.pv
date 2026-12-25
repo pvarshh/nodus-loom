@@ -1,0 +1,467 @@
+(* CORRUPTION VARIANT — kdc2 AND kdc3 compromised (see query block).
+   ========================================================================= *)
+
+(* =========================================================================
+   t3s-establish — Span B: federated split delivery (3 KDCs, DD-24
+   threshold recombination t=2 of n=3), at the message level. ProVerif.
+
+   Ground truth: docs/implementation-spec.md §2, §3.2, §3.5, §4;
+   crates/t3s-establish/src/{span.rs,kdc.rs,wire.rs,split.rs};
+   crates/t3s-tape (double-entry ledgers, punctual receive).
+
+   Scope (the crypto level the TLA+ cluster does NOT cover): the Dolev-Yao
+   adversary on the wire for T3S-REQ / T3S-BRIDGE / DELIVERY / T3S-FINISH —
+   adversary knowledge, secrecy of the recombined session pad, per-delivery
+   authentication, injective agreement on the epoch label, replay of
+   establishment and delivery frames. Ledger arithmetic and pointer guards
+   stay with PadTapeRatchet/CustodyLedger (TLC).
+
+   Flow modeled (implementation-spec §3.2, the wire cuts of wire.rs):
+     A → KDC_1   T3S-REQ {A, B, sid, caps}          WC-MAC under tape T_A
+     KDC_1 → i   T3S-BRIDGE {A, B, sid}             WC-MAC under bridge tape
+     KDC_i → x   DELIVERY {to, tape, base, masked}  WC-MAC under T_{x,i}
+     A, B        recombine K                        (ledger-checked receive)
+     A, B        KSV tags published (accident detector, §3.5)
+     A ↔ B       T3S-FINISH {nonce, label}          MAC'd under the pad
+
+   Abstractions, each conservative for the queries below:
+   * WC-MAC: free constructors macT (tape-keyed) / macS (session-keyed) —
+     tags are computable only from (key, message, one-time pad). The
+     Lean-proved SU-family bounds (2^-128 affine / ≤ n·2^-128 poly) are the
+     computational counterpart.
+   * Masking: xor(value, mask) with the destructor unmask(xor(v,m),m)=v —
+     the tape's delivery-region bytes recover the share; without the mask
+     bytes the masked term is opaque. The whole per-session payload (the
+     two used column evaluations) rides ONE masked term, exactly like the
+     real single contiguous mask region per delivery stride.
+   * Recombination: private constructors — comb3 assembles a column
+     F(j) = f_1(j) ⊕ f_2(j) ⊕ f_3(j); lagrange2 recovers K = F(0) from the
+     t=2 assembled columns. Private is sound here for every corruption
+     level the queries claim (≤ n−1 = 2 compromised KDCs): any real
+     recombination by the adversary still needs the honest KDC's
+     evaluation in clear, which needs that KDC's tape mask — already
+     queried. With ALL m corrupted the adversary holds every share and
+     recombination is public knowledge (plain XOR / Lagrange over GF(2^8)):
+     K falls trivially; see README (no symbolic run claimed for m=n).
+   * The FINISH here is the HARDENED form: the tag covers (A, B, nonce,
+     sid, epoch0, msgs_per_epoch) under the recombined pad. v0's
+     make_finish() signs ONLY the nonce and the label rides in clear
+     (finding F-2); t3s-federated-diag-label.pv shows the v0 form failing
+     injective agreement. Keep the two files in sync when v1 lands.
+   * The FINISH key and one-time pad both reduce to the recombined pad K
+     (the tagpad key and its first slot ARE slices of K): one FINISH per
+     direction per session, so key reuse never arises inside a session and
+     freshness rides K's per-session freshness. Replay across sessions
+     fails because each session recombines fresh contributions.
+   * The REQ nonce IS the session stream id (span.rs build_req) — modeled
+     as a fresh name chosen by A. B learns the session identity ONLY from
+     the authenticated FINISH (the delivery MAC binds tape/base/bytes, not
+     the session id — finding F-3 notes the improvement).
+   * Two sessions ride each tape (round 1 = live establishment, round 2 =
+     the next carve / a prep epoch's split_deliver), so replay of round-1
+     frames into round-2 positions is in scope and must fail: every MAC
+     input carries the positional base and each position has its own
+     one-time pad slice.
+   * SHAREDONE / demo control-channel plumbing, prep sealing state, and
+     ledger arithmetic are out of scope (demo-only or TLC-covered).
+
+   Ceremony channels are [private]: tape commissioning is the institutional
+   act (07 §6) — "no cryptography creates this trust; the ledger records
+   it from birth". The model starts after commissioning.
+   ========================================================================= *)
+
+type mkey.   (* tape-head positional affine key (32 B) — also the KSV audit key *)
+type pad.    (* one-time 16-byte MAC pad slice of a tape region *)
+type mask.   (* one-time delivery-region mask bytes *)
+type esec.   (* a KDC's contribution material (evaluations), opaque *)
+type skey.   (* recombined session-pad secret (assembled column or K) *)
+type ep.     (* endpoint identity *)
+type kdc.    (* federation member identity *)
+type stid.   (* session stream id (the REQ nonce) *)
+type tid.    (* TAPE stream id — public, derived from (kdc, endpoint) *)
+type base.   (* delivery-region offset (public positional label) *)
+
+fun macT(mkey, bitstring, pad): bitstring.   (* REQ / BRIDGE / DELIVERY tags *)
+fun macS(skey, bitstring, skey): bitstring.  (* FINISH tag: key = pad slot = K's slices *)
+fun xor(bitstring, mask): bitstring.         (* the per-share one-time transport mask *)
+reduc forall v: bitstring, m: mask; unmask(xor(v, m), m) = v.
+fun comb3(esec, esec, esec): skey [private]. (* assembled column F(j) = ⊕_i f_i(j) *)
+fun lagrange2(skey, skey): skey [private].   (* K = F(0) by Lagrange over t=2 columns *)
+fun tapeid(kdc, ep): tid.                    (* public tape identity, commission-derived *)
+fun ksv(mkey, skey): bitstring.              (* §3.5 accident detector: audit key × pad *)
+
+(* The session pad's data-plane use: the OTP direction seals payload bytes
+   under the recombined pad directly (positional — DD-1's no-derivation
+   rule). The model exposes one sealed record per session as the secrecy
+   PROBE: the attacker learns the payload iff it can unseal, i.e. iff it
+   knows the recombined pad. *)
+fun sealotp(bitstring, skey): bitstring.
+reduc forall x: bitstring, k: skey; unsealotp(sealotp(x, k), k) = x.
+free otpmsg1: bitstring [private].
+free otpmsg2: bitstring [private].
+
+(* ---- Predistributed tape material (the ceremonies' product) -----------
+   Each name below is the ceremony-commissioned byte material one KDC
+   issued to one endpoint (or to a peer KDC): both holders read the same
+   bytes, the attacker holds none. Free [private] names let the secrecy
+   queries name each slice directly (ProVerif's attacker can coerce any
+   public bitstring to any type, so per-type attacker queries are
+   vacuous). Each KDC process below is single-instance, so a free
+   [private] name and a process-created name are equivalent here. *)
+free kA1: mkey [private]. free rA1: pad [private]. free rA2: pad [private].
+free dA11: pad [private]. free mA11: mask [private].
+free dA12: pad [private]. free mA12: mask [private].
+free kB1: mkey [private]. free dB11: pad [private]. free mB11: mask [private].
+free dB12: pad [private]. free mB12: mask [private].
+free k12: mkey [private]. free bp121: pad [private]. free bp122: pad [private].
+free k13: mkey [private]. free bp131: pad [private]. free bp132: pad [private].
+free kA2: mkey [private]. free dA21: pad [private]. free mA21: mask [private].
+free dA22: pad [private]. free mA22: mask [private].
+free kB2: mkey [private]. free dB21: pad [private]. free mB21: mask [private].
+free dB22: pad [private]. free mB22: mask [private].
+free kA3: mkey [private]. free dA31: pad [private]. free mA31: mask [private].
+free dA32: pad [private]. free mA32: mask [private].
+free kB3: mkey [private]. free dB31: pad [private]. free mB31: mask [private].
+free dB32: pad [private]. free mB32: mask [private].
+(* The KDCs' per-session contribution material (threshold evaluations). *)
+free e111: esec [private]. free e112: esec [private].
+free e121: esec [private]. free e122: esec [private].
+free e211: esec [private]. free e212: esec [private].
+free e221: esec [private]. free e222: esec [private].
+free e311: esec [private]. free e312: esec [private].
+free e321: esec [private]. free e322: esec [private].
+
+free a: ep. free b: ep.
+free kdc1: kdc. free kdc2: kdc. free kdc3: kdc.
+free caps: bitstring.            (* REQ capability bits (public bitfield) *)
+free e0: bitstring. free mpe: bitstring.   (* epoch label: epoch0 = 0, msgs_per_epoch *)
+free nonce1: bitstring. free nonce1b: bitstring.   (* FINISH nonces = establishment counters *)
+free nonce2: bitstring. free nonce2b: bitstring.
+free base1: base. free base2: base.        (* delivery-region offsets, public *)
+free dirab: bitstring. free dirba: bitstring.  (* FINISH direction tags — the real
+   code separates the directions by TAGPAD KEY (tagpad_send vs tagpad_recv,
+   distinct 32-byte heads of the same carve); the model expresses the same
+   separation as a domain prefix, and additionally checks the expected
+   nonce per direction (mutual_finish's `fm.nonce != nonce` guards). *)
+
+free ak: mkey [private].   (* KSV audit key — out-of-band commissioned (§3.5) *)
+
+free c: channel.       (* the adversary-controlled network *)
+
+(* ---- Events ------------------------------------------------------------ *)
+
+event reqSent(ep, stid).
+event reqAccepted(kdc, ep, ep, stid).
+event bridged(kdc, kdc, ep, ep, stid).
+event bridgeAccepted(kdc, ep, ep, stid).
+event kdcDelivered(kdc, ep, base).
+event shareAccepted(ep, kdc, base).
+(* A's authenticated intent, fired immediately before its FINISH_AB output
+   (the commit/running split: B's acceptance must map to an intent of A's
+   even if the adversary then blocks A's final step). *)
+event estRunning(ep, ep, stid).
+event established_init(ep, ep, stid).
+event established_resp(ep, ep, stid).
+
+(* ---- Queries ----------------------------------------------------------- *)
+
+(* CORRUPTION SCENARIO: kdc2 AND kdc3 are semi-honest compromised — the
+   adversary reads both peers' full state; only the coordinator kdc1 is
+   honest. The sharp edge of the DD-9 bound: the recombined session pad
+   must stay secret against ANY proper subset of the federation (n−1 = 2
+   of 3), not merely the classical t−1 = 1 — one honest KDC's
+   contributions make every assembled column uniform. (All three
+   corrupted: the adversary holds every share and recombination is public
+   knowledge — K falls by assumption; see README. No symbolic run is
+   claimed for m = n.) *)
+query attacker(otpmsg1).
+query attacker(otpmsg2).
+
+(* Injective agreement on the epoch label (the session identity its epoch0
+   rides with):
+   * B never commits to a session A did not authenticate-intend, injectively
+     (the authentication + no-replay claim for the establishment exchange);
+   * A's full commit implies B's (B commits before emitting its FINISH_BA,
+     whose tag is computable only under B's recombined pad). *)
+query x: ep, y: ep, s: stid;
+  event(established_resp(x, y, s)) ==> inj-event(estRunning(x, y, s)).
+
+query x: ep, y: ep, s: stid;
+  event(established_init(x, y, s)) ==> inj-event(established_resp(x, y, s)).
+
+(* No replay of DELIVERY: every accepted share maps injectively to a
+   genuine KDC delivery at that tape position. *)
+query x: ep, i: kdc, bs: base;
+  event(shareAccepted(x, i, bs)) ==> inj-event(kdcDelivered(i, x, bs)).
+
+(* No replay of ESTABLISH control frames: REQ and BRIDGE. *)
+query i: kdc, x: ep, y: ep, s: stid;
+  event(reqAccepted(i, x, y, s)) ==> inj-event(reqSent(x, s)).
+
+query i: kdc, x: ep, y: ep, s: stid;
+  event(bridgeAccepted(i, x, y, s)) ==> inj-event(bridged(kdc1, i, x, y, s)).
+
+(* ---- The coordinator (entry KDC) --------------------------------------- *)
+
+let kdc1proc =
+  (* the tape material is predistributed (free [private] names above) *)
+
+  (* ---- session 1 ---- *)
+  in(c, (px1: ep, py1: ep, s1: stid, cc1: bitstring, t1: bitstring));
+  if t1 = macT(kA1, (px1, py1, s1, cc1), rA1) then
+    event reqAccepted(kdc1, px1, py1, s1);
+    event bridged(kdc1, kdc2, px1, py1, s1);
+    out(c, (kdc1, kdc2, px1, py1, s1, macT(k12, (px1, py1, s1), bp121)));
+    event bridged(kdc1, kdc3, px1, py1, s1);
+    out(c, (kdc1, kdc3, px1, py1, s1, macT(k13, (px1, py1, s1), bp131)));
+    (* own contribution, session 1 *)
+    let pay1 = (e111, e112) in
+    let maskedA1 = xor(pay1, mA11) in
+    event kdcDelivered(kdc1, a, base1);
+    out(c, (a, tapeid(kdc1, a), base1, maskedA1, macT(kA1, (tapeid(kdc1, a), base1, maskedA1), dA11)));
+    let maskedB1 = xor(pay1, mB11) in
+    event kdcDelivered(kdc1, b, base1);
+    out(c, (b, tapeid(kdc1, b), base1, maskedB1, macT(kB1, (tapeid(kdc1, b), base1, maskedB1), dB11)));
+
+    (* ---- session 2 (the next carve / a prep epoch) ---- *)
+    in(c, (px2: ep, py2: ep, s2: stid, cc2: bitstring, t2: bitstring));
+    if t2 = macT(kA1, (px2, py2, s2, cc2), rA2) then
+      event reqAccepted(kdc1, px2, py2, s2);
+      event bridged(kdc1, kdc2, px2, py2, s2);
+      out(c, (kdc1, kdc2, px2, py2, s2, macT(k12, (px2, py2, s2), bp122)));
+      event bridged(kdc1, kdc3, px2, py2, s2);
+      out(c, (kdc1, kdc3, px2, py2, s2, macT(k13, (px2, py2, s2), bp132)));
+      let pay2 = (e121, e122) in
+      let maskedA2 = xor(pay2, mA12) in
+      event kdcDelivered(kdc1, a, base2);
+      out(c, (a, tapeid(kdc1, a), base2, maskedA2, macT(kA1, (tapeid(kdc1, a), base2, maskedA2), dA12)));
+      let maskedB2 = xor(pay2, mB12) in
+      event kdcDelivered(kdc1, b, base2);
+      out(c, (b, tapeid(kdc1, b), base2, maskedB2, macT(kB1, (tapeid(kdc1, b), base2, maskedB2), dB12))).
+
+(* ---- A peer KDC (kdc2; kdc3 is the same shape on tape k13/b13x) -------- *)
+
+let kdc2proc =
+  (* CORRUPTION: the adversary reads kdc2's full state — its tapes to both
+     endpoints, its bridge tape, and each session's contributions. *)
+  out(c, k12); out(c, bp121); out(c, bp122);
+  out(c, kA2); out(c, dA21); out(c, mA21); out(c, dA22); out(c, mA22);
+  out(c, kB2); out(c, dB21); out(c, mB21); out(c, dB22); out(c, mB22);
+  out(c, e211); out(c, e212); out(c, e221); out(c, e222);
+  (* session 1 *)
+  in(c, (fx1: kdc, fx2: kdc, gx1: ep, gy1: ep, gs1: stid, gt1: bitstring));
+  if fx1 = kdc1 then
+  if fx2 = kdc2 then
+  if gt1 = macT(k12, (gx1, gy1, gs1), bp121) then
+    event bridgeAccepted(kdc2, gx1, gy1, gs1);
+    let pay1 = (e211, e212) in
+    let maskedA1 = xor(pay1, mA21) in
+    event kdcDelivered(kdc2, a, base1);
+    out(c, (a, tapeid(kdc2, a), base1, maskedA1, macT(kA2, (tapeid(kdc2, a), base1, maskedA1), dA21)));
+    let maskedB1 = xor(pay1, mB21) in
+    event kdcDelivered(kdc2, b, base1);
+    out(c, (b, tapeid(kdc2, b), base1, maskedB1, macT(kB2, (tapeid(kdc2, b), base1, maskedB1), dB21)));
+    (* session 2 *)
+    in(c, (fy1: kdc, fy2: kdc, gy2: ep, gy3: ep, gs2: stid, gt2: bitstring));
+    if fy1 = kdc1 then
+    if fy2 = kdc2 then
+    if gt2 = macT(k12, (gy2, gy3, gs2), bp122) then
+      event bridgeAccepted(kdc2, gy2, gy3, gs2);
+      let pay2 = (e221, e222) in
+      let maskedA2 = xor(pay2, mA22) in
+      event kdcDelivered(kdc2, a, base2);
+      out(c, (a, tapeid(kdc2, a), base2, maskedA2, macT(kA2, (tapeid(kdc2, a), base2, maskedA2), dA22)));
+      let maskedB2 = xor(pay2, mB22) in
+      event kdcDelivered(kdc2, b, base2);
+      out(c, (b, tapeid(kdc2, b), base2, maskedB2, macT(kB2, (tapeid(kdc2, b), base2, maskedB2), dB22))).
+
+let kdc3proc =
+  (* CORRUPTION: the adversary reads kdc3's full state. *)
+  out(c, k13); out(c, bp131); out(c, bp132);
+  out(c, kA3); out(c, dA31); out(c, mA31); out(c, dA32); out(c, mA32);
+  out(c, kB3); out(c, dB31); out(c, mB31); out(c, dB32); out(c, mB32);
+  out(c, e311); out(c, e312); out(c, e321); out(c, e322);
+  in(c, (fx1: kdc, fx2: kdc, gx1: ep, gy1: ep, gs1: stid, gt1: bitstring));
+  if fx1 = kdc1 then
+  if fx2 = kdc3 then
+  if gt1 = macT(k13, (gx1, gy1, gs1), bp131) then
+    event bridgeAccepted(kdc3, gx1, gy1, gs1);
+    let pay1 = (e311, e312) in
+    let maskedA1 = xor(pay1, mA31) in
+    event kdcDelivered(kdc3, a, base1);
+    out(c, (a, tapeid(kdc3, a), base1, maskedA1, macT(kA3, (tapeid(kdc3, a), base1, maskedA1), dA31)));
+    let maskedB1 = xor(pay1, mB31) in
+    event kdcDelivered(kdc3, b, base1);
+    out(c, (b, tapeid(kdc3, b), base1, maskedB1, macT(kB3, (tapeid(kdc3, b), base1, maskedB1), dB31)));
+    in(c, (fy1: kdc, fy2: kdc, gy2: ep, gy3: ep, gs2: stid, gt2: bitstring));
+    if fy1 = kdc1 then
+    if fy2 = kdc3 then
+    if gt2 = macT(k13, (gy2, gy3, gs2), bp132) then
+      event bridgeAccepted(kdc3, gy2, gy3, gs2);
+      let pay2 = (e321, e322) in
+      let maskedA2 = xor(pay2, mA32) in
+      event kdcDelivered(kdc3, a, base2);
+      out(c, (a, tapeid(kdc3, a), base2, maskedA2, macT(kA3, (tapeid(kdc3, a), base2, maskedA2), dA32)));
+      let maskedB2 = xor(pay2, mB32) in
+      event kdcDelivered(kdc3, b, base2);
+      out(c, (b, tapeid(kdc3, b), base2, maskedB2, macT(kB3, (tapeid(kdc3, b), base2, maskedB2), dB32))).
+
+(* ---- Endpoint A (the requester) ---------------------------------------- *)
+
+let aproc =
+  (* the tape material is predistributed (free [private] names above) *)
+
+  (* ---- session 1: REQ, three deliveries, recombine, KSV, FINISH ---- *)
+  new s1: stid;
+  event reqSent(a, s1);
+  out(c, (a, b, s1, caps, macT(kA1, (a, b, s1, caps), rA1)));
+  (* accept the three masked deliveries — one input slot per KDC, in tape
+     order; a wrong or replayed frame fails the positional MAC check *)
+  in(c, (d1: kdc, dt1: tid, db1: base, dm1: bitstring, tg1: bitstring));
+  if d1 = kdc1 then
+  if dt1 = tapeid(kdc1, a) then
+  if tg1 = macT(kA1, (dt1, db1, dm1), dA11) then
+    let (a111: esec, a112: esec) = unmask(dm1, mA11) in
+    event shareAccepted(a, kdc1, db1);
+    in(c, (d2: kdc, dt2: tid, db2: base, dm2: bitstring, tg2: bitstring));
+    if d2 = kdc2 then
+    if dt2 = tapeid(kdc2, a) then
+    if tg2 = macT(kA2, (dt2, db2, dm2), dA21) then
+      let (a211: esec, a212: esec) = unmask(dm2, mA21) in
+      event shareAccepted(a, kdc2, db2);
+      in(c, (d3: kdc, dt3: tid, db3: base, dm3: bitstring, tg3: bitstring));
+      if d3 = kdc3 then
+      if dt3 = tapeid(kdc3, a) then
+      if tg3 = macT(kA3, (dt3, db3, dm3), dA31) then
+        let (a311: esec, a312: esec) = unmask(dm3, mA31) in
+        event shareAccepted(a, kdc3, db3);
+        (* recombine: assemble the first t=2 columns, recover K = F(0) *)
+        let f11 = comb3(a111, a211, a311) in
+        let f12 = comb3(a112, a212, a312) in
+        let K1 = lagrange2(f11, f12) in
+        out(c, ksv(ak, K1));
+        out(c, sealotp(otpmsg1, K1));   (* the pad's first OTP-sealed record *)
+        (* FINISH — hardened form: the tag binds both endpoints' identities
+           and the full epoch label under the recombined pad *)
+        event estRunning(a, b, s1);
+        out(c, (a, b, nonce1, s1, e0, mpe, macS(K1, (dirab, a, b, nonce1, s1, e0, mpe), K1)));
+        in(c, (rb1: ep, rb2: ep, nb1: bitstring, lb1: stid, leb1: bitstring, lmb1: bitstring, tb1: bitstring));
+        if rb1 = a then
+        if rb2 = b then
+        if lb1 = s1 then
+        if nb1 = nonce1b then   (* the expected BA counter (mutual_finish's nonce guard) *)
+        if tb1 = macS(K1, (dirba, rb1, rb2, nb1, lb1, leb1, lmb1), K1) then
+          event established_init(a, b, s1);
+
+          (* ---- session 2 ---- *)
+          new s2: stid;
+          event reqSent(a, s2);
+          out(c, (a, b, s2, caps, macT(kA1, (a, b, s2, caps), rA2)));
+          in(c, (d4: kdc, dt4: tid, db4: base, dm4: bitstring, tg4: bitstring));
+          if d4 = kdc1 then
+          if dt4 = tapeid(kdc1, a) then
+          if tg4 = macT(kA1, (dt4, db4, dm4), dA12) then
+            let (a121: esec, a122: esec) = unmask(dm4, mA12) in
+            event shareAccepted(a, kdc1, db4);
+            in(c, (d5: kdc, dt5: tid, db5: base, dm5: bitstring, tg5: bitstring));
+            if d5 = kdc2 then
+            if dt5 = tapeid(kdc2, a) then
+            if tg5 = macT(kA2, (dt5, db5, dm5), dA22) then
+              let (a221: esec, a222: esec) = unmask(dm5, mA22) in
+              event shareAccepted(a, kdc2, db5);
+              in(c, (d6: kdc, dt6: tid, db6: base, dm6: bitstring, tg6: bitstring));
+              if d6 = kdc3 then
+              if dt6 = tapeid(kdc3, a) then
+              if tg6 = macT(kA3, (dt6, db6, dm6), dA32) then
+                let (a321: esec, a322: esec) = unmask(dm6, mA32) in
+                event shareAccepted(a, kdc3, db6);
+                let f21 = comb3(a121, a221, a321) in
+                let f22 = comb3(a122, a222, a322) in
+                let K2 = lagrange2(f21, f22) in
+                out(c, ksv(ak, K2));
+                out(c, sealotp(otpmsg2, K2));   (* session 2's first OTP record *)
+                event estRunning(a, b, s2);
+                out(c, (a, b, nonce2, s2, e0, mpe, macS(K2, (a, b, nonce2, s2, e0, mpe), K2)));
+                in(c, (rb3: ep, rb4: ep, nb2: bitstring, lb2: stid, leb2: bitstring, lmb2: bitstring, tb2: bitstring));
+                if rb3 = a then
+                if rb4 = b then
+                if lb2 = s2 then
+                if nb2 = nonce2b then
+                if tb2 = macS(K2, (dirba, rb3, rb4, nb2, lb2, leb2, lmb2), K2) then
+                  event established_init(a, b, s2).
+
+(* ---- Endpoint B (the peer) --------------------------------------------- *)
+
+let bproc =
+  (* the tape material is predistributed (free [private] names above) *)
+
+  (* ---- session 1 ---- *)
+  in(c, (d1: kdc, dt1: tid, db1: base, dm1: bitstring, tg1: bitstring));
+  if d1 = kdc1 then
+  if dt1 = tapeid(kdc1, b) then
+  if tg1 = macT(kB1, (dt1, db1, dm1), dB11) then
+    let (b111: esec, b112: esec) = unmask(dm1, mB11) in
+    event shareAccepted(b, kdc1, db1);
+    in(c, (d2: kdc, dt2: tid, db2: base, dm2: bitstring, tg2: bitstring));
+    if d2 = kdc2 then
+    if dt2 = tapeid(kdc2, b) then
+    if tg2 = macT(kB2, (dt2, db2, dm2), dB21) then
+      let (b211: esec, b212: esec) = unmask(dm2, mB21) in
+      event shareAccepted(b, kdc2, db2);
+      in(c, (d3: kdc, dt3: tid, db3: base, dm3: bitstring, tg3: bitstring));
+      if d3 = kdc3 then
+      if dt3 = tapeid(kdc3, b) then
+      if tg3 = macT(kB3, (dt3, db3, dm3), dB31) then
+        let (b311: esec, b312: esec) = unmask(dm3, mB31) in
+        event shareAccepted(b, kdc3, db3);
+        let f11 = comb3(b111, b211, b311) in
+        let f12 = comb3(b112, b212, b312) in
+        let K1 = lagrange2(f11, f12) in
+        out(c, ksv(ak, K1));
+        out(c, sealotp(otpmsg1, K1));   (* B seals the same session-1 pad *)
+        (* B has no independent session-identity expectation at the message
+           level: the delivery MAC binds tape/base/bytes, not the session
+           id, so the label arrives with the FINISH and is accepted because
+           the tag (hardened form) binds it to the recombined pad. *)
+        in(c, (ra1: ep, ra2: ep, na1: bitstring, la1: stid, lea1: bitstring, lma1: bitstring, ta1: bitstring));
+        if ra1 = a then
+        if ra2 = b then
+        if na1 = nonce1 then   (* the expected AB counter (mutual_finish's nonce guard) *)
+        if ta1 = macS(K1, (dirab, ra1, ra2, na1, la1, lea1, lma1), K1) then
+          event established_resp(a, b, la1);
+          out(c, (a, b, nonce1b, la1, lea1, lma1, macS(K1, (dirba, a, b, nonce1b, la1, lea1, lma1), K1)));
+
+          (* ---- session 2 ---- *)
+          in(c, (d4: kdc, dt4: tid, db4: base, dm4: bitstring, tg4: bitstring));
+          if d4 = kdc1 then
+          if dt4 = tapeid(kdc1, b) then
+          if tg4 = macT(kB1, (dt4, db4, dm4), dB12) then
+            let (q121: esec, q122: esec) = unmask(dm4, mB12) in
+            event shareAccepted(b, kdc1, db4);
+            in(c, (d5: kdc, dt5: tid, db5: base, dm5: bitstring, tg5: bitstring));
+            if d5 = kdc2 then
+            if dt5 = tapeid(kdc2, b) then
+            if tg5 = macT(kB2, (dt5, db5, dm5), dB22) then
+              let (b221: esec, b222: esec) = unmask(dm5, mB22) in
+              event shareAccepted(b, kdc2, db5);
+              in(c, (d6: kdc, dt6: tid, db6: base, dm6: bitstring, tg6: bitstring));
+              if d6 = kdc3 then
+              if dt6 = tapeid(kdc3, b) then
+              if tg6 = macT(kB3, (dt6, db6, dm6), dB32) then
+                let (b321: esec, b322: esec) = unmask(dm6, mB32) in
+                event shareAccepted(b, kdc3, db6);
+                let f21 = comb3(q121, b221, b321) in
+                let f22 = comb3(q122, b222, b322) in
+                let K2 = lagrange2(f21, f22) in
+                out(c, ksv(ak, K2));
+                out(c, sealotp(otpmsg2, K2));   (* B seals the same session-2 pad *)
+                in(c, (ra3: ep, ra4: ep, na2: bitstring, la2: stid, lea2: bitstring, lma2: bitstring, ta2: bitstring));
+                if ra3 = a then
+                if ra4 = b then
+                if na2 = nonce2 then
+                if ta2 = macS(K2, (dirab, ra3, ra4, na2, la2, lea2, lma2), K2) then
+                  event established_resp(a, b, la2);
+                  out(c, (a, b, nonce2b, la2, lea2, lma2, macS(K2, (dirba, a, b, nonce2b, la2, lea2, lma2), K2))).
+
+process
+  ( kdc1proc | kdc2proc | kdc3proc | aproc | bproc )

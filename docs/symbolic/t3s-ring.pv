@@ -1,0 +1,153 @@
+(* =========================================================================
+   t3s-establish — Span A (ring) + the mutual FINISH, at the message level.
+   ProVerif model. Ground truth: docs/implementation-spec.md §2, §3.1, §4;
+   crates/t3s-establish/src/span.rs (RingSpan::establish_pair, mutual_finish),
+   crates/t3s-core/src/mac.rs (WC-MAC), crates/t3s-transport/src/wire.rs
+   (FinishMessage), crates/t3s-transport/src/session.rs (direction slices).
+
+   What this model covers (the crypto level the TLA+ cluster does NOT):
+   the Dolev-Yao adversary on the wire during establishment — the mutual
+   FINISH proofs, possession of the carved session material, injective
+   agreement on the session/epoch identity, and replay of FINISH frames
+   across and within sessions. The state-machine level (pointer guards,
+   epoch advance, punctual acceptance) is PadTapeRatchet's job (TLC).
+
+   Abstractions, each conservative for the queries below:
+   * WC-MAC tag = h_key(m) ⊕ pad: a free constructor `mac` — the tag is
+     computable only from (key, message, pad). The affine family's
+     strongly-universal bound (forgery ≤ 1/q = 2^-128) is Lean's
+     (affineFamily_substitution); the symbolic model adds the Dolev-Yao
+     authentication layer on top.
+   * The ring predistribution is the trust anchor: both endpoints hold
+     identical copies (07 §6 ceremony — institutional, out of adversarial
+     reach). A session's carve is modeled as fresh predistributed material
+     per session: distinct fresh names per session IS NoCarveOverlap's
+     consequence at the message level (the ring pointers themselves are
+     the state machine's job).
+   * make_finish() (kdc.rs) signs exactly ONE block — the nonce. The epoch
+     label rides the FINISH wire form in clear and is checked by the
+     receiver against its OWN lockstep-carved expectation (span.rs:
+     `fm.label != label`). The model is faithful to that: the label is
+     checked locally, not inside the tag. (The network-cut caveat is
+     finding F-2 in the README: the responder's local anchor exists only
+     because the in-process span sets the label for both sides.)
+   * The FINISH nonce is the establishment counter (public) — span.rs
+     builds it from session_seq. Freshness comes from the one-time pad
+     slot, never from the nonce's entropy; the model reflects this by
+     making the nonces public constants and putting the freshness weight
+     entirely on the slot/key consumption.
+
+   Two sessions ride one ring (round 1 = live establish, round 2 = the
+   next carve), so replay of round-1 FINISH frames into round 2 is in the
+   model's scope and must fail.
+   ========================================================================= *)
+
+type mkey.   (* positional WC-MAC key: the 32-byte tagpad head (a,b) *)
+type slot.   (* one-time 16-byte MAC pad slice of a tagpad *)
+type ep.     (* endpoint identity *)
+type stid.   (* stream id — the epoch label's identity component *)
+
+(* WC-MAC over GF(2^128), one-time-keyed by the pad slice. *)
+fun mac(mkey, bitstring, slot): bitstring.
+
+(* Public establishment counter values (span.rs: nonce = session_seq). *)
+free nonce1: bitstring.
+free nonce2: bitstring.
+free nonce1b: bitstring.   (* the BA direction's nonce: seq with last byte 1 *)
+free nonce2b: bitstring.
+
+free a: ep.   (* initiator *)
+free b: ep.   (* responder *)
+
+free c: channel.               (* the adversary-controlled network *)
+
+(* The predistributed session material, one name per slice: both endpoints
+   hold identical copies (the lockstep carve), the attacker holds none —
+   exactly the ceremony's contract. Free [private] names (single instance
+   per name) let the secrecy queries name each slice directly. *)
+free ksA1: mkey [private]. free kpA1: slot [private].
+free ksB1: mkey [private]. free kpB1: slot [private].
+free sid1: stid [private].
+free ksA2: mkey [private]. free kpA2: slot [private].
+free ksB2: mkey [private]. free kpB2: slot [private].
+free sid2: stid [private].
+
+(* A's authenticated intent: fired immediately before A emits FINISH_AB
+   (the standard commit/running split — B's acceptance must map to an
+   intent of A's, even if the adversary then blocks A's final step). *)
+event estRunning(ep, ep, stid).
+(* A's full commit: after verifying B's FINISH_BA under its recv slice. *)
+event established_init(ep, ep, stid).
+(* B's full commit: after verifying A's FINISH_AB under its (identical)
+   send slice. *)
+event established_resp(ep, ep, stid).
+
+(* ---- Queries ---------------------------------------------------------- *)
+
+(* Secrecy: no tagpad key (the session pad's MAC material) and no one-time
+   slot ever reaches the attacker. The session pad's slices are exactly
+   these names — nothing K-dependent ever crosses the wire in Span A.
+   (ProVerif's attacker can coerce any public bitstring to any type, so
+   secrecy must be queried per concrete private name, not per type.) *)
+query attacker(ksA1).
+query attacker(kpA1).
+query attacker(ksB1).
+query attacker(kpB1).
+query attacker(ksA2).
+query attacker(kpA2).
+query attacker(ksB2).
+query attacker(kpB2).
+
+(* Injective agreement on the session/epoch identity:
+   * B never commits to a session A did not authenticate-intend, injectively
+     (the authentication + no-replay claim: a replayed FINISH producing a
+     second B-commit would break injectivity);
+   * A's full commit implies B's (B's commit precedes its FINISH_BA, and
+     the BA tag is computable only under B's recombined pad). *)
+query x: ep, y: ep, s: stid;
+  event(established_resp(x, y, s)) ==> inj-event(estRunning(x, y, s)).
+
+query x: ep, y: ep, s: stid;
+  event(established_init(x, y, s)) ==> inj-event(established_resp(x, y, s)).
+
+(* ---- Processes -------------------------------------------------------- *)
+
+(* A: two rounds over one ring. A speaks first (FINISH_AB), then verifies
+   B's FINISH_BA; the label check is the receiver's LOCAL equality against
+   its lockstep-carved sid (faithful to mutual_finish). *)
+let processA =
+  (* round 1 *)
+  event estRunning(a, b, sid1);
+  out(c, (nonce1, sid1, mac(ksA1, nonce1, kpA1)));
+  in(c, (nb1: bitstring, lb1: stid, tb1: bitstring));
+  if lb1 = sid1 then
+    if tb1 = mac(ksB1, nb1, kpB1) then
+      event established_init(a, b, sid1);
+      (* round 2 — the ring's next carve; fresh material, same discipline *)
+      event estRunning(a, b, sid2);
+      out(c, (nonce2, sid2, mac(ksA2, nonce2, kpA2)));
+      in(c, (nb2: bitstring, lb2: stid, tb2: bitstring));
+      if lb2 = sid2 then
+        if tb2 = mac(ksB2, nb2, kpB2) then
+          event established_init(a, b, sid2).
+
+(* B: mirror image. B accepts (fires established_resp) BEFORE answering —
+   the proof-of-possession it verified is A's FINISH_AB. *)
+let processB =
+  in(c, (na1: bitstring, la1: stid, ta1: bitstring));
+  if la1 = sid1 then
+    if ta1 = mac(ksA1, na1, kpA1) then
+      event established_resp(a, b, sid1);
+      out(c, (nonce1b, sid1, mac(ksB1, nonce1b, kpB1)));
+      in(c, (na2: bitstring, la2: stid, ta2: bitstring));
+      if la2 = sid2 then
+        if ta2 = mac(ksA2, na2, kpA2) then
+          event established_resp(a, b, sid2);
+          out(c, (nonce2b, sid2, mac(ksB2, nonce2b, kpB2))).
+
+process
+  (* The predistribution is in the free [private] names above: both
+     endpoints hold identical copies, session 1 before session 2 (the
+     monotone ring pointer is the state machine's concern; here the
+     predistribution IS the anchor). *)
+  ( processA | processB )
