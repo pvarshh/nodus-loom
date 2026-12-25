@@ -106,6 +106,7 @@ dependencies = [
  "libfuzzer-sys",
  "t3s-core",
  "t3s-dispersal",
+ "t3s-establish",
  "t3s-groups",
  "t3s-tape",
  "t3s-transport",

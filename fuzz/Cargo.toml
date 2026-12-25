@@ -21,6 +21,7 @@ t3s-tape = { path = "../crates/t3s-tape" }
 t3s-groups = { path = "../crates/t3s-groups" }
 t3s-dispersal = { path = "../crates/t3s-dispersal" }
 t3s-transport = { path = "../crates/t3s-transport" }
+t3s-establish = { path = "../crates/t3s-establish" }
 
 [[bin]]
 name = "frame_decode"
@@ -60,6 +61,30 @@ bench = false
 [[bin]]
 name = "resync_handle"
 path = "fuzz_targets/resync_handle.rs"
+test = false
+doc = false
+bench = false
+
+# Semantic targets (RESE-31, the 24 h gate weighted per the RESE-26 lesson:
+# replay accounting, pad lifecycle, establishment guards - not framing).
+
+[[bin]]
+name = "ledger_replay"
+path = "fuzz_targets/ledger_replay.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "pad_lifecycle"
+path = "fuzz_targets/pad_lifecycle.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "establish_schedule"
+path = "fuzz_targets/establish_schedule.rs"
 test = false
 doc = false
 bench = false

@@ -225,6 +225,13 @@ pub enum DestructionError {
     /// The certificate chain's audit pad ran out (one 16-byte slice per
     /// certificate; the chain refuses to reuse a slice).
     AuditPadExhausted,
+    /// A destruction chain refuses to certify an overlapping range: each
+    /// burned byte closes exactly once (the ledger's `AlreadyDestroyed`
+    /// guard, mirrored at the chain so the chain's own documented
+    /// invariant — the certified ranges are pairwise disjoint — holds by
+    /// construction and `verify_chain` can never be broken by the public
+    /// API). Found by the RESE-31 semantic fuzz gate.
+    RangeAlreadyCertified(ByteRange),
 }
 
 impl DestructionCert {
@@ -1437,6 +1444,15 @@ impl CertChain {
         witness_a: WitnessId,
         witness_b: WitnessId,
     ) -> Result<&DestructionCert, DestructionError> {
+        // The chain's own invariant, enforced at the entry point: the
+        // certified ranges are pairwise disjoint (each burned byte closes
+        // exactly once - the ledger's `AlreadyDestroyed` guard, mirrored
+        // here). `verify_chain` checks the same property, so an
+        // unguarded append could build a chain that can never verify,
+        // silently destroying the tamper-evidence of the audit chain.
+        if self.certs.iter().any(|c| c.range.overlaps(&range)) {
+            return Err(DestructionError::RangeAlreadyCertified(range));
+        }
         let mut slice = self
             .audit_pad
             .take(16)
