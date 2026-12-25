@@ -1,19 +1,8 @@
 //! dudect-class access-flatness canary for DD-22 (wave-1 hardening row).
 //!
-//! The dudect methodology (Reparaz et al. 2017) decides constant-time-ness
-//! statistically: time the operation over two input classes — a fixed class
-//! and a random class — and run a two-sample Welch t-test on the cropped
-//! timing distributions. A data-dependent implementation separates the
-//! classes; a flat one does not. This suite runs that test against the data
-//! path's primitive operations, plus a POWER CHECK: the same harness must
-//! separate a deliberately timing-variable reference, so the canary cannot
-//! silently lose its teeth.
-//!
-//! Harness form (the dudect discipline): per-sample inputs are built by an
-//! UNTIMED setup closure, the two classes are INTERLEAVED in a randomized
-//! schedule (no block order for scheduler/thermal drift to confound), and
-//! the pooled distribution is cropped at its 70th percentile before the
-//! Welch test.
+//! The harness lives in [`mod@dudect`] (reusable across the workspace's
+//! integration tests); this file holds the multiply-path and primitive
+//! assertions plus the power and null-pair self-checks.
 //!
 //! Honest scope: this is a canary for GROSS timing dependence (branch-on-
 //! secret, early-exit loops, content-dependent access patterns), not a
@@ -21,8 +10,10 @@
 //! to dudect's 4.5-evidence convention so CI scheduling noise cannot flake
 //! the suite; the primary DD-22 defense is the branch-free, fixed-iteration
 //! construction itself (pinned to reference outputs by the differential
-//! tests in `field.rs`/`field8.rs`). A hardware dudect run against the
-//! production target remains a deployment artifact.
+//! tests in `field.rs`/`field8.rs`, and verified branch-free at the
+//! instruction level by the CT audit — see docs/constant-time-audit.md).
+//! A hardware dudect run against the production target remains a
+//! deployment artifact.
 //!
 //! Calibration record (integration, 2026-12-24): on this device the flat
 //! assertions flaked 4 runs in 6 with one-round n=9000 — Apple Silicon
@@ -33,155 +24,15 @@
 //! detection target; the power check confirms the teeth.
 
 use std::hint::black_box;
-use std::time::Instant;
+
+mod dudect;
 
 use t3s_core::field::FieldElem;
 use t3s_core::field8::Gf8;
 use t3s_core::mac::ct_eq;
 use t3s_core::pad::{PadStream, StreamId};
 
-/// Deterministic xorshift64* — class inputs only; the TIMING signal is real.
-struct Xs(u64);
-impl Xs {
-    fn next_u64(&mut self) -> u64 {
-        let mut x = self.0;
-        x ^= x << 13;
-        x ^= x >> 7;
-        x ^= x << 17;
-        self.0 = x;
-        x
-    }
-}
-
-/// Welch's t between two cropped timing samples.
-fn welch_t(s0: &[f64], s1: &[f64]) -> f64 {
-    let (n0, n1) = (s0.len(), s1.len());
-    if n0 < 2 || n1 < 2 {
-        return 0.0;
-    }
-    let mean = |s: &[f64]| s.iter().sum::<f64>() / s.len() as f64;
-    let (m0, m1) = (mean(s0), mean(s1));
-    let var = |s: &[f64], m: f64| s.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (s.len() - 1) as f64;
-    let (v0, v1) = (var(s0, m0), var(s1, m1));
-    let se = (v0 / n0 as f64 + v1 / n1 as f64).sqrt();
-    if se == 0.0 {
-        return 0.0;
-    }
-    (m0 - m1) / se
-}
-
-/// One fixed-vs-random dudect comparison.
-///
-/// `setup(rng, class)` builds the per-sample input for class 0 (fixed) or
-/// class 1 (random) — untimed. `run(input)` performs `batch` repetitions of
-/// the operation under test — timed. Samples of the two classes are
-/// interleaved in a randomized order; the pooled times are cropped at
-/// `keep_pct`; the return is the Welch t of the cropped classes.
-fn dudect_round<P, S, R>(
-    n: usize,
-    keep_pct: f64,
-    batch: usize,
-    seed: u64,
-    mut setup: S,
-    mut run: R,
-) -> f64
-where
-    S: FnMut(&mut Xs, usize) -> P,
-    R: FnMut(&mut P),
-{
-    let mut rng = Xs(seed ^ n as u64);
-    // Warmup: bring caches/allocators/frequency to a steady state untimed.
-    for class in [0usize, 1] {
-        for _ in 0..128 {
-            let mut p = setup(&mut rng, class);
-            for _ in 0..batch {
-                run(&mut p);
-            }
-        }
-    }
-    // Randomized interleaved schedule: pairs (sample_i, class), shuffled.
-    let mut schedule: Vec<(usize, usize)> = (0..n).flat_map(|i| [(i, 0), (i, 1)]).collect();
-    for i in (1..schedule.len()).rev() {
-        let j = (rng.next_u64() as usize) % (i + 1);
-        schedule.swap(i, j);
-    }
-    let mut times: [Vec<f64>; 2] = [Vec::with_capacity(n), Vec::with_capacity(n)];
-    for &(_, class) in schedule.iter() {
-        let mut p = setup(&mut rng, class);
-        let start = Instant::now();
-        for _ in 0..batch {
-            run(&mut p);
-        }
-        times[class].push(start.elapsed().as_nanos() as f64);
-    }
-    // Crop: keep samples at or below the pooled `keep_pct` percentile.
-    let mut pooled: Vec<f64> = times[0].iter().chain(times[1].iter()).copied().collect();
-    pooled.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    let cut = pooled[((pooled.len() as f64) * keep_pct) as usize % pooled.len()];
-    let cropped = [
-        times[0].iter().copied().filter(|&t| t <= cut).collect::<Vec<_>>(),
-        times[1].iter().copied().filter(|&t| t <= cut).collect::<Vec<_>>(),
-    ];
-    assert!(cropped[0].len() >= n / 4 && cropped[1].len() >= n / 4, "crop starved a class");
-    let dbg_med = |s: &[f64]| {
-        let mut v = s.to_vec();
-        v.sort_by(|a, b| a.partial_cmp(b).unwrap());
-        v[v.len() / 2]
-    };
-    eprintln!(
-        "dudect: medians fixed={:.0} random={:.0} means fixed={:.0} random={:.0}",
-        dbg_med(&cropped[0]),
-        dbg_med(&cropped[1]),
-        cropped[0].iter().sum::<f64>() / cropped[0].len() as f64,
-        cropped[1].iter().sum::<f64>() / cropped[1].len() as f64,
-    );
-    welch_t(&cropped[0], &cropped[1])
-}
-
-/// `rounds` INDEPENDENT dudect comparisons (fresh rng seed per round); the
-/// return is the median |t|.
-///
-/// Calibration note (integration, 2026-12-24 — RESE-14's lesson applied):
-/// on this Apple Silicon device the flat class pairs still show a
-/// persistent ≤0.8 % value-dependent operand shift between fixed and
-/// random inputs (medians differ well under 1 %, same direction for whole
-/// runs). A single large-n round amplifies that sub-1 % shift past the
-/// Welch threshold, so the original one-round form flaked 4 runs in 6.
-/// The dudect discipline for a null assertion is many SMALL rounds with
-/// fresh randomization, combined by the median: the null stays bounded
-/// round after round, while a genuine timing leak (the power check's
-/// reference separates its classes ~50×) trips every round regardless of
-/// n. T_FLAT is unchanged; this is a noise-floor calibration, not a
-/// weaker assertion.
-fn dudect_median<P, S, R>(
-    rounds: usize,
-    n: usize,
-    keep_pct: f64,
-    batch: usize,
-    setup: &mut S,
-    run: &mut R,
-) -> f64
-where
-    S: FnMut(&mut Xs, usize) -> P,
-    R: FnMut(&mut P),
-{
-    let mut ts: Vec<f64> = Vec::with_capacity(rounds);
-    for r in 0..rounds {
-        ts.push(dudect_round(
-            n,
-            keep_pct,
-            batch,
-            0xd00d_cafe_0001 ^ (r as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15),
-            &mut *setup,
-            &mut *run,
-        ));
-    }
-    for t in ts.iter_mut() {
-        *t = t.abs();
-    }
-    ts.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    ts[rounds / 2]
-}
+use dudect::{dudect_median, dudect_round, T_FLAT, Xs};
 
 /// A deliberately timing-variable reference: the loop count is popcount(a) —
 /// a content-dependent branch/exit count, exactly the shape DD-22 forbids.
@@ -195,8 +46,6 @@ fn leaky_mul(a: u128, b: u128) -> u128 {
     black_box(acc)
 }
 
-const T_FLAT: f64 = 10.0;
-
 #[test]
 fn field_mul_is_access_flat_fixed_zero_vs_random() {
     let fixed_a: u128 = 0x0123_4567_89ab_cdef_0123_4567_89ab_cdef;
@@ -205,7 +54,7 @@ fn field_mul_is_access_flat_fixed_zero_vs_random() {
         2000,
         0.70,
         32,
-        &mut |rng, class| {
+        &mut |rng: &mut Xs, class| {
             let b = if class == 0 {
                 0u128
             } else {
@@ -229,7 +78,7 @@ fn field_mul_is_access_flat_fixed_middle_vs_random() {
         2000,
         0.70,
         32,
-        &mut |rng, class| {
+        &mut |rng: &mut Xs, class| {
             if class == 0 {
                 (fixed_a, fixed_b)
             } else {
@@ -251,7 +100,7 @@ fn gf8_mul_is_access_flat_zero_vs_random() {
         2000,
         0.70,
         256,
-        &mut |rng, class| {
+        &mut |rng: &mut Xs, class| {
             let b = if class == 0 { 0u8 } else { rng.next_u64() as u8 };
             b
         },
@@ -300,7 +149,7 @@ fn ct_eq_is_access_flat_first_differ_position() {
         2000,
         0.70,
         2048,
-        &mut |_rng, class| {
+        &mut |_rng: &mut Xs, class| {
             let mut probe = fixed;
             let byte = if class == 0 { 0 } else { 15 };
             probe[byte] ^= 0x80;
@@ -326,7 +175,7 @@ fn pad_xor_is_content_flat() {
         2000,
         0.70,
         8,
-        &mut |rng, class| {
+        &mut |rng: &mut Xs, class| {
             let off = (rng.next_u64() as usize) % (total - 512);
             let window = pad[off..off + 512].to_vec().into_boxed_slice();
             let stream = PadStream::new(id, window);

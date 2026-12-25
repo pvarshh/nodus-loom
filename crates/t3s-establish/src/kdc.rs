@@ -48,7 +48,7 @@ use crate::split::threshold_evals_from;
 use alloc::vec::Vec;
 use t3s_core::field::FieldElem;
 use t3s_core::mac::{AffineKey, Tag, message_blocks};
-use t3s_core::pad::{PadStream, StreamId};
+use t3s_core::pad::{PadStream, StreamId, erase_bytes};
 use t3s_tape::{ByteRange, EndpointTag, HolderLedger, IssuerLedger};
 
 /// Federation member identity.
@@ -149,9 +149,14 @@ impl EndpointTape {
     /// Holder-side commission: the ceremony handed us these bytes; build the
     /// holder ledger and the positional MAC key exactly as the issuer did.
     /// (The 32-byte head IS the key — positional, not derived.)
-    pub fn from_delivered(kdc: KdcId, stream_id: StreamId, bytes: Box<[u8]>) -> EndpointTape {
+    ///
+    /// The delivered tape's storage copy is erased here: the regions above
+    /// are COPIES, and the source envelope (which includes the 32-byte MAC
+    /// key head) used to land in freed heap un-zeroed — CT audit CT-5.
+    pub fn from_delivered(kdc: KdcId, stream_id: StreamId, mut bytes: Box<[u8]>) -> EndpointTape {
         let tag_key = tape_head_key(&bytes);
         let (req_pads, delivery_pads) = split_tape_regions(stream_id, &bytes);
+        erase_bytes(&mut bytes);
         EndpointTape {
             kdc,
             stream: stream_id,
@@ -467,21 +472,25 @@ pub struct BridgeTape {
 impl BridgeTape {
     /// Build one side from the ceremony envelope (the generating KDC's
     /// envelope bytes; the peer installs with its own id as `self_id`).
-    pub fn from_envelope(self_id: KdcId, peer: KdcId, bytes: Box<[u8]>) -> BridgeTape {
+    pub fn from_envelope(self_id: KdcId, peer: KdcId, mut bytes: Box<[u8]>) -> BridgeTape {
         let stream = bridge_stream_id(self_id, peer);
         let key = tape_head_key(&bytes);
         // Canonical direction split: region 1 belongs to the lexicographically
         // first id.
         let (r1, r2) = (&bytes[TAPE_KEY_BYTES..TAPE_KEY_BYTES + BRIDGE_REGION_BYTES], &bytes[TAPE_KEY_BYTES + BRIDGE_REGION_BYTES..]);
         let (send_bytes, recv_bytes) = if self_id <= peer { (r1, r2) } else { (r2, r1) };
-        BridgeTape {
+        let tape = BridgeTape {
             self_id,
             peer,
             stream,
             key,
             send_pads: PadStream::new(stream, Box::from(send_bytes)),
             recv_pads: PadStream::new(stream, Box::from(recv_bytes)),
-        }
+        };
+        // The envelope's storage copy (including the 32-byte MAC key head)
+        // is erased now that the regions are copied — CT audit CT-5.
+        erase_bytes(&mut bytes);
+        tape
     }
 
     pub fn sign(&mut self, preimage: &[u8]) -> Result<Tag, crate::span::SpanError> {
@@ -541,6 +550,10 @@ pub fn endpoint_receive_share(
     let pad = pad_to_tag(&tag_pad.bytes);
     tag_pad.erase();
     if !tape.tag_key.verify_folded(&blocks, pad, &share.tag) {
+        // A failed delivery tag must not leave the unmasked share (the
+        // key bytes the attacker's forged delivery would have planted)
+        // in freed heap — erase before rejecting. CT audit CT-5.
+        erase_bytes(&mut unmasked);
         return Err(crate::span::SpanError::BadDeliveryTag);
     }
     let range = ByteRange::new(tag_pad.offset, TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64);

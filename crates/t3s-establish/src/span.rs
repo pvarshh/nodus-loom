@@ -29,7 +29,7 @@ use alloc::vec::Vec;
 use t3s_core::carve::{CarveError, CarveLayout, PrepEpoch, SessionCarve};
 use t3s_core::field::FieldElem;
 use t3s_core::mac::{AffineKey, Direction, Tag};
-use t3s_core::pad::{PadStream, StreamId};
+use t3s_core::pad::{PadStream, StreamId, erase_bytes};
 use t3s_tape::EndpointTag;
 
 /// The default epoch policy delivered with every session: 16 messages per
@@ -369,14 +369,19 @@ impl FederatedSpan {
     /// Commission tapes: every KDC generates tape material from its own
     /// source and hands the identical bytes to the endpoint via the ceremony
     /// abstraction (07 §6). The endpoint's holder ledger records receipt —
-    /// custody moves on the ceremony's ACK. The byte envelopes are dropped
-    /// here (in-process); the demo KDC plays courier with them.
+    /// custody moves on the ceremony's ACK. The in-process commission drops
+    /// the returned byte envelopes and erases them (CT audit CT-5): the
+    /// holder tapes hold their copies now, and the envelope carries the
+    /// MAC key head. A cross-process courier takes the envelope from
+    /// `commission_tape` directly and must erase after delivery (the demo
+    /// KDC does).
     pub fn commission(&mut self, endpoint: EndpointTag, tape_len: usize) -> Result<(), SpanError> {
         debug_assert!(tape_len >= 32, "tape must hold the 32-byte positional MAC key");
         let mut tapes = Vec::with_capacity(self.kcds.len());
         for kdc in self.kcds.iter_mut() {
-            let (t, _envelope) = kdc.commission_tape(endpoint, tape_len)?;
+            let (t, mut envelope) = kdc.commission_tape(endpoint, tape_len)?;
             tapes.push(t);
+            erase_bytes(&mut envelope);
         }
         self.endpoint_tapes.insert(endpoint, tapes);
         Ok(())
@@ -392,6 +397,15 @@ impl FederatedSpan {
 
     fn label(&self, id: StreamId) -> EpochLabel {
         EpochLabel { stream_id: id, epoch0: 0, msgs_per_epoch: self.msgs_per_epoch }
+    }
+
+    /// Zero every unmasked share buffer in place (the recombine inputs) —
+    /// they drop right after; without this the delivered key's ingredients
+    /// land in freed heap (CT audit CT-5).
+    fn erase_share_set(shares: &mut [Vec<u8>]) {
+        for s in shares.iter_mut() {
+            erase_bytes(s);
+        }
     }
 
     /// 15 §3.3 step 1: build the T3S-REQ the entry flow starts with. The
@@ -456,25 +470,32 @@ impl FederatedSpan {
             self.kcds[i].ack_delivery(a, &masked_a[i])?;
             self.kcds[i].ack_delivery(b, &masked_b[i])?;
         }
-        match self.split_style {
+        // Recombine, then erase the unmasked share sets before they drop
+        // (CT audit CT-5: the shares are the delivered key's ingredients).
+        let (k_a, k_b) = match self.split_style {
             SplitStyle::XorAll => {
                 let k_a = recombine(&shares_a);
                 let k_b = recombine(&shares_b);
-                Ok((k_a, k_b))
+                Self::erase_share_set(&mut shares_a);
+                Self::erase_share_set(&mut shares_b);
+                (k_a, k_b)
             }
             SplitStyle::Threshold { t } => {
-                let k_a = threshold_recombine(&shares_a, k_len, t, n)
-                    .map_err(|e: SplitError| match e {
-                        SplitError::UnderThreshold { active, threshold } => {
-                            SpanError::SplitUnderThreshold { active, threshold }
-                        }
-                        SplitError::LengthMismatch { .. } => SpanError::BadDeliveryTag,
-                    })?;
-                let k_b = threshold_recombine(&shares_b, k_len, t, n)
-                    .map_err(|_| SpanError::BadDeliveryTag)?;
-                Ok((k_a, k_b))
+                let k_a = threshold_recombine(&shares_a, k_len, t, n);
+                let k_b = threshold_recombine(&shares_b, k_len, t, n);
+                Self::erase_share_set(&mut shares_a);
+                Self::erase_share_set(&mut shares_b);
+                let k_a = k_a.map_err(|e: SplitError| match e {
+                    SplitError::UnderThreshold { active, threshold } => {
+                        SpanError::SplitUnderThreshold { active, threshold }
+                    }
+                    SplitError::LengthMismatch { .. } => SpanError::BadDeliveryTag,
+                })?;
+                let k_b = k_b.map_err(|_| SpanError::BadDeliveryTag)?;
+                (k_a, k_b)
             }
-        }
+        };
+        Ok((k_a, k_b))
     }
 
     /// 0-RTT stock (15 §5): batch-deliver `count` prep epochs to both

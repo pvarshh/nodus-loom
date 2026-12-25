@@ -35,6 +35,7 @@
 use crate::source::{EntropyError, KeySource};
 use alloc::vec::Vec;
 use t3s_core::field8::{Gf8, eval_points};
+use t3s_core::pad::erase_bytes;
 
 /// How the federation splits the delivered key (the seam IMPL-NOTES
 /// deviation 6 named; resolved per DD-24).
@@ -85,6 +86,12 @@ pub fn threshold_evals_from(
             col[b] = Gf8::eval_poly(&poly, x).0;
         }
         evals.push(col);
+    }
+    // The node's secret polynomial coefficients (the joint key's
+    // ingredients) are evaluated and shipped only as masked evaluations;
+    // the coefficient buffer is erased before drop (CT audit CT-5).
+    for row in coeffs.iter_mut() {
+        erase_bytes(row);
     }
     Ok(evals)
 }
