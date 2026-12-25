@@ -4,8 +4,8 @@
 //! `#[cfg(kani)] #[path = "../../../docs/kani/tape_proofs.rs"] mod kani_tape_proofs;`
 //! so ordinary builds and tests never compile this file; only `cargo kani` does.
 //!
-//! Proofs (unwind bounds per-loop, covering the op loops and every Vec
-//! iteration reachable from them; all bounds stated in the report):
+//! Proofs (unwind bounds sized for cumulative per-path trip counts, covering
+//! every Vec iteration reachable from them; all bounds stated in the report):
 //!
 //! 1. `byte_range_geometry_is_total` — the fuzz bug class (RESE-26: u64 wrap
 //!    in `base + len`) is absent: for the FULL u64 domain of (base, len),
@@ -58,7 +58,7 @@ fn byte_range_geometry_is_total() {
 /// sets and dispatch_seq each hold at most 3 entries here; replay loops are
 /// not on this path).
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(128)]
 fn issuer_ledger_conserves_and_never_overflows() {
     let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
     for _ in 0..3 {
@@ -108,7 +108,7 @@ fn dummy_cert(range: ByteRange) -> DestructionCert {
 /// monotonicity under adversarial op sequences. Unwind bound 10 covers the
 /// 4-op loop and every Vec iteration reachable from it.
 #[kani::proof]
-#[kani::unwind(10)]
+#[kani::unwind(128)]
 fn holder_ledger_conserves_and_never_overflows() {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
     for _ in 0..4 {

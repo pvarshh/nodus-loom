@@ -18,7 +18,7 @@
 //!   roundtrips exactly for the nonce and the stream-id block.
 //! * the real sign→verify path roundtrips: `check_finish` accepts the
 //!   `FinishProof` produced by `make_finish` for arbitrary key/pad material
-//!   and arbitrary labels (unwind 140 for the 128-step field multiply).
+//!   and arbitrary labels (unwind 832: six field multiplies x 128 steps = 768 cumulative trips on the multiply loop head).
 #![allow(dead_code)]
 
 use super::{check_finish, finish_blocks, make_finish};
@@ -29,9 +29,9 @@ use t3s_core::mac::Direction;
 use t3s_core::pad::{PadStream, StreamId};
 
 /// Encoding injectivity + byte-exact roundtrip. No field multiply on this
-/// path; the loops are the <=16-byte fills, so unwind 20 suffices.
+/// path; the fills are <=16 bytes x 4 = 64 cumulative trips, so unwind 96 suffices.
 #[kani::proof]
-#[kani::unwind(20)]
+#[kani::unwind(96)]
 fn finish_encoding_is_injective_and_byte_exact() {
     let mut nonce1 = [0u8; 16];
     for b in nonce1.iter_mut() {
@@ -84,7 +84,7 @@ fn finish_encoding_is_injective_and_byte_exact() {
 /// Unwind bound 140 covers the 128-iteration field multiply (three muls per
 /// sign, three per verify) and the <=64-byte fill/carve/erase loops.
 #[kani::proof]
-#[kani::unwind(140)]
+#[kani::unwind(832)]
 fn finish_sign_then_verify_roundtrips() {
     // 64-byte tagpad: 32-byte positional key carve + 32 bytes of one-time pad.
     let mut src = [0u8; 64];

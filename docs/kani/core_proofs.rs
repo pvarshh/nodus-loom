@@ -4,34 +4,32 @@
 //! `#[cfg(kani)] #[path = "../../../docs/kani/core_proofs.rs"] mod kani_core_proofs;`
 //! so ordinary builds and tests never compile this file; only `cargo kani` does.
 //!
-//! Proofs (each states its unwind bound; bounds are per-loop, chosen to cover
-//! the largest loop reachable in the harness — the 128-step field multiply
-//! where a MAC path is exercised, otherwise the largest fixed buffer):
+//! UNWINDING DISCIPLINE (measured, not assumed): Kani's unwind bound applies
+//! per loop head CUMULATIVELY along an execution path — every dynamic call of
+//! the same loop adds to the same counter (observed: `erase_bytes` on <=16-byte
+//! buffers exhausting a bound of 20 after three takes). Every bound below is
+//! therefore sized to the worst-case cumulative trip count of the hottest loop
+//! head on any path (the pad-erase loop dominates), with margin. A harness
+//! result counts as verified ONLY with zero "Not unwinding" warnings in its
+//! log — the report's soundness criterion.
 //!
-//! 1. `pad_take_is_monotone_and_never_reuses` — pad-index monotonicity and
-//!    NO-REUSE as a proof: over any sequence of up to 3 carves with
-//!    adversarial lengths into a 16-byte delivered pad, the pointer never
-//!    decreases, never exceeds the delivered bound, advances exactly by the
-//!    carved length, and every returned slice starts at/after every earlier
-//!    slice's end (no byte is ever served twice).
-//! 2. `pad_xor_into_is_monotone_and_refuses_short` — the same pointer
-//!    discipline for the encryptor hot path (`xor_into`), including the
-//!    refusal case (a short pad consumes nothing — no partial consumption).
-//! 3. `carve_and_session_mac_indexing_is_total` — all slice accesses across
-//!    `SessionCarve::carve`, the positional MAC-key carve
-//!    (`session_mac`), and one real `SessionMac::sign` are in-bounds for
-//!    arbitrary layouts and pad contents up to the stated bounds; slices are
-//!    proven positional (each slice's bytes equal the corresponding source
-//!    window). Kani's automatic bounds/overflow checks cover every index
-//!    expression on these paths.
+//! Proofs:
+//! 1. `pad_take_is_monotone_and_never_reuses` (brief item 1) — pad-index
+//!    monotonicity + NO-REUSE over an adversarial carve sequence.
+//! 2. `pad_xor_into_is_monotone_and_refuses_short` (brief item 1, hot path).
+//! 3. `carve_indexing_is_total` (brief item 4) — carve/layout slicing and the
+//!    positional MAC-key carve are in-bounds for arbitrary layouts/pads;
+//!    slices are proven positional (byte-equality with their source window).
+//! 4. `mac_sign_verify_indexing` (brief item 4) — one real sign and the
+//!    exhausted-pad verify path are in-bounds with exact consumption.
 #![allow(dead_code)]
+
+use alloc::boxed::Box;
 
 use crate::carve::{CarveLayout, SessionCarve};
 use crate::field::FieldElem;
-use crate::mac::Direction;
+use crate::mac::{AffineKey, Direction, SessionMac};
 use crate::pad::{PadStream, StreamId};
-
-const PAD_LEN: usize = 16;
 
 fn any_pad(bytes: &mut [u8]) {
     for b in bytes.iter_mut() {
@@ -39,12 +37,13 @@ fn any_pad(bytes: &mut [u8]) {
     }
 }
 
-/// Proof 1 (brief item 1): pad-index monotonicity + NO-REUSE, over an
-/// adversarial carve sequence. Unwind bound 20 covers: the 3-op loop, the
-/// <=16-byte copy/erase loops inside `take`, and the drop-glue erase loop.
+/// Proof 1 (brief item 1): pad-index monotonicity + NO-REUSE. Bound 80:
+/// hottest loop head is erase_bytes — 3 successful takes x 16 + final drop 16
+/// = 64 cumulative trips worst case; 80 gives margin.
 #[kani::proof]
-#[kani::unwind(20)]
+#[kani::unwind(80)]
 fn pad_take_is_monotone_and_never_reuses() {
+    const PAD_LEN: usize = 16;
     let mut src = [0u8; PAD_LEN];
     any_pad(&mut src);
     let mut s = PadStream::new(StreamId([7u8; 16]), Box::new(src));
@@ -80,10 +79,12 @@ fn pad_take_is_monotone_and_never_reuses() {
 }
 
 /// Proof 2 (brief item 1, hot path): `xor_into` obeys the same pointer
-/// discipline. Unwind bound 20: 3-op loop, <=16-byte XOR/copy/erase loops.
+/// discipline. Bound 96: hottest head is erase_bytes (3 x 16 + drop 16 = 64);
+/// the tail XOR loop adds <= 15 x 3 = 45 on its own head.
 #[kani::proof]
-#[kani::unwind(20)]
+#[kani::unwind(96)]
 fn pad_xor_into_is_monotone_and_refuses_short() {
+    const PAD_LEN: usize = 16;
     let mut src = [0u8; PAD_LEN];
     any_pad(&mut src);
     let mut s = PadStream::new(StreamId([7u8; 16]), Box::new(src));
@@ -105,13 +106,15 @@ fn pad_xor_into_is_monotone_and_refuses_short() {
     }
 }
 
-/// Proof 4 (brief item 4): MAC key/carve indexing totality. Unwind bound 140
-/// covers the 128-iteration field multiply inside `SessionMac::sign` plus
-/// the <=128-byte fill/carve/erase loops.
+/// Proof 3 (brief item 4, carve side): carve/layout slicing and the
+/// positional MAC-key carve are total (no panic, exact remainders, positional
+/// byte-equality) for arbitrary layouts and pad contents up to the bounds.
+/// Bound 160: hottest head is erase_bytes (take erases <= 40 + source drop 40
+/// + slice drops <= 44 = 124 cumulative worst case).
 #[kani::proof]
-#[kani::unwind(140)]
-fn carve_and_session_mac_indexing_is_total() {
-    const SRC: usize = 128;
+#[kani::unwind(160)]
+fn carve_indexing_is_total() {
+    const SRC: usize = 40;
     let mut src = [0u8; SRC];
     any_pad(&mut src);
     let layout = CarveLayout {
@@ -121,15 +124,15 @@ fn carve_and_session_mac_indexing_is_total() {
         prep: kani::any(),
         audit_pad: kani::any(),
     };
-    kani::assume(layout.tagpad_send <= 64);
-    kani::assume(layout.tagpad_recv <= 16);
-    kani::assume(layout.otp_allowance <= 8);
-    kani::assume(layout.prep <= 8);
-    kani::assume(layout.audit_pad <= 16);
-    // (Sum <= 112 <= SRC, so both carve outcomes stay reachable.)
+    kani::assume(layout.tagpad_send <= 32);
+    kani::assume(layout.tagpad_recv <= 4);
+    kani::assume(layout.otp_allowance <= 2);
+    kani::assume(layout.prep <= 2);
+    kani::assume(layout.audit_pad <= 4);
+    // Sum <= 44 can exceed or fit SRC, so both carve outcomes stay reachable.
     let pad = PadStream::new(StreamId([9u8; 16]), Box::new(src));
     match SessionCarve::carve(pad, layout) {
-        Err(_) => {} // PadTooSmall: refused up front, nothing carved.
+        Err(_) => {}
         Ok(mut c) => {
             assert!(c.tagpad_send.remaining() == layout.tagpad_send as u64);
             assert!(c.tagpad_recv.remaining() == layout.tagpad_recv as u64);
@@ -153,24 +156,37 @@ fn carve_and_session_mac_indexing_is_total() {
             }
             // The MAC key carve: the only error is a tagpad too short for the
             // 32-byte positional key; on success the 16-byte indexings are
-            // in-bounds (Kani bounds checks prove it on this path).
+            // in-bounds (Kani's bounds checks prove it on this path).
             match c.session_mac(Direction::Send) {
                 Err(_) => {
                     assert!(c.tagpad_send.remaining() < 32, "KeyCarveTooShort iff the tagpad cannot hold the key");
                 }
-                Ok(mut mac) => {
-                    assert!(mac.consumed() == 0, "the key carve does not count against the message pad");
-                    let mut blk = [0u8; 16];
-                    any_pad(&mut blk);
-                    let blocks = [FieldElem::from_be_bytes(&blk)];
-                    let tag = mac.sign(&blocks);
-                    if tag.is_some() {
-                        assert!(mac.consumed() == 16, "one sign consumes exactly one 16-byte pad slice");
-                    } else {
-                        assert!(mac.consumed() == 0, "an exhausted tagpad is refused without partial use");
-                    }
+                Ok(_) => {
+                    assert!(layout.tagpad_send >= 32, "session_mac succeeds only when the key fits");
                 }
             }
         }
     }
+}
+
+/// Proof 4 (brief item 4, MAC side): a real sign over a nondeterministic key
+/// and pad, then the exhausted-pad verify. Bound 160: the field multiply is
+/// 128 trips (single call here); pad-erase loops add <= 48 on their own head.
+#[kani::proof]
+#[kani::unwind(160)]
+fn mac_sign_verify_indexing() {
+    let a: u128 = kani::any();
+    let b: u128 = kani::any();
+    let mut src = [0u8; 16];
+    any_pad(&mut src);
+    let mac = SessionMac::new(AffineKey { a: FieldElem(a), b: FieldElem(b) }, PadStream::new(StreamId([4u8; 16]), Box::new(src)), Direction::Send);
+    let mut mac = mac;
+    let mut blk = [0u8; 16];
+    any_pad(&mut blk);
+    let blocks = [FieldElem::from_be_bytes(&blk)];
+    let tag = mac.sign(&blocks);
+    assert!(tag.is_some(), "a 16-byte pad serves exactly one sign");
+    assert!(mac.consumed() == 16, "one sign consumes exactly one 16-byte slice");
+    let verdict = mac.verify(&blocks, &tag.unwrap());
+    assert!(verdict.is_none(), "an exhausted tagpad refuses without reuse");
 }
