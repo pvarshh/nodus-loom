@@ -8,6 +8,8 @@ with the backing artifact named (DD-21). **The headline: this is a tested
 reference implementation of the t3s design, not a deployed or certified
 system — the formal artifacts cover the mathematics and the state-machine
 models, not the Rust code itself (§9).**
+**Re-verified claim-by-claim against b2ed0ed by the RESE-34 spec-conformance
+sweep (2026-12-25); stale claims corrected in place, provenance-marked.**
 
 ## 1. What is actually running today
 
@@ -17,11 +19,16 @@ Lean-proved affine/poly WC-MAC family over GF(2^128), positional carving,
 double-entry ledgers with a runtime conservation identity, the
 TLC-mirrored session guards, Yamamoto/direct ramp + IDA, and the
 GroupEpochs state machine with an exhaustive model-check mirror — plus
-two demos and a criterion bench suite. **184 tests pass** (spine baseline
-included); `cargo build --workspace --all-targets` is zero-warnings; both
-demos run end-to-end green.
+two demos and a criterion bench suite. **196 `#[test]` functions pass
+196/196** (194 at b2ed0ed + 2 regression tests from the RESE-34 FINISH
+identity-binding fix; counted from source and verified in a clean
+private-target-dir run — shared-target-dir run counts are unreliable while
+sibling threads build concurrently: libtest binary names collide across
+clones); `cargo build --workspace --all-targets` is zero-warnings; both
+demos run end-to-end green (re-run 2026-12-25).
 
-Per crate (one paragraph each):
+Per crate (one paragraph each; counts are source `#[test]` counts,
+re-verified 2026-12-25):
 
 * **t3s-core** — the GF(2^128) field, the Lean-proved affine and poly
   WC-MAC families (the skeleton's forgeable fixed-generator fold was found
@@ -30,22 +37,30 @@ Per crate (one paragraph each):
   carve, a branch-free field multiply, a property/fuzz suite mirroring the
   NO-REUSE and conservation invariants, an I11 small-state certificate,
   and a dudect-class access-flatness canary (calibrated for this device).
-  43 tests. (`proofs/it-primitives` is the PROVEN source of the MAC
-  bounds.)
+  Post-CT-audit: the one erasure primitive carries the optimizer-proof
+  `black_box` barrier (CT-1 — plain stores were dead-store-eliminated in
+  the release binary), the dudect harness is extracted and extended to the
+  MAC path and block encoder. 48 tests. (`proofs/it-primitives` is the
+  PROVEN source of the MAC bounds.)
 * **t3s-tape** — double-entry pad-accounting ledgers (issuer + holder)
   with the conservation identity checked after EVERY mutation
   (runtime poisoning on violation), append-only event-log persistence
   with replay loading, reconciliation/resync, the destruction-certificate
   chain of custody, the supersession lifecycle with the R-03
-  burn-not-spend rule, and the audit surface. 30 tests.
+  burn-not-spend rule, and the audit surface. Post-fuzz-wave: the T3SL
+  codec's replay arithmetic saturates instead of silently wrapping (the
+  campaign's one real bug, fixed with regression tests). 20 tests.
 * **t3s-establish** — the three establishment spans (ring / federated
   split-delivery / physics) behind one trait; the SplitStyle seam resolved
   per DD-24 (a dealer-free t-of-n threshold sharing alongside the recorded
   XorAll default — both tested, default unchanged per the routed cost
   note); strict wire-level REQ/BRIDGE/DELIVERY/FINISH encodings with
-  positional tape-MAC discipline; bounded one-time prep windows (15 §5)
-  with loud revocation; ETSI 014-shaped QKD and SKG sources **as
-  simulator stubs** (§2). 28 tests.
+  positional tape-MAC discipline — the FINISH proof binds the full
+  identity context (direction, requester, peer, nonce, stream, epoch0,
+  msgs/epoch: RESE-28 F-2's label binding completed to the
+  machine-validated hardened form, RESE-34); bounded one-time prep windows
+  (15 §5) with loud revocation; ETSI 014-shaped QKD and SKG sources **as
+  simulator stubs** (§2). 32 tests.
 * **t3s-groups** — the TLC-verified GroupEpochs state machine ported
   (the exhaustive model-check mirror is the contract), membership-MAC
   sender auth (DD-13 default) with the claimed-identity opt-in path,
@@ -59,7 +74,7 @@ Per crate (one paragraph each):
   origin re-upload), the OQ-21 grace-leak harness (closed-form ==
   measured equivocation at every capture count), and the DD-9
   jurisdiction-greedy dispersal client with period-bound share tags and a
-  tape-shaped Manifest seal. 17 tests + F-06 exhaustive mirrors.
+  tape-shaped Manifest seal. 30 tests + F-06 exhaustive mirrors.
 * **t3s-transport** — wire v0 framing, the epoch-coupled send guard,
   the wire resync protocol (ResyncReq/Ack riding the per-side-split audit
   pad), connection management with DoS budgets, per-direction epoch
@@ -75,6 +90,21 @@ Per crate (one paragraph each):
 * **benches** — five criterion suites + the env-gated 1 GB dispersal run;
   results and the comparison against 29 §5's gate table live in
   [`benchmarks.md`](benchmarks.md).
+
+**Hardening wave (2026-12-25, all merged on b2ed0ed):**
+[`constant-time-audit.md`](constant-time-audit.md) (CT-1..CT-6: the
+optimizer-proof erasure barrier, audit-path stack residue, CertChain pad
+erasure, establish's envelope/coefficient/share erasures — with
+disassembly evidence), [`symbolic/`](symbolic/README.md) (ProVerif
+message-level models: ring + federated spans, secrecy including DD-9 at
+1/3 and 2/3 KDC corruption, injective agreement, replay resistance — all
+queries true; Tamarin model written, unrun — PARTIAL), and
+[`fuzzing-report.md`](fuzzing-report.md) (5 libFuzzer+ASan parser targets
+× 15 min; 1 real bug found and fixed; the ≥ 24 h gate remains open).
+Routed one-liners also on main: KSV labeled demo-only in code + demo
+scripts (RESE-28 F-1), KDC courier-envelope and endpoint reload-copy
+erasure, `ct_eq` on the persisted audit key and the tape-byte
+re-delivery compare (RESE-27 routings).
 
 Demos: `scripts/demo.sh` (establishment → matching KSVs → epoch of
 traffic → drilled loss → punctual-gate refusals with visible strikes →
@@ -112,7 +142,12 @@ establish, and dispersal in the merge), consumed tagpad material is
 zeroed. No tamper-evident memory, no monotone counters, no two-person
 control procedure, no spot-audit records exist. EMPIRICALLY-TESTED:
 erasure calls land and tests assert zeroed state; the HARDWARE premise
-is untestable from here and remains institutional.
+is untestable from here and remains institutional. **Post-CT-audit
+(2026-12-25): the claim "erasure calls land" is true AT THE BINARY LEVEL
+for the audited sites — the release binary's zero-stores survive
+optimization via the `black_box` barrier, disassembly-verified at rustc
+1.99.0 (`constant-time-audit.md`). Per-target re-verification on the
+deployment toolchain remains a deployment artifact.**
 
 ## 4. Side-channel posture
 
@@ -127,7 +162,17 @@ timing-variable reference. CONJECTURED beyond that: anything a canary
 cannot see — sub-threshold leaks, other microarchitectures, cache
 effects on other silicon, and the constant-time claims of every crate
 outside the data-path primitives. A hardware dudect run against the
-production target remains a deployment artifact.
+production target remains a deployment artifact. **Post-CT-audit
+(2026-12-25): the multiply's branch-flatness and the consume path's
+content-flatness are verified at the INSTRUCTION level in the emitted
+release assembly (fixed 128-iteration mask-select loop; sequential
+access pattern) — the DD-22 label upgrades CONJECTURED → EMPIRICAL
+(COVERAGE DD-22 row updated). The audit's standing lesson is
+binary-vs-source: plain-store erasure was true of the source and false
+of the release binary until the barrier. Honest negatives recorded for
+the audit brief's other questions (wire parsing public-value branches
+only, ledger compares hold no secrets, recombination branches on public
+counts only, `ct_eq` position-flat).**
 
 ## 5. Performance envelope
 
@@ -147,7 +192,10 @@ marked, not hidden.
   the structural test stands; default remains XorAll per the routed cost
   note in IMPL-NOTES §4). Three-process federation demo green.
 * Threshold keys are defined by delivery: both endpoints must observe
-  the same active KDC set; the FINISH MACs are the loud agreement check.
+  the same active KDC set; the FINISH MACs are the loud agreement check
+  (the FINISH proof binds direction, both endpoint identities, the nonce,
+  the stream, and the epoch label — the machine-validated hardened form;
+  RESE-34).
 * Endpoint tapes and establishment records persist with idempotent
   restart replay; conflicting tape/audit-key rewrites are refused.
 * Delivery trees (OQ-26 planning), membership epochs, delivery
@@ -179,7 +227,10 @@ repository may soften any row of that table.
 | Performance numbers | EMPIRICALLY-TESTED (single-node, HEURISTIC for planning) | `benchmarks.md`, this session |
 | Entropy independence | CONJECTURED | F-11 premise untested; §2 |
 | Erasure (software) | EMPIRICALLY-TESTED; hardware premise untestable here | §3 |
-| DD-22 constant-time | EMPIRICALLY-TESTED at canary scope | `crates/t3s-core/tests/access_flatness.rs`; hardware dudect outstanding |
+| DD-22 constant-time | EMPIRICALLY-TESTED — instruction-level: multiply branch-flat in emitted assembly, consume path content-flat; dudect suites on the MAC path, encoder, recombination | `docs/constant-time-audit.md` + the dudect suites; hardware dudect outstanding |
+| Message-level adversary (Dolev-Yao): wire secrecy, DD-9 at 1/3 and 2/3 corruption, injective agreement, replay resistance | RUN-VERIFIED (symbolic) | `docs/symbolic/` ProVerif models; Tamarin written-not-run (PARTIAL) |
+| Parser-surface fuzzing (first pass) | EMPIRICALLY-TESTED | `docs/fuzzing-report.md`; 5 targets × 15 min, 1 real bug found + fixed; the ≥ 24 h gate is open |
+| Constant-time / erasure audit (CT-1..CT-6) | EMPIRICALLY-TESTED (disassembly + dudect) | `docs/constant-time-audit.md` |
 
 ## 9. Not claimable for deployment
 
@@ -190,7 +241,10 @@ repository may soften any row of that table.
   compiler, no mechanized correspondence between the .tla actions and the
   Rust functions beyond the property tests and the trace-replay harness
   that mirror them. A byte-level divergence between model and
-  implementation is caught only as well as those mirrors reach.
+  implementation is caught only as well as those mirrors reach. The
+  ProVerif layer (docs/symbolic) strengthens the claim about the
+  protocol's message-level SHAPE (adversary knowledge, agreement,
+  replay) — it is still not a statement about the Rust code.
 * No real entropy sources (§2), no certified erasure (§3), no certified
   side-channel freedom beyond the canary (§4).
 * Institutional prerequisites (09 §3/§6, 18): the key ceremonies
@@ -213,12 +267,21 @@ repository may soften any row of that table.
    fuzzing from multiple seeds (the deterministic demo source makes crash
    reproducibility trivial). Estimated: days of machine time, no new
    dependencies required beyond the fuzzing harness.
+   **Status 2026-12-25: first pass DONE** (5 targets × 15 min,
+   libFuzzer+ASan, one real bug found and fixed — `fuzzing-report.md`);
+   **the ≥ 24 h/multi-seed gate remains OPEN** and is the item still
+   owed before external exposure.
 2. **Constant-time audit extension:** widen the dudect canary from the
    core primitives to the pad-consume paths in transport/establish
    (offset arithmetic on the per-side audit split), the dispersal
    client's placement selection (provider order is data-dependent), and
    the groups tree mask carving; then the hardware dudect run against the
    production target. Scope: 1–2 weeks of specialist attention.
+   **Status 2026-12-25: first pass DONE** for the original scope
+   (core/transport/tape/establish — `constant-time-audit.md`, CT-1..CT-6
+   fixed with disassembly evidence); **still owed:** the dispersal
+   placement and groups-tree surfaces named above, and the hardware
+   dudect run.
 3. **External review:** at least two independent reviewers reading the
    Lean theorem statements FIRST and the Rust second (the wave-1 lesson:
    the proofs are executable truth and pinned down both forgeries in
@@ -226,7 +289,9 @@ repository may soften any row of that table.
    (the DD-23 harness doubles as the reviewer's checklist); a
    supply-chain review of the three external deps (`getrandom`,
    `criterion`, and the test-harness set) against the DD-1 data-path
-   rule.
+   rule. **Status 2026-12-25: IN FLIGHT** (the max-readiness swarm's
+   independent adversarial review threads; this document is one of the
+   artifacts they read).
 4. **Institutional build-out (parallel, not optional):** draft the
    ceremony scripts (two-person control, custody handoff, destruction
    filing), the prep-window/revocation policy, and the governance
