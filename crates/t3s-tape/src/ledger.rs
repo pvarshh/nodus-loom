@@ -11,7 +11,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use core::fmt;
 use t3s_core::mac::{AffineKey, Tag};
-use t3s_core::pad::{PadStream, StreamId};
+use t3s_core::pad::{erase_bytes, PadStream, StreamId};
 
 /// A byte range of one pad stream. Ranges are the ledger's unit of account
 /// (09 §3: "stream_id, bit ranges, timestamps, purpose, destination").
@@ -1237,7 +1237,7 @@ impl CertChain {
         witness_a: WitnessId,
         witness_b: WitnessId,
     ) -> Result<&DestructionCert, DestructionError> {
-        let slice = self.audit_pad.take(16).ok_or(DestructionError::AuditPadExhausted)?;
+        let mut slice = self.audit_pad.take(16).ok_or(DestructionError::AuditPadExhausted)?;
         let mut pad = [0u8; 16];
         pad.copy_from_slice(&slice.bytes);
         let prev_link = self
@@ -1257,6 +1257,13 @@ impl CertChain {
             self.audit_key,
             Tag(pad),
         )?;
+        // Erase this append's working copies of the one-time audit pad
+        // slice — the slice was never erased here before the CT audit
+        // (finding CT-4): the PadSlice and the stack copy both went to
+        // the heap/stack un-zeroed. The certificate's own `pad` field is
+        // the shared artifact and travels by design.
+        erase_bytes(&mut pad);
+        slice.erase();
         self.certs.push(cert);
         Ok(self.certs.last().expect("just pushed"))
     }

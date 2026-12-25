@@ -12,7 +12,7 @@ use core::fmt;
 use t3s_core::carve::SessionCarve;
 use t3s_core::encrypt::OtpCryptor;
 use t3s_core::mac::{message_blocks, Direction, SessionMac};
-use t3s_core::pad::{PadStream, StreamId};
+use t3s_core::pad::{erase_bytes, PadStream, StreamId};
 
 use crate::wire::{decode_frame, encode_frame, Frame, FrameType, WireError};
 
@@ -637,17 +637,23 @@ impl Session {
         }
     }
 
-    /// Sign with the next slice of THIS side's audit half.
+    /// Sign with the next slice of THIS side's audit half. Both the
+    /// carved slice and the stack copy of the pad bytes are erased after
+    /// use (the audit paths initially left the stack copy live — CT
+    /// audit finding CT-3).
     pub(crate) fn audit_sign(&mut self, blocks: &[t3s_core::field::FieldElem]) -> Option<t3s_core::mac::Tag> {
         let mut pad = self.my_audit.take(TAG_BYTES_PER_MESSAGE)?;
         let mut p = [0u8; 16];
         p.copy_from_slice(&pad.bytes);
         pad.erase();
-        Some(self.audit_key().sign_folded(blocks, t3s_core::mac::Tag(p)))
+        let tag = self.audit_key().sign_folded(blocks, t3s_core::mac::Tag(p));
+        erase_bytes(&mut p);
+        Some(tag)
     }
 
     /// Verify with the next slice of the PEER's audit half. The slice burns
-    /// either way (same one-time discipline as data tags).
+    /// either way (same one-time discipline as data tags); the stack pad
+    /// copy is erased exactly as in [`Session::audit_sign`].
     pub(crate) fn audit_verify(
         &mut self,
         blocks: &[t3s_core::field::FieldElem],
@@ -657,7 +663,9 @@ impl Session {
         let mut p = [0u8; 16];
         p.copy_from_slice(&pad.bytes);
         pad.erase();
-        Some(self.audit_key().verify_folded(blocks, t3s_core::mac::Tag(p), tag))
+        let ok = self.audit_key().verify_folded(blocks, t3s_core::mac::Tag(p), tag);
+        erase_bytes(&mut p);
+        Some(ok)
     }
 
     // ---- pub(crate) seams for the resync protocol (crate::resync) ----
