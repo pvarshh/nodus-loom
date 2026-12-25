@@ -336,7 +336,10 @@ impl Default for EventLogStore {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::ledger::{ByteRange, EventKind, LedgerEvent};
+    use crate::ledger::{
+        ByteRange, ConservationError, EventKind, HolderCounters, HolderLedger, IssuerCounters,
+        IssuerLedger, LedgerEvent, WriteOffReason,
+    };
     use crate::EndpointTag;
     use t3s_core::pad::StreamId;
 
@@ -440,5 +443,69 @@ mod tests {
             decode_log(&gapped_bytes),
             Err(LogCodecError::SeqGap { got: 3, expected: 2 })
         ));
+    }
+
+    #[test]
+    fn replay_refuses_unrepresentable_ranges() {
+        // Fuzzer-found (campaign 12-25): a corrupted log whose range end
+        // (base + len) overflows u64 must be a clean conservation error in
+        // replay — never a panic (debug) and never a silent wrap (release,
+        // which would corrupt the conservation identity).
+        let bytes =
+            encode_log(&[ev(1, EventKind::Issued { range: ByteRange::new(u64::MAX - 1, 3) })]);
+        let events = decode_log(&bytes).expect("codec-level framing is fine");
+        assert!(matches!(
+            IssuerLedger::replay(StreamId([3; 16]), &events),
+            Err(ConservationError::RangeOverflow(_))
+        ));
+        // Holder-reachable form: a consumption record with the same poison.
+        let bytes =
+            encode_log(&[ev(1, EventKind::Consumed { range: ByteRange::new(u64::MAX - 1, 3) })]);
+        let events = decode_log(&bytes).expect("codec-level framing is fine");
+        assert!(matches!(
+            HolderLedger::replay(StreamId([3; 16]), &events),
+            Err(ConservationError::RangeOverflow(_))
+        ));
+    }
+
+    #[test]
+    fn replay_survives_seq_space_edge() {
+        // Fuzzer-found: a dispatch seq at u64::MAX made `prev + 1` overflow
+        // on the NEXT dispatch. Saturating keeps the no-skip guard (vacuous
+        // at the top of the seq space) and replay stays panic-free.
+        let log = vec![
+            ev(1, EventKind::Issued { range: ByteRange::new(0, 64) }),
+            ev(
+                2,
+                EventKind::Dispatched {
+                    range: ByteRange::new(0, 16),
+                    to: EndpointTag([1; 8]),
+                    seq: u64::MAX,
+                    epoch: 0,
+                },
+            ),
+            ev(
+                3,
+                EventKind::Dispatched {
+                    range: ByteRange::new(16, 16),
+                    to: EndpointTag([1; 8]),
+                    seq: 5,
+                    epoch: 0,
+                },
+            ),
+        ];
+        let bytes = encode_log(&log);
+        let events = decode_log(&bytes).expect("codec-level framing is fine");
+        assert!(IssuerLedger::replay(StreamId([3; 16]), &events).is_ok());
+    }
+
+    #[test]
+    fn conservation_holds_never_overflows() {
+        // The public identity check takes arbitrary counters; a sum past
+        // u64::MAX must report broken, not panic.
+        let counters = IssuerCounters { issued: u64::MAX, acked: u64::MAX, outstanding: u64::MAX, written_off: u64::MAX, destroyed: 0 };
+        assert!(!counters.conservation_holds());
+        let counters = HolderCounters { received: u64::MAX, consumed: u64::MAX, reserved: u64::MAX, destroyed: u64::MAX };
+        assert!(!counters.conservation_holds());
     }
 }
