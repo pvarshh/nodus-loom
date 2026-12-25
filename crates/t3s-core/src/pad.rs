@@ -64,18 +64,28 @@ impl PadSlice {
     /// Overwrite the handed-out copy with zeros (software erasure; the
     /// hardware-erasure premise is unchanged — see the crate erasure note).
     pub fn erase(&mut self) {
-        for b in self.bytes.iter_mut() {
-            *b = 0;
-        }
+        erase_bytes(&mut self.bytes);
     }
 }
 
 /// Overwrite any pad-derived buffer with zeros (stack temporaries, sinks).
 /// The crate's one erasure primitive: ordinary stores, no fixed addresses.
+///
+/// The trailing [`core::hint::black_box`] is load-bearing: without it the
+/// optimizer legally deletes the zeroing stores at every call site where
+/// the buffer is dead afterward (a stack temp about to go out of scope, a
+/// heap slice dropped right after) — the CT audit found exactly that in
+/// the release binary of every such site (`SessionMac::sign`/`verify`,
+/// `SessionCarve::session_mac`, `PadStream::drop`). Passing the buffer
+/// through the opaque barrier makes the stores observable, and the
+/// disassembly check in docs/constant-time-audit.md pins that they
+/// survive at rustc 1.99.0 -O. Erasure that the optimizer is free to
+/// delete is not erasure.
 pub fn erase_bytes(buf: &mut [u8]) {
     for b in buf.iter_mut() {
         *b = 0;
     }
+    core::hint::black_box(buf);
 }
 
 /// A delivered pad stream under monotone consumption.
@@ -100,9 +110,12 @@ pub struct PadStream {
 
 impl Drop for PadStream {
     fn drop(&mut self) {
-        for b in self.buf.iter_mut() {
-            *b = 0;
-        }
+        // Erase everything still unconsumed. The black_box inside
+        // erase_bytes is what makes this real: drop glue deallocates the
+        // buffer immediately after, and without the barrier the optimizer
+        // deletes these stores entirely (the CT audit found the zeroing
+        // gone from the release drop glue).
+        erase_bytes(&mut self.buf);
     }
 }
 
@@ -142,11 +155,10 @@ impl PadStream {
         if self.remaining() < len as u64 {
             return None;
         }
+        let end = start + len;
         let mut out = Vec::with_capacity(len);
-        for i in 0..len {
-            out.push(self.buf[start + i]);
-            self.buf[start + i] = 0;
-        }
+        out.extend_from_slice(&self.buf[start..end]);
+        erase_bytes(&mut self.buf[start..end]);
         self.next += len as u64;
         self.erased_so_far += len as u64;
         Some(PadSlice { offset: start as u64, bytes: out.into_boxed_slice() })
@@ -181,9 +193,7 @@ impl PadStream {
         for (d, p) in tail.iter_mut().zip(pad_tail) {
             *d ^= *p;
         }
-        for b in &mut self.buf[start..start + len] {
-            *b = 0;
-        }
+        erase_bytes(&mut self.buf[start..start + len]);
         self.next += len as u64;
         self.erased_so_far += len as u64;
         Some(())
@@ -244,5 +254,20 @@ mod tests {
         assert!(s.xor_into(&mut data).is_none());
         assert!(data.iter().all(|&b| b == 0xaa), "failed carve must not partially consume");
         assert_eq!(s.next_offset(), 0);
+    }
+
+    /// Erasure contract: every erase primitive leaves zeros. (That the
+    /// stores survive optimization is pinned by the disassembly check in
+    /// docs/constant-time-audit.md — dead-store elimination, the defect
+    /// this file's black_box barrier fixes, is invisible to runtime tests
+    /// by construction.)
+    #[test]
+    fn erase_primitives_zero_their_buffers() {
+        let mut buf: Vec<u8> = (0..64).map(|i| i as u8 ^ 0x5a).collect();
+        erase_bytes(&mut buf);
+        assert!(buf.iter().all(|&b| b == 0), "erase_bytes must zero");
+        let mut slice = PadSlice { offset: 7, bytes: alloc::vec![0xff; 96].into_boxed_slice() };
+        slice.erase();
+        assert!(slice.bytes.iter().all(|&b| b == 0), "PadSlice::erase must zero");
     }
 }
