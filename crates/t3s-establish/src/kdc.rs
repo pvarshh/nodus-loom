@@ -855,3 +855,10 @@ pub fn opposite(d: t3s_core::mac::Direction) -> t3s_core::mac::Direction {
         t3s_core::mac::Direction::Recv => t3s_core::mac::Direction::Send,
     }
 }
+
+// Kani bounded proofs for finish_blocks (harness source in docs/kani/;
+// see docs/kani-report.md). Declared inside module `kdc` so the private
+// finish_blocks is reachable via super. cfg(kani): compiled only by `cargo kani`.
+#[cfg(kani)]
+#[path = "../../../docs/kani/establish_proofs.rs"]
+mod kani_finish_proofs;

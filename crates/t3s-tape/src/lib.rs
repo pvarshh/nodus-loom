@@ -95,3 +95,9 @@ pub struct WitnessId(pub [u8; 8]);
 /// Endpoint tag on a delivery (who the range was shipped to / acked from).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
 pub struct EndpointTag(pub [u8; 8]);
+
+// Kani bounded proofs (harness sources live in docs/kani/; see kani-report.md).
+// cfg(kani): compiled only by `cargo kani` — ordinary builds/tests never see these.
+#[cfg(kani)]
+#[path = "../../../docs/kani/tape_proofs.rs"]
+mod kani_tape_proofs;

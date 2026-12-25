@@ -90,3 +90,9 @@ pub mod mac;
 pub mod pad;
 
 pub use pad::StreamId;
+
+// Kani bounded proofs (harness sources live in docs/kani/; see kani-report.md).
+// cfg(kani): compiled only by `cargo kani` — ordinary builds/tests never see these.
+#[cfg(kani)]
+#[path = "../../../docs/kani/core_proofs.rs"]
+mod kani_core_proofs;
