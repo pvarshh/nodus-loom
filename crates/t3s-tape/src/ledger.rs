@@ -26,8 +26,13 @@ impl ByteRange {
         ByteRange { base, len }
     }
 
+    /// The exclusive end. Saturating: a range whose `base + len` overflows
+    /// u64 cannot exist in a real pad stream, and the ledger must never
+    /// panic on hostile bytes (a corrupted log reaches replay directly) —
+    /// geometry stays total here, and `ConservationError::RangeOverflow`
+    /// rejects such ranges at apply time before any accounting runs.
     pub fn end(&self) -> u64 {
-        self.base + self.len
+        self.base.saturating_add(self.len)
     }
 
     pub fn overlaps(&self, other: &ByteRange) -> bool {
@@ -124,9 +129,14 @@ pub struct IssuerCounters {
 }
 
 impl IssuerCounters {
-    /// F-05's conservation identity, issuer form.
+    /// F-05's conservation identity, issuer form. Checked: the public API
+    /// accepts arbitrary counters, and a sum that overflows u64 is itself
+    /// evidence the identity cannot hold.
     pub fn conservation_holds(&self) -> bool {
-        self.issued == self.acked + self.outstanding + self.written_off
+        match self.acked.checked_add(self.outstanding).and_then(|s| s.checked_add(self.written_off)) {
+            Some(rhs) => self.issued == rhs,
+            None => false,
+        }
     }
 }
 
@@ -141,8 +151,12 @@ pub struct HolderCounters {
 }
 
 impl HolderCounters {
+    /// F-05's conservation identity, holder form (checked, as issuer-side).
     pub fn conservation_holds(&self) -> bool {
-        self.received == self.consumed + self.reserved + self.destroyed
+        match self.consumed.checked_add(self.reserved).and_then(|s| s.checked_add(self.destroyed)) {
+            Some(rhs) => self.received == rhs,
+            None => false,
+        }
     }
 }
 
@@ -491,6 +505,37 @@ pub struct IssuerLedger {
     superseded: bool,
 }
 
+/// Reject any event carrying a range whose end is not representable — the
+/// first line of both ledgers' `apply`. A live ledger can never mint one
+/// (ranges index real pad streams), so seeing one means hostile log bytes
+/// or a hostile caller. Refusing here keeps the accounting exact: with
+/// every stored range's end representable and the range sets disjoint, no
+/// counter can exceed u64::MAX, so the plain `+`/`-` updates below cannot
+/// overflow (the fuzzer-found crash this guards).
+fn check_representable(kind: &EventKind) -> Result<(), ConservationError> {
+    match kind {
+        EventKind::Issued { range }
+        | EventKind::Dispatched { range, .. }
+        | EventKind::DeliveryAcked { range, .. }
+        | EventKind::Consumed { range }
+        | EventKind::ConsumedAt { range, .. }
+        | EventKind::WrittenOff { range, .. }
+        | EventKind::Destroyed { range, .. } => {
+            if range.base.checked_add(range.len).is_none() {
+                return Err(ConservationError::RangeOverflow(*range));
+            }
+            Ok(())
+        }
+        EventKind::Resynced { burned, .. } => {
+            if burned.base.checked_add(burned.len).is_none() {
+                return Err(ConservationError::RangeOverflow(*burned));
+            }
+            Ok(())
+        }
+        EventKind::Superseded { .. } => Ok(()),
+    }
+}
+
 impl IssuerLedger {
     pub fn new(stream: StreamId) -> IssuerLedger {
         IssuerLedger {
@@ -594,6 +639,7 @@ impl IssuerLedger {
     /// the public operations share this path, so a replayed log satisfies
     /// exactly the guards the live ledger enforced when it recorded it.
     fn apply(&mut self, kind: &EventKind) -> Result<(), ConservationError> {
+        check_representable(kind)?;
         match kind {
             EventKind::Issued { range } => {
                 if self.superseded {
@@ -617,11 +663,15 @@ impl IssuerLedger {
                 }
                 let prev = self.dispatch_seq.iter().find(|(t, _)| t == to).map(|(_, s)| *s);
                 if let Some(prev) = prev {
-                    if *seq > prev + 1 {
+                    // Saturating at the top of the seq space: past u64::MAX
+                    // no seq can skip ahead, so the guard is vacuous there
+                    // (and `prev + 1` would panic on hostile log bytes).
+                    let expected_at_most = prev.saturating_add(1);
+                    if *seq > expected_at_most {
                         return Err(ConservationError::DispatchSeqGap {
                             to: *to,
                             seq: *seq,
-                            expected_at_most: prev + 1,
+                            expected_at_most,
                         });
                     }
                 }
@@ -944,6 +994,7 @@ impl HolderLedger {
 
     /// The state transition behind one event (see `IssuerLedger::apply`).
     fn apply(&mut self, kind: &EventKind) -> Result<(), ConservationError> {
+        check_representable(kind)?;
         match kind {
             EventKind::DeliveryAcked { range, from, seq } => {
                 if self.superseded {
@@ -956,8 +1007,13 @@ impl HolderLedger {
                     });
                 }
                 match self.acked_seq.iter().find(|(t, _)| t == from) {
-                    Some(slot) if *seq != slot.1 + 1 => {
-                        return Err(ConservationError::AckSeqMismatch { got: *seq, expected: slot.1 + 1 });
+                    // Saturating at the top of the seq space (a hostile log
+                    // can carry seq u64::MAX; `slot.1 + 1` would panic).
+                    Some(slot) => {
+                        let expected = slot.1.saturating_add(1);
+                        if *seq != expected {
+                            return Err(ConservationError::AckSeqMismatch { got: *seq, expected });
+                        }
                     }
                     None if *seq != 1 => {
                         return Err(ConservationError::AckSeqMismatch { got: *seq, expected: 1 });
@@ -1305,6 +1361,12 @@ pub enum ConservationError {
     OverlappingConsume(ByteRange),
     UnknownRange(ByteRange),
     RangeNotOutstanding(ByteRange),
+    /// A range whose end is not representable (`base + len` overflows u64):
+    /// hostile log bytes or a hostile live call. Refused before any
+    /// accounting — disjoint, representable ranges are exactly what bounds
+    /// every counter by u64::MAX and keeps the arithmetic below
+    /// overflow-free.
+    RangeOverflow(ByteRange),
     DoubleAck(ByteRange),
     DoubleCustody(ByteRange),
     DispatchSeqGap { to: EndpointTag, seq: u64, expected_at_most: u64 },
@@ -1357,6 +1419,9 @@ impl fmt::Display for ConservationError {
             ConservationError::OverlappingConsume(r) => write!(f, "overlapping consume at {}", r),
             ConservationError::UnknownRange(r) => write!(f, "range {} was never issued", r),
             ConservationError::RangeNotOutstanding(r) => write!(f, "range {} not outstanding", r),
+            ConservationError::RangeOverflow(r) => {
+                write!(f, "range {} end not representable (base + len overflows u64)", r)
+            }
             ConservationError::DoubleAck(r) => write!(f, "double ack for {}", r),
             ConservationError::DoubleCustody(r) => write!(f, "double custody for {}", r),
             ConservationError::DispatchSeqGap { seq, expected_at_most, .. } => {
