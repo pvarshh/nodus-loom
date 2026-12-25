@@ -210,6 +210,18 @@ fn pad_to_tag(bytes: &[u8]) -> Tag {
     Tag(bytes.as_ref().try_into().expect("16-byte MAC pad"))
 }
 
+/// The node's ACTIVE tape toward `endpoint`: the newest commission
+/// (re-commission on exhaustion is the designed flow — IMPL-NOTES row
+/// 184: 16 REQ slots per tape, then re-commission). An older tape stays
+/// in the list with its ledger for the audit trail, but it is retired:
+/// the endpoint's side replaced its copy at the same commission
+/// (`FederatedSpan::commission` inserts a fresh tape vec), so signing
+/// and verifying must pair the newest with the newest or the two sides
+/// diverge and every later exchange fails. Found by the RESE-31
+/// semantic fuzz gate (re-commissioned endpoint: the KDC kept using the
+/// stale tape's key and pads while the endpoint used the new ones).
+
+
 /// One federation member.
 pub struct KdcNode {
     pub id: KdcId,
@@ -219,6 +231,26 @@ pub struct KdcNode {
 }
 
 impl KdcNode {
+    /// The node's ACTIVE tape toward `endpoint`: the newest commission
+    /// (re-commission on exhaustion is the designed flow — IMPL-NOTES row
+    /// 184: 16 REQ slots per tape, then re-commission). An older tape
+    /// stays in the list with its ledger for the audit trail, but it is
+    /// retired: the endpoint's side replaced its copy at the same
+    /// commission (`FederatedSpan::commission` inserts a fresh tape
+    /// vec), so signing and verifying must pair newest with newest or
+    /// the two sides diverge and every later exchange fails. Found by
+    /// the RESE-31 semantic fuzz gate (re-commissioned endpoint: the
+    /// KDC kept using the stale tape's key and pads while the endpoint
+    /// used the new ones).
+    fn active_tape(&mut self, endpoint: EndpointTag) -> Result<&mut KdcTape, crate::span::SpanError> {
+        let id = self.id;
+        self.tapes
+            .iter_mut()
+            .rev()
+            .find(|t| t.endpoint == endpoint)
+            .ok_or(crate::span::SpanError::NoTape(id, endpoint))
+    }
+
     pub fn new(id: KdcId, source: Box<dyn KeySource>) -> KdcNode {
         KdcNode {
             id,
@@ -300,11 +332,7 @@ impl KdcNode {
         preimage: &[u8],
         tag: &Tag,
     ) -> Result<bool, crate::span::SpanError> {
-        let tape = self
-            .tapes
-            .iter_mut()
-            .find(|t| t.endpoint == endpoint)
-            .ok_or(crate::span::SpanError::NoTape(self.id, endpoint))?;
+        let tape = self.active_tape(endpoint)?;
         let mut pad = tape
             .req_pads
             .take(TAPE_REQ_TAG_BYTES)
@@ -325,11 +353,8 @@ impl KdcNode {
         endpoint: EndpointTag,
         share: &[u8],
     ) -> Result<MaskedShare, crate::span::SpanError> {
-        let tape = self
-            .tapes
-            .iter_mut()
-            .find(|t| t.endpoint == endpoint)
-            .ok_or(crate::span::SpanError::NoTape(self.id, endpoint))?;
+        let node_id = self.id;
+        let tape = self.active_tape(endpoint)?;
         // Positional consume: 16 tag bytes, then |share| mask bytes.
         let mut tag_pad = tape
             .delivery_pads
@@ -364,34 +389,14 @@ impl KdcNode {
         );
         let seq = tape.next_seq;
         tape.next_seq += 1;
-        tape.ledger
-            .dispatch(range, endpoint, seq, 0)
-            .map_err(crate::span::SpanError::Ledger)?;
-        Ok(MaskedShare {
-            from: self.id,
-            to: endpoint,
-            stream: tape.stream,
-            base,
-            masked,
-            tag,
-        })
+        tape.ledger.dispatch(range, endpoint, seq, 0).map_err(crate::span::SpanError::Ledger)?;
+        Ok(MaskedShare { from: node_id, to: endpoint, stream: tape.stream, base, masked, tag })
     }
 
     /// The issuer-side ACK: custody of the delivery range moves.
-    pub fn ack_delivery(
-        &mut self,
-        endpoint: EndpointTag,
-        share: &MaskedShare,
-    ) -> Result<(), crate::span::SpanError> {
-        let tape = self
-            .tapes
-            .iter_mut()
-            .find(|t| t.endpoint == endpoint)
-            .ok_or(crate::span::SpanError::NoTape(self.id, endpoint))?;
-        let range = ByteRange::new(
-            share.base - TAPE_REQ_TAG_BYTES as u64,
-            TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64,
-        );
+    pub fn ack_delivery(&mut self, endpoint: EndpointTag, share: &MaskedShare) -> Result<(), crate::span::SpanError> {
+        let tape = self.active_tape(endpoint)?;
+        let range = ByteRange::new(share.base - TAPE_REQ_TAG_BYTES as u64, TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64);
         let seq = tape.next_ack_seq;
         tape.next_ack_seq += 1;
         tape.ledger
@@ -457,8 +462,13 @@ impl KdcNode {
     }
 
     fn bridge_with(&mut self, peer: KdcId) -> Result<&mut BridgeTape, crate::span::SpanError> {
+        // Newest commission is the active bridge (re-commission on
+        // exhaustion — IMPL-NOTES row 184): an older bridge stays in the
+        // list with its ledger, but the peer's installed copy is the
+        // newest one, so the lockstep pairing is newest-to-newest.
         self.bridges
             .iter_mut()
+            .rev()
             .find(|b| b.peer == peer)
             .ok_or(crate::span::SpanError::NoBridgeTape(self.id, peer))
     }
@@ -490,7 +500,7 @@ impl KdcNode {
     /// `endpoint`. The delivered-key-absence argument lives in the tests
     /// (delivered material + ledger surface), not in any byte readback.
     pub fn tape_audit(&self, endpoint: EndpointTag) -> Option<TapeAudit> {
-        let tape = self.tapes.iter().find(|t| t.endpoint == endpoint)?;
+        let tape = self.tapes.iter().rev().find(|t| t.endpoint == endpoint)?;
         Some(TapeAudit {
             req_pads_remaining: tape.req_pads_remaining(),
             delivery_bytes_remaining: tape.delivery_pads.remaining(),
