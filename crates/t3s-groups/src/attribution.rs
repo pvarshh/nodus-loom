@@ -49,9 +49,13 @@ use crate::field::{ct_eq, fold_at_key, message_blocks, Field2_128, TAG_LEN};
 use crate::{erase_bytes, GroupError, MemberId};
 use alloc::vec::Vec;
 
+/// The per-pair hash key head at the start of every attribution block
+/// (32 bytes: `a ‖ b` big-endian); the one-time tag pads begin after it.
+pub const ATTR_KEY_HEAD: usize = 32;
+
 /// The smallest useful attribution block: the 32-byte per-pair hash key head
 /// plus one tag.
-pub const ATTR_BLOCK_MIN: usize = 32 + TAG_LEN;
+pub const ATTR_BLOCK_MIN: usize = ATTR_KEY_HEAD + TAG_LEN;
 
 /// The `n × n` per-sender/per-recipient pad grid for ONE delivery epoch.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -145,11 +149,16 @@ impl AttributionPads {
         recipient: MemberId,
         counter: u64,
     ) -> Option<[u8; TAG_LEN]> {
-        let (start, end) = self.block_range(sender, recipient)?;
+        let (block_start, end) = self.block_range(sender, recipient)?;
+        // The pads begin AFTER the block's per-pair key head (RESE-32's
+        // 48-byte layout); RESE-33's checked arithmetic below is written
+        // against that base (merge resolution — the auto-merge had kept the
+        // pre-keying base and the pads overlapped the key bytes).
+        let base = block_start + ATTR_KEY_HEAD;
         // Fully checked (review-systems R-8, as `GroupTagpads::pad_at`): a
         // counter near usize::MAX / TAG_LEN is an exhaustion, never an
         // overflowing add that wraps back into the grid.
-        let off = start.checked_add((counter as usize).checked_mul(TAG_LEN)?)?;
+        let off = base.checked_add((counter as usize).checked_mul(TAG_LEN)?)?;
         if off.checked_add(TAG_LEN)? > end {
             return None;
         }
@@ -315,7 +324,7 @@ mod review_systems_tests {
     #[test]
     fn huge_counters_are_exhaustion_not_a_release_wrap() {
         // review-systems R-8, grid form (see GroupTagpads' twin test).
-        let pads = AttributionPads::carve(0, &material(2 * 2 * 32), &[m(1), m(2)]).unwrap();
+        let pads = AttributionPads::carve(0, &material(2 * 2 * ATTR_BLOCK_MIN), &[m(1), m(2)]).unwrap();
         let huge = (usize::MAX / TAG_LEN) as u64;
         assert!(pads.pad_at(m(1), m(2), huge).is_none(), "huge counter is exhaustion");
         assert!(pads.pad_at(m(1), m(2), u64::MAX).is_none());
