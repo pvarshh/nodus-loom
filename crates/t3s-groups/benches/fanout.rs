@@ -109,7 +109,7 @@ fn membership_mac_tag(n: u64) -> f64 {
 
 fn attribution_layout(n: u64) -> f64 {
     let ms = members(n);
-    let per_block = 32usize;
+    let per_block = 48usize;
     let total = (ms.len() as u64 * ms.len() as u64 * per_block as u64) as usize;
     let material: Vec<u8> = (0..total).map(|i| (i * 13 % 251) as u8).collect();
     best_of_us(10, || {

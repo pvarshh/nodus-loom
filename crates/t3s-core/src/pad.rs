@@ -4,7 +4,9 @@
 //! carving*. A [`PadStream`] owns a delivered pad and hands out bytes strictly
 //! in order; every byte handed out is erased from the internal buffer at the
 //! moment it is handed out (erase-after-consume, 09 §2 item 5), and every
-//! returned slice is zeroized on drop.
+//! handed-out slice must be zeroized by its consumer before it drops
+//! ([`PadSlice::erase`] — `Drop` cannot do it: both endpoints of the
+//! workspace move `bytes` into fresh streams).
 //!
 //! Invariants enforced here by construction, mirrored as property tests in
 //! `t3s-transport` and asserted by the TLC-verified machine's names:
@@ -230,6 +232,22 @@ mod tests {
         assert_eq!(s.remaining(), 0);
         assert!(s.take(1).is_none(), "exhaustion must refuse, not wrap");
         assert!(s.take(0).is_some(), "a zero-length carve at the end is a no-op");
+    }
+
+    /// The take contract the carve's key guard rests on: `Some` always
+    /// carries EXACTLY `len` bytes (never fewer). `SessionCarve::session_mac`'s
+    /// short-key guard is unreachable because of this — the test pins the
+    /// contract so a future `take` change cannot silently reopen the
+    /// un-erased key-material path the erasure review closed.
+    #[test]
+    fn take_returns_exactly_len_bytes() {
+        let mut s = pad(200); // 0+1+15+16+31+32+64 = 159 must all fit
+        for len in [0usize, 1, 15, 16, 31, 32, 64] {
+            let mut slice = s.take(len).expect("fits");
+            assert_eq!(slice.bytes.len(), len, "take({len}) must return exactly {len} bytes");
+            slice.erase();
+        }
+        assert_eq!(s.remaining(), 41, "159 of 200 consumed");
     }
 
     #[test]

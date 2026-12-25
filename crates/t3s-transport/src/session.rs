@@ -264,6 +264,11 @@ pub enum SessionError {
     /// A tier announce tried to move UP the ladder. Labels move down loudly
     /// (15 §6); moving up is an establishment act, not an in-session one.
     TierNotADowngrade { got: u8, current: u8 },
+    /// The payload cannot fit wire v0 (header u16 pay_len + the link's
+    /// 64 KiB frame cap). Refused BEFORE any slot or pad is consumed: an
+    /// oversized send would burn a message slot, OTP and tag pad on a frame
+    /// every peer must reject, desyncing the session into a resync.
+    PayloadTooLong { got: usize, max: usize },
 }
 
 impl fmt::Display for SessionError {
@@ -280,6 +285,7 @@ impl fmt::Display for SessionError {
             SessionError::BadResyncPayload => write!(f, "resync payload did not parse (28-byte block expected)"),
             SessionError::TierOutOfRange { got } => write!(f, "tier byte {} outside the ladder (0..=4)", got),
             SessionError::TierNotADowngrade { got, current } => write!(f, "tier announce {} is not a downgrade of {}", got, current),
+            SessionError::PayloadTooLong { got, max } => write!(f, "payload {} exceeds the wire v0 record cap {} B", got, max),
         }
     }
 }
@@ -447,6 +453,14 @@ impl Session {
 
     /// Send one record. Returns the framed wire bytes ready for the link.
     pub fn send_record(&mut self, payload: &[u8], protection: Protection) -> Result<Vec<u8>, SessionError> {
+        // Wire v0 record cap: the header's u16 pay_len and the link's 64 KiB
+        // frame must both hold the payload. Enforced BEFORE consume_slot —
+        // the slot, the OTP pad, and the tag pad are consumed together with
+        // the seq, and a frame the peer must reject would strand them.
+        let max_payload = crate::link::MAX_FRAME - crate::wire::HEADER_LEN - crate::wire::TAG_LEN;
+        if payload.len() > max_payload {
+            return Err(SessionError::PayloadTooLong { got: payload.len(), max: max_payload });
+        }
         let seq = self.send.consume_slot()?;
         let mut frame = Frame {
             frame_type: FrameType::Data,

@@ -178,7 +178,11 @@ fn tag_from_pad(mut pad: PadSlice) -> Tag {
 fn pad_for_share(stream: &mut PadStream, share_slot: usize) -> Option<PadSlice> {
     let target = 16 * share_slot as u64;
     while stream.next_offset() < target {
-        stream.take(16).map(|_| ())?; // burn: the gap's pads are never reused
+        // Burn: the gap's pads are never reused. The slice is erased before
+        // it drops — `PadSlice` has no `Drop`, so a bare `map(|_| ())` left
+        // burned pad material in freed heap (erasure review, same class as
+        // `SessionMac::burn`).
+        stream.take(16).map(|mut gap| gap.erase())?;
     }
     if stream.next_offset() != target {
         return None;

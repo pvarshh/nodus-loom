@@ -232,8 +232,30 @@ impl SessionMac {
     /// Burn `bytes` of pad (resync: the gap is aligned forward and the pad
     /// is destroyed, never re-served — 15 §4's halt-and-resync). The burned
     /// bytes are erased exactly as consumed ones are.
+    ///
+    /// The slice must be erased BEFORE it drops: `PadSlice` has no `Drop`
+    /// (its bytes are legitimately moved into fresh streams elsewhere), so a
+    /// bare `take(bytes).map(|_| ())` left every burned slice in freed heap
+    /// un-zeroed — reachable on every real resync with a gap (the erasure
+    /// review found this sibling of the sign/verify CT findings).
     pub fn burn(&mut self, bytes: usize) -> Option<()> {
-        self.tagpad.take(bytes).map(|_| ())
+        self.tagpad.take(bytes).map(|mut slice| {
+            slice.erase();
+        })
+    }
+
+    /// Take the remaining tagpad stream back out of this MAC.
+    ///
+    /// [`crate::carve::SessionCarve::session_mac`] moves the direction's
+    /// whole remaining tagpad into the `SessionMac` it returns (the carve is
+    /// left holding an empty placeholder). A caller that signs a few proofs
+    /// and then needs the carve to keep working — `mutual_finish` returning
+    /// sessions the transport can open — must hand the stream back before
+    /// dropping this value: dropping it erases everything left
+    /// (`PadStream::drop`), which is exactly what stranded the
+    /// `establish_pair` carves (review-crypto finding).
+    pub fn into_tagpad(self) -> PadStream {
+        self.tagpad
     }
 }
 

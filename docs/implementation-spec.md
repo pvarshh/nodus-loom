@@ -44,10 +44,12 @@ still zero derivation):
 * `AffineKey` — `h_(a,b)(m) = a·m ⊕ b` over GF(2^128). The exact family Lean
   proved strongly universal with one-transcript substitution forgery ≤ 1/q =
   **2^-128** (`affineFamily_key_unique`, `affineFamily_substitution`).
-* Multi-block messages are folded Horner-style at the field generator `x`
-  (`sign_folded`); the polynomial workhorse `PolyMac` carries the
-  `polyFamily_substitution_ratio` bound ≤ n/q — at the transport cap
-  n ≤ 2^20 blocks, ≤ **2^-108**.
+* Multi-block messages are folded Horner-style AT THE SECRET KEY ELEMENT
+  (`sign_folded` evaluates the blocks as a polynomial at `a`, then masks by
+  `b`); a fixed public fold point is a probability-1 forgery — the wave-1
+  audit's finding, fixed in `t3s-core` and mirrored in `t3s-groups`. The
+  polynomial workhorse `PolyMac` carries the `polyFamily_substitution_ratio`
+  bound ≤ n/q — at the transport cap n ≤ 2^20 blocks, ≤ **2^-108**.
 * Message encoding is injective by construction: `message_blocks` prefixes
   the payload length as block 0 (zero-padding alone would be ambiguous; the
   wire header's length field is inside the MAC'd region as well).
