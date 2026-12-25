@@ -321,3 +321,35 @@ mod tests {
         assert_ne!(t1, t2);
     }
 }
+
+#[cfg(test)]
+mod review_systems_tests {
+    use super::*;
+
+    fn m(i: u8) -> MemberId {
+        MemberId([i; 4])
+    }
+
+    fn material(len: usize) -> Vec<u8> {
+        (0..len).map(|i| (i as u8).wrapping_mul(31).wrapping_add(7)).collect()
+    }
+
+    #[test]
+    fn huge_counters_are_exhaustion_not_a_release_wrap() {
+        // review-systems R-8: the old unchecked `start + KEY_LEN + counter*16`
+        // wrapped in release builds for counters near usize::MAX / TAG_LEN,
+        // mapping back INTO the slice (serving the key bytes as a "pad" and
+        // bypassing exhaustion). Checked arithmetic must refuse — in BOTH
+        // profiles, which this test pins (it panics on the old debug build
+        // and mis-verifies on the old release build).
+        let mut pads = GroupTagpads::carve(0, &material(2 * 64), &[m(1), m(2)]).unwrap();
+        let huge = (usize::MAX / TAG_LEN) as u64;
+        assert!(pads.pad_at(m(1), huge).is_none(), "huge counter is exhaustion");
+        assert!(pads.pad_at(m(1), u64::MAX).is_none());
+        // tag() surfaces the same refusal as the documented exhaustion error.
+        assert!(matches!(
+            pads.tag(m(1), huge, b"x"),
+            Err(GroupError::TagpadExhausted { member, epoch: 0 }) if member == m(1)
+        ));
+    }
+}

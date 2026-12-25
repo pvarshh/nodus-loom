@@ -392,6 +392,10 @@ fn main() {
                     }
                 }
                 msg::ESTABLISHED => {
+                    if payload.len() < 16 {
+                        eprintln!("[{name}] malformed ESTABLISHED — ignored");
+                        continue;
+                    }
                     let session_id = StreamId(payload[..16].try_into().expect("16"));
                     let members = *payload.get(16).unwrap_or(&3) as usize;
                     established = Some((session_id, members));

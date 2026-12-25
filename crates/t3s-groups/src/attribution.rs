@@ -214,3 +214,25 @@ mod tests {
         }
     }
 }
+
+#[cfg(test)]
+mod review_systems_tests {
+    use super::*;
+
+    fn m(i: u8) -> MemberId {
+        MemberId([i; 4])
+    }
+
+    fn material(len: usize) -> Vec<u8> {
+        (0..len).map(|i| (i as u8).wrapping_mul(13).wrapping_add(5)).collect()
+    }
+
+    #[test]
+    fn huge_counters_are_exhaustion_not_a_release_wrap() {
+        // review-systems R-8, grid form (see GroupTagpads' twin test).
+        let pads = AttributionPads::carve(0, &material(2 * 2 * 32), &[m(1), m(2)]).unwrap();
+        let huge = (usize::MAX / TAG_LEN) as u64;
+        assert!(pads.pad_at(m(1), m(2), huge).is_none(), "huge counter is exhaustion");
+        assert!(pads.pad_at(m(1), m(2), u64::MAX).is_none());
+    }
+}
