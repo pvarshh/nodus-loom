@@ -19,10 +19,10 @@ Lean-proved affine/poly WC-MAC family over GF(2^128), positional carving,
 double-entry ledgers with a runtime conservation identity, the
 TLC-mirrored session guards, Yamamoto/direct ramp + IDA, and the
 GroupEpochs state machine with an exhaustive model-check mirror — plus
-two demos and a criterion bench suite. **196 `#[test]` functions pass
-196/196** (194 at b2ed0ed + 2 regression tests from the RESE-34 FINISH
-identity-binding fix; counted from source and verified in a clean
-private-target-dir run — shared-target-dir run counts are unreliable while
+two demos and a criterion bench suite. **212 `#[test]` functions pass
+212/212** (194 at the accepted b2ed0ed + RESE-32 review-crypto +6, RESE-33
+review-systems +8, RESE-34 review-spec +4; counted from source and verified
+in a clean private-target-dir run — shared-target-dir run counts are unreliable while
 sibling threads build concurrently: libtest binary names collide across
 clones); `cargo build --workspace --all-targets` is zero-warnings; both
 demos run end-to-end green (re-run 2026-12-25).
@@ -40,7 +40,7 @@ re-verified 2026-12-25):
   Post-CT-audit: the one erasure primitive carries the optimizer-proof
   `black_box` barrier (CT-1 — plain stores were dead-store-eliminated in
   the release binary), the dudect harness is extracted and extended to the
-  MAC path and block encoder. 48 tests. (`proofs/it-primitives` is the
+  MAC path and block encoder. 49 tests. (`proofs/it-primitives` is the
   PROVEN source of the MAC bounds.)
 * **t3s-tape** — double-entry pad-accounting ledgers (issuer + holder)
   with the conservation identity checked after EVERY mutation
@@ -49,7 +49,7 @@ re-verified 2026-12-25):
   chain of custody, the supersession lifecycle with the R-03
   burn-not-spend rule, and the audit surface. Post-fuzz-wave: the T3SL
   codec's replay arithmetic saturates instead of silently wrapping (the
-  campaign's one real bug, fixed with regression tests). 20 tests.
+  campaign's one real bug, fixed with regression tests). 21 tests.
 * **t3s-establish** — the three establishment spans (ring / federated
   split-delivery / physics) behind one trait; the SplitStyle seam resolved
   per DD-24 (a dealer-free t-of-n threshold sharing alongside the recorded
@@ -60,12 +60,12 @@ re-verified 2026-12-25):
   msgs/epoch: RESE-28 F-2's label binding completed to the
   machine-validated hardened form, RESE-34); bounded one-time prep windows
   (15 §5) with loud revocation; ETSI 014-shaped QKD and SKG sources **as
-  simulator stubs** (§2). 32 tests.
+  simulator stubs** (§2). 35 tests.
 * **t3s-groups** — the TLC-verified GroupEpochs state machine ported
   (the exhaustive model-check mirror is the contract), membership-MAC
   sender auth (DD-13 default) with the claimed-identity opt-in path,
   GROUP-EPOCH delivery manifests, OQ-26 delivery-tree planning, and the
-  fan-out bench at 100/1000 members. 41 tests.
+  fan-out bench at 100/1000 members. 47 tests.
 * **t3s-dispersal** — production-shaped Yamamoto (8,4,10 @ 2.5×) and
   direct polynomial ramps with a streaming block API and pre-solved
   solver, IDA availability layer (single Cauchy inversion), proactive
@@ -74,19 +74,19 @@ re-verified 2026-12-25):
   origin re-upload), the OQ-21 grace-leak harness (closed-form ==
   measured equivocation at every capture count), and the DD-9
   jurisdiction-greedy dispersal client with period-bound share tags and a
-  tape-shaped Manifest seal. 30 tests + F-06 exhaustive mirrors.
+  tape-shaped Manifest seal. 31 tests + F-06 exhaustive mirrors.
 * **t3s-transport** — wire v0 framing, the epoch-coupled send guard,
   the wire resync protocol (ResyncReq/Ack riding the per-side-split audit
   pad), connection management with DoS budgets, per-direction epoch
   auto-advance, tier announce with the loud-downgrade ladder, and the
   DD-23 trace-replay conformance harness (TLC positive traces +
   counterexample rejections, invariants re-asserted after every step).
-  22 tests.
+  23 tests.
 * **t3s-cli** — `t3s-kdc` + `t3s-endpoint`: N-process federation over
   localhost (coordinator + peers, BRIDGE/SHAREDONE), persistence-backed
   endpoint tapes and idempotent establishment records (a restart replays
   without spending fresh entropy), the endpoint data plane with BYE
-  sign-off, and the demo loss-drill flags. 3 tests + the ops RUNBOOK.
+  sign-off, and the demo loss-drill flags. 6 tests + the ops RUNBOOK.
 * **benches** — five criterion suites + the env-gated 1 GB dispersal run;
   results and the comparison against 29 §5's gate table live in
   [`benchmarks.md`](benchmarks.md).
