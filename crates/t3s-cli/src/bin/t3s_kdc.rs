@@ -251,22 +251,10 @@ fn serve_coordinator_link(
             continue;
         }
         // BRIDGE{req_id(4) ‖ session(16) ‖ a ‖ b ‖ audit_key(32)}
-        if payload.len() < 4 + 16 + 2 + 32 {
-            eprintln!("[kdc] short BRIDGE — ignored");
+        let Some((req_id, session, a, b, audit_key)) = parse_bridge(&payload) else {
+            eprintln!("[kdc] malformed BRIDGE — ignored");
             continue;
-        }
-        let req_id = u32::from_le_bytes(payload[0..4].try_into().expect("4"));
-        let session = StreamId(payload[4..20].try_into().expect("16"));
-        let mut at = 20usize;
-        let alen = payload[at] as usize;
-        at += 1;
-        let a = String::from_utf8_lossy(&payload[at..at + alen]).to_string();
-        at += alen;
-        let blen = payload[at] as usize;
-        at += 1;
-        let b = String::from_utf8_lossy(&payload[at..at + blen]).to_string();
-        at += blen;
-        let audit_key: [u8; 32] = payload[at..at + 32].try_into().expect("32");
+        };
         eprintln!("[kdc] bridge received: {a} ↔ {b} (req {req_id})");
         match peer_establish(&fed, &writers, &state_dir, &records, req_id, session, &a, &b, audit_key) {
             Ok(()) => {
@@ -466,6 +454,16 @@ fn serve_endpoint(
                         &fed, &writers, &established, &records, &state_dir, &peer_links, &done_cv, &a, &b, members_total,
                     ) {
                         eprintln!("[kdc] establishment failed: {e}");
+                        // A failed establishment must not wedge the pair for
+                        // the process lifetime (review-systems R-3): the
+                        // in-flight marker stays in `established` otherwise,
+                        // and every retry is ignored as a duplicate until
+                        // restart. Clear it so a retry can drive the flow.
+                        if let Ok(mut seen) = established.lock() {
+                            let mut k = [a.as_str(), b.as_str()];
+                            k.sort();
+                            seen.remove(format!("{}↔{}", k[0], k[1]).as_str());
+                        }
                     }
                 } else {
                     // A fresh establishment is the coordinator's to drive;
@@ -769,4 +767,67 @@ fn ep_tag(name: &str) -> EndpointTag {
         t[i] = b;
     }
     EndpointTag(t)
+}
+
+/// Strict BRIDGE payload parse:
+/// `req_id(4) ‖ session(16) ‖ a-len(1) ‖ a ‖ b-len(1) ‖ b ‖ audit_key(32)`.
+/// The old shallow check (`payload.len() < 54`) let a name length byte claim
+/// bytes past the payload — a slice panic in the peer-link thread
+/// (review-systems R-2); the thread died silently and only the
+/// coordinator's PEER_CONFIRM_TIMEOUT recovered the flow.
+fn parse_bridge(payload: &[u8]) -> Option<(u32, StreamId, String, String, [u8; 32])> {
+    if payload.len() < 4 + 16 + 2 + 32 {
+        return None;
+    }
+    let req_id = u32::from_le_bytes(payload[0..4].try_into().ok()?);
+    let session = StreamId(payload[4..20].try_into().ok()?);
+    let mut at = 20usize;
+    let alen = *payload.get(at)? as usize;
+    at += 1;
+    let a = String::from_utf8_lossy(payload.get(at..at + alen)?).to_string();
+    at += alen;
+    let blen = *payload.get(at)? as usize;
+    at += 1;
+    let b = String::from_utf8_lossy(payload.get(at..at + blen)?).to_string();
+    at += blen;
+    if payload.len() < at + 32 {
+        return None;
+    }
+    Some((req_id, session, a, b, payload[at..at + 32].try_into().ok()?))
+}
+
+#[cfg(test)]
+mod review_systems_tests {
+    use super::*;
+
+    fn bridge(req: u32, a: &str, b: &str) -> Vec<u8> {
+        let mut p = Vec::new();
+        p.extend_from_slice(&req.to_le_bytes());
+        p.extend_from_slice(&[7u8; 16]);
+        p.push(a.len() as u8);
+        p.extend_from_slice(a.as_bytes());
+        p.push(b.len() as u8);
+        p.extend_from_slice(b.as_bytes());
+        p.extend_from_slice(&[9u8; 32]);
+        p
+    }
+
+    #[test]
+    fn bridge_parse_roundtrips_and_rejects_malformed() {
+        let p = bridge(9, "alice", "bob");
+        let (req, _session, a, b, key) = parse_bridge(&p).expect("well-formed bridge parses");
+        assert_eq!((req, a.as_str(), b.as_str()), (9, "alice", "bob"));
+        assert_eq!(key, [9u8; 32]);
+        // A name length byte claiming past the payload: the old code sliced
+        // here and killed the peer-link thread.
+        let mut evil = bridge(1, "alice", "bob");
+        evil[20] = 200;
+        assert!(parse_bridge(&evil).is_none());
+        // Truncated audit key.
+        let mut cut = bridge(1, "alice", "bob");
+        cut.truncate(cut.len() - 8);
+        assert!(parse_bridge(&cut).is_none());
+        // Under the fixed header.
+        assert!(parse_bridge(&vec![0u8; 53]).is_none());
+    }
 }

@@ -78,6 +78,18 @@ extern crate alloc;
 use alloc::collections::{BTreeMap, BTreeSet};
 use core::fmt;
 
+/// The crate's erasure primitive (the shape of `t3s-core::pad::erase_bytes`,
+/// inlined: this crate is deliberately dependency-free). The trailing
+/// `black_box` makes the zeroing stores observable to the optimizer —
+/// without it LLVM legally deletes them wherever the buffer is dead
+/// afterward (the CT audit's CT-1 finding, review-systems R-6).
+pub(crate) fn erase_bytes(buf: &mut [u8]) {
+    for b in buf.iter_mut() {
+        *b = 0;
+    }
+    core::hint::black_box(buf);
+}
+
 mod attribution;
 mod channel;
 mod field;

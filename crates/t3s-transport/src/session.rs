@@ -228,6 +228,7 @@ impl RecvGuard {
     /// and recompute the epoch label from it. Never rewinds — a peer count
     /// behind the current one is a no-op.
     pub fn skip_to(&mut self, peer_total: u32, msgs_per_epoch: u32) -> Result<(), GuardError> {
+        debug_assert!(msgs_per_epoch >= 1, "msgs_per_epoch 0 divides by zero below");
         if peer_total <= self.total_accepted {
             return Ok(()); // nothing to align; never rewind
         }
@@ -246,6 +247,10 @@ pub enum SessionError {
     TagpadExhausted,
     BadTag { epoch: u32, seq: u32 },
     OtpExhausted,
+    /// A session built with `msgs_per_epoch == 0` would refuse every slot
+    /// forever and the resync's epoch-label recomputation would divide by
+    /// zero. Refused at construction (review-systems R-5).
+    BadConfig { msgs_per_epoch: u32 },
     /// A control frame (resync / tier announce) reached the raw data path.
     /// Route it through [`Session::recv_frame`], which dispatches control
     /// frames to their own handlers — the slot gate must never consume a
@@ -281,6 +286,9 @@ impl fmt::Display for SessionError {
             SessionError::BadTag { epoch, seq } => write!(f, "WC tag failed (epoch {}, seq {})", epoch, seq),
             SessionError::OtpExhausted => write!(f, "OTP allowance exhausted"),
             SessionError::NotData { frame_type } => write!(f, "control frame {:?} on the data path — route via recv_frame", frame_type),
+            SessionError::BadConfig { msgs_per_epoch } => {
+                write!(f, "bad session config: msgs_per_epoch {} must be at least 1", msgs_per_epoch)
+            }
             SessionError::BadAuditTag => write!(f, "audit-path WC tag failed (resync/tier)"),
             SessionError::BadResyncPayload => write!(f, "resync payload did not parse (28-byte block expected)"),
             SessionError::TierOutOfRange { got } => write!(f, "tier byte {} outside the ladder (0..=4)", got),
@@ -353,6 +361,9 @@ impl Session {
         tier_byte: u8,
         side: Side,
     ) -> Result<Session, SessionError> {
+        if msgs_per_epoch == 0 {
+            return Err(SessionError::BadConfig { msgs_per_epoch });
+        }
         let stream_id = carve.stream_id;
         // Slice 1 (tagpad_send) protects initiator→responder; slice 2
         // (tagpad_recv) responder→initiator. The side swaps the roles.

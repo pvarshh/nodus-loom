@@ -51,7 +51,7 @@
 #![allow(dead_code)]
 
 use crate::field::{ct_eq, fold_at_key, message_blocks, Field2_128, TAG_LEN};
-use crate::{GroupError, MemberId};
+use crate::{erase_bytes, GroupError, MemberId};
 use alloc::vec::Vec;
 
 /// The affine hash key occupies the head of every member's slice:
@@ -111,6 +111,14 @@ impl GroupTagpads {
         &self.members
     }
 
+    /// Erase this copy's material in place — the deployment copy's erasure
+    /// duty (review-systems R-6). Callers must drop the object afterwards:
+    /// the pointer discipline documents NO-REUSE, but erased bytes cannot
+    /// serve pads, and the model's erasure-at-open needs a byte-level hook.
+    pub fn erase_material(&mut self) {
+        erase_bytes(&mut self.material);
+    }
+
     fn slice_range(&self, sender: MemberId) -> Option<(usize, usize)> {
         let idx = self.members.binary_search(&sender).ok()?;
         let start = idx * self.slice_len;
@@ -142,8 +150,14 @@ impl GroupTagpads {
     /// endpoints actually rests on.
     pub fn pad_at(&self, sender: MemberId, counter: u64) -> Option<[u8; TAG_LEN]> {
         let (start, end) = self.slice_range(sender)?;
-        let off = start + KEY_LEN + (counter as usize).checked_mul(TAG_LEN)?;
-        if off + TAG_LEN > end {
+        // Fully checked: a counter near usize::MAX / TAG_LEN must be an
+        // exhaustion (`None`), never an overflowing add — in release builds
+        // the old `start + KEY_LEN + counter*16` could wrap back into the
+        // slice and serve the KEY bytes as a "pad" (review-systems R-8).
+        let off = start
+            .checked_add(KEY_LEN)?
+            .checked_add((counter as usize).checked_mul(TAG_LEN)?)?;
+        if off.checked_add(TAG_LEN)? > end {
             return None;
         }
         let mut pad = [0u8; TAG_LEN];
@@ -342,5 +356,37 @@ mod tests {
         let t1 = pads.tag(m(1), 0, b"same").unwrap();
         let t2 = pads.tag(m(2), 0, b"same").unwrap();
         assert_ne!(t1, t2);
+    }
+}
+
+#[cfg(test)]
+mod review_systems_tests {
+    use super::*;
+
+    fn m(i: u8) -> MemberId {
+        MemberId([i; 4])
+    }
+
+    fn material(len: usize) -> Vec<u8> {
+        (0..len).map(|i| (i as u8).wrapping_mul(31).wrapping_add(7)).collect()
+    }
+
+    #[test]
+    fn huge_counters_are_exhaustion_not_a_release_wrap() {
+        // review-systems R-8: the old unchecked `start + KEY_LEN + counter*16`
+        // wrapped in release builds for counters near usize::MAX / TAG_LEN,
+        // mapping back INTO the slice (serving the key bytes as a "pad" and
+        // bypassing exhaustion). Checked arithmetic must refuse — in BOTH
+        // profiles, which this test pins (it panics on the old debug build
+        // and mis-verifies on the old release build).
+        let mut pads = GroupTagpads::carve(0, &material(2 * 64), &[m(1), m(2)]).unwrap();
+        let huge = (usize::MAX / TAG_LEN) as u64;
+        assert!(pads.pad_at(m(1), huge).is_none(), "huge counter is exhaustion");
+        assert!(pads.pad_at(m(1), u64::MAX).is_none());
+        // tag() surfaces the same refusal as the documented exhaustion error.
+        assert!(matches!(
+            pads.tag(m(1), huge, b"x"),
+            Err(GroupError::TagpadExhausted { member, epoch: 0 }) if member == m(1)
+        ));
     }
 }

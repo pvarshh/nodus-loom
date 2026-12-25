@@ -524,6 +524,7 @@ impl FederatedSpan {
                         SpanError::SplitUnderThreshold { active, threshold }
                     }
                     SplitError::LengthMismatch { .. } => SpanError::BadDeliveryTag,
+                    SplitError::BadShape => SpanError::BadDeliveryTag,
                 })?;
                 let k_b = k_b.map_err(|_| SpanError::BadDeliveryTag)?;
                 (k_a, k_b)

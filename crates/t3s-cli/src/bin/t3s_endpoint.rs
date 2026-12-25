@@ -285,6 +285,10 @@ fn main() {
             };
             match kind {
                 msg::TAPE => {
+                    if payload.len() < 24 {
+                        eprintln!("[{name}] malformed TAPE — ignored");
+                        continue;
+                    }
                     let id = KdcId(payload[0..8].try_into().expect("8 bytes"));
                     let stream_id = StreamId(payload[8..24].try_into().expect("16 bytes"));
                     let bytes: Vec<u8> = payload[24..].to_vec();
@@ -316,13 +320,10 @@ fn main() {
                     eprintln!("[{name}] tape commissioned from KDC node {:?} ({len} B)", id.0);
                 }
                 msg::DELIVERY => {
-                    let from = KdcId(payload[0..8].try_into().expect("8"));
-                    let stream = StreamId(payload[8..24].try_into().expect("16"));
-                    let base = u64::from_be_bytes(payload[24..32].try_into().expect("8"));
-                    let len = u16::from_be_bytes(payload[32..34].try_into().expect("2")) as usize;
-                    let masked = payload[34..34 + len].to_vec();
-                    let tag = t3s_core::mac::Tag(payload[34 + len..34 + len + 16].try_into().expect("16"));
-                    let share = MaskedShare { from, to: ep_tag(&name), stream, base, masked, tag };
+                    let Some(share) = parse_delivery(&payload, &name) else {
+                        eprintln!("[{name}] malformed DELIVERY — ignored");
+                        continue;
+                    };
                     let tape_idx = tapes
                         .iter()
                         .position(|t| t.stream == share.stream)
@@ -391,6 +392,10 @@ fn main() {
                     }
                 }
                 msg::ESTABLISHED => {
+                    if payload.len() < 16 {
+                        eprintln!("[{name}] malformed ESTABLISHED — ignored");
+                        continue;
+                    }
                     let session_id = StreamId(payload[..16].try_into().expect("16"));
                     let members = *payload.get(16).unwrap_or(&3) as usize;
                     established = Some((session_id, members));
@@ -635,4 +640,55 @@ fn ep_tag(name: &str) -> EndpointTag {
         t[i] = b;
     }
     EndpointTag(t)
+}
+
+/// Strict DELIVERY payload parse:
+/// `kdc_id(8) ‖ stream(16) ‖ base(8) ‖ len(2) ‖ masked ‖ tag(16)`.
+/// Returns `None` on any malformed frame instead of panicking: a hostile or
+/// simply buggy KDC must not crash the endpoint (review-systems R-1). The
+/// old code sliced `payload[34..34 + len]` and `payload[34 + len..]` with no
+/// bounds check, and let `base < 16` underflow the `base - 16` below.
+fn parse_delivery(payload: &[u8], name: &str) -> Option<MaskedShare> {
+    if payload.len() < 34 + 16 {
+        return None;
+    }
+    let base = u64::from_be_bytes(payload[24..32].try_into().ok()?);
+    let len = u16::from_be_bytes(payload[32..34].try_into().ok()?) as usize;
+    if payload.len() != 34 + len + 16 || base < 16 {
+        return None;
+    }
+    Some(MaskedShare {
+        from: KdcId(payload[0..8].try_into().ok()?),
+        to: ep_tag(name),
+        stream: StreamId(payload[8..24].try_into().ok()?),
+        base,
+        masked: payload[34..34 + len].to_vec(),
+        tag: t3s_core::mac::Tag(payload[34 + len..34 + len + 16].try_into().ok()?),
+    })
+}
+
+#[cfg(test)]
+mod review_systems_tests {
+    use super::*;
+
+    #[test]
+    fn delivery_parse_rejects_malformed_frames_instead_of_panicking() {
+        let good = {
+            let mut p = vec![0u8; 34 + 8 + 16];
+            p[24..32].copy_from_slice(&16u64.to_be_bytes());
+            p[32..34].copy_from_slice(&8u16.to_be_bytes());
+            p
+        };
+        assert!(parse_delivery(&good, "a").is_some(), "exactly-shaped frame parses");
+        // len claims bytes past the payload — the old code sliced here.
+        let mut over = vec![0u8; 34 + 4];
+        over[32..34].copy_from_slice(&40u16.to_be_bytes());
+        assert!(parse_delivery(&over, "a").is_none());
+        // Too short for the fixed header + tag.
+        assert!(parse_delivery(&vec![0u8; 33], "a").is_none());
+        // base below the tag stride would underflow `base - 16`.
+        let mut low = good.clone();
+        low[24..32].copy_from_slice(&0u64.to_be_bytes());
+        assert!(parse_delivery(&low, "a").is_none());
+    }
 }

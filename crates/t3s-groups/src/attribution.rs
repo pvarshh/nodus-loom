@@ -46,7 +46,7 @@
 #![allow(dead_code)]
 
 use crate::field::{ct_eq, fold_at_key, message_blocks, Field2_128, TAG_LEN};
-use crate::{GroupError, MemberId};
+use crate::{erase_bytes, GroupError, MemberId};
 use alloc::vec::Vec;
 
 /// The smallest useful attribution block: the 32-byte per-pair hash key head
@@ -97,6 +97,11 @@ impl AttributionPads {
         &self.members
     }
 
+    /// Erase this copy's grid in place (see `GroupTagpads::erase_material`).
+    pub fn erase_material(&mut self) {
+        erase_bytes(&mut self.material);
+    }
+
     /// Bytes of material the grid consumes at this member count (the n²
     /// price, for budget checks before a group opts in).
     pub fn required_material(n_members: usize, block_len: usize) -> Option<u64> {
@@ -141,8 +146,11 @@ impl AttributionPads {
         counter: u64,
     ) -> Option<[u8; TAG_LEN]> {
         let (start, end) = self.block_range(sender, recipient)?;
-        let off = start + (counter as usize).checked_mul(TAG_LEN)?;
-        if off + TAG_LEN > end {
+        // Fully checked (review-systems R-8, as `GroupTagpads::pad_at`): a
+        // counter near usize::MAX / TAG_LEN is an exhaustion, never an
+        // overflowing add that wraps back into the grid.
+        let off = start.checked_add((counter as usize).checked_mul(TAG_LEN)?)?;
+        if off.checked_add(TAG_LEN)? > end {
             return None;
         }
         let mut pad = [0u8; TAG_LEN];
@@ -169,8 +177,11 @@ impl AttributionPads {
         Ok(masked.to_be_bytes())
     }
 
-    /// Verify as recipient `r` (recompute and constant-time compare; burns
-    /// the pad exactly as a sign does).
+    /// Verify as recipient `r`: recompute and compare in constant time
+    /// (`ct_eq`, matching `GroupTagpads::verify` — the doc previously
+    /// claimed a constant-time compare while the code used plain `==`,
+    /// review-systems R-9). Pad consumption is the channel's punctual
+    /// pointer (`GroupChannel::receive`), not a state change here.
     pub fn verify(
         &mut self,
         sender: MemberId,
@@ -286,5 +297,27 @@ mod tests {
         fn tags(n: usize) -> usize {
             n
         }
+    }
+}
+
+#[cfg(test)]
+mod review_systems_tests {
+    use super::*;
+
+    fn m(i: u8) -> MemberId {
+        MemberId([i; 4])
+    }
+
+    fn material(len: usize) -> Vec<u8> {
+        (0..len).map(|i| (i as u8).wrapping_mul(13).wrapping_add(5)).collect()
+    }
+
+    #[test]
+    fn huge_counters_are_exhaustion_not_a_release_wrap() {
+        // review-systems R-8, grid form (see GroupTagpads' twin test).
+        let pads = AttributionPads::carve(0, &material(2 * 2 * 32), &[m(1), m(2)]).unwrap();
+        let huge = (usize::MAX / TAG_LEN) as u64;
+        assert!(pads.pad_at(m(1), m(2), huge).is_none(), "huge counter is exhaustion");
+        assert!(pads.pad_at(m(1), m(2), u64::MAX).is_none());
     }
 }

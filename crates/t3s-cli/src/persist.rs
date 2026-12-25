@@ -111,7 +111,10 @@ pub fn write_tape_bytes(dir: &Path, stream: &StreamId, bytes: &[u8]) -> Result<(
     let path = endpoint_tape_bytes_path(dir, stream);
     if path.exists() {
         let old = fs::read(&path).map_err(|e| e.to_string())?;
-        if old != bytes {
+        // Constant-time: tape bytes are secret; the conflict check must not
+        // leak the match position any more than the endpoint's own
+        // re-delivery compare does (review-systems R-10).
+        if !t3s_core::mac::ct_eq(&old, &bytes) {
             return Err(format!("tape {} already persisted with different bytes", hex(&stream.0)));
         }
         return Ok(());
@@ -167,6 +170,12 @@ pub fn read_endpoint_state(dir: &Path) -> Result<Option<Vec<TapeState>>, String>
         for _ in 0..nd {
             let from = EndpointTag(c.take(8)?.try_into().expect("8"));
             let base = c.u64()?;
+            if base < 16 {
+                // A delivery's ledger range starts one tag before `base`;
+                // anything smaller corrupts the reload arithmetic
+                // (`d.base - 16`) at startup (review-systems R-1b).
+                return Err("endpoint.state: delivery base below the 16-byte tag stride".to_string());
+            }
             let len = c.u16()?;
             deliveries.push(RecordedDelivery { from, base, len });
         }

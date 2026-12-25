@@ -292,6 +292,14 @@ impl DispersalClient {
         mac_key: AffineKey,
         mac_pads: &mut PadStream,
     ) -> Result<Vec<u8>, DispersalError> {
+        // Manifest shape check (review-systems R-4): `share_tags[share_i]`
+        // below indexed placement positions without validating the tag
+        // list's length — a corrupt or hostile manifest (stored bytes reach
+        // this path directly, exactly like a hostile ledger log) panicked
+        // the recovery path instead of refusing.
+        if manifest.share_tags.len() != manifest.placement.len() {
+            return Err(DispersalError::BadParameters);
+        }
         let mut usable: Vec<(usize, &[u8])> = Vec::new();
         for (share_i, loc) in manifest.placement.iter().enumerate() {
             if !available_providers.contains(&loc.provider) {
@@ -349,6 +357,10 @@ impl DispersalClient {
         if matches!(manifest.codec, CodecKind::Ida { .. }) {
             return Err(DispersalError::BadParameters);
         }
+        // Manifest shape check (review-systems R-4, as `recover`).
+        if manifest.share_tags.len() != manifest.placement.len() {
+            return Err(DispersalError::BadParameters);
+        }
         // Verify under the current period's pads (positional, gap-burning).
         let mut usable: Vec<(usize, &[u8])> = Vec::new();
         for (share_i, loc) in manifest.placement.iter().enumerate() {
@@ -398,5 +410,40 @@ impl DispersalClient {
             },
             new_shares,
         ))
+    }
+}
+
+#[cfg(test)]
+mod review_systems_tests {
+    use super::*;
+    use t3s_core::field::FieldElem;
+    use t3s_core::pad::StreamId;
+
+    #[test]
+    fn recover_rejects_a_manifest_with_more_placements_than_tags() {
+        let manifest = Manifest {
+            object_id: [7; 16],
+            codec: CodecKind::Ida { threshold: 2, shares: 4 },
+            secret_len: 8,
+            period: 0,
+            placement: vec![
+                ShareLocator { provider: 0, share_index: 0 },
+                ShareLocator { provider: 0, share_index: 1 },
+            ],
+            share_tags: vec![Tag([0; 16])],
+        };
+        let stored = vec![vec![0u8; 4], vec![0u8; 4]];
+        let mut pads = PadStream::new(StreamId([1; 16]), vec![0u8; 64].into_boxed_slice());
+        let client = DispersalClient::new(vec![]);
+        assert!(matches!(
+            client.recover(
+                &manifest,
+                &stored,
+                &[0usize],
+                AffineKey { a: FieldElem::ONE, b: FieldElem::ONE },
+                &mut pads,
+            ),
+            Err(DispersalError::BadParameters)
+        ));
     }
 }
