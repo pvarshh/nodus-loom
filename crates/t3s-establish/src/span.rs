@@ -114,6 +114,10 @@ pub enum SpanError {
     TapeExhausted(StreamId),
     TagpadExhausted,
     BadDeliveryTag,
+    /// A delivery whose recorded base is not the holder's pointer — replay
+    /// or reorder, rejected before any pad is consumed (I4's punctual
+    /// receive, mirrored from the transport's RecvGuard).
+    NonPunctualDelivery { got: u64, expected: u64 },
     RingMaterialExhausted,
     FederationTooSmall,
     /// The TLA machine requires `p # q`; a self-session is a caller bug.
@@ -140,6 +144,9 @@ impl core::fmt::Display for SpanError {
             SpanError::TapeExhausted(s) => write!(f, "tape {} exhausted — halt and resync", s),
             SpanError::TagpadExhausted => write!(f, "tagpad exhausted — halt and resync"),
             SpanError::BadDeliveryTag => write!(f, "delivery MAC failed"),
+        SpanError::NonPunctualDelivery { got, expected } => {
+            write!(f, "non-punctual delivery: base {}, expected {}", got, expected)
+        }
             SpanError::RingMaterialExhausted => write!(f, "ring material exhausted"),
             SpanError::FederationTooSmall => write!(f, "federation needs ≥ 2 KDCs for split delivery"),
             SpanError::SelfSession => write!(f, "self-session refused (p ≠ q)"),
@@ -195,28 +202,47 @@ fn mutual_finish(sess_a: &mut EstablishedSession, sess_b: &mut EstablishedSessio
     // SIGNER's direction key — the skeleton verified under the opposite
     // slice's key, which could never pass (found by this wave's tests; the
     // spine's tests never drove establish_pair).
+    //
+    // Each `session_mac` moves the direction's ENTIRE remaining tagpad out
+    // of the carve into the SessionMac it returns (the carve keeps an empty
+    // placeholder), and dropping that MAC erases everything left
+    // (`PadStream::drop`). Every proof MAC is therefore restored into its
+    // carve the moment its last use ends — without the restore the sessions
+    // this function returns hold EMPTY tagpads and `Session::from_carve`
+    // fails with TagpadExhausted: the establishment's own product was
+    // unusable, which is why the only end-to-end flow skipped FINISH
+    // entirely (review-crypto finding; regression-tested in t3s-cli's
+    // `establishment_to_session` test). On the error paths the MACs drop and
+    // erase — correct, because a failed establishment discards both
+    // sessions.
     let mut mac_a = sess_a.carve.session_mac(Direction::Send)?;
-    let mut mac_b = sess_b.carve.session_mac(Direction::Send)?;
     let proof_ab = make_finish(&mut mac_a, nonce, &label)?;
+    sess_a.carve.tagpad_send = mac_a.into_tagpad();
     let wire_ab = finish_encode(&proof_ab, &label);
     let fm = finish_decode(&wire_ab)?;
     if fm.label != label || fm.nonce != nonce {
         return Err(SpanError::FinishFailed);
     }
-    if !check_finish(&mut mac_b, &FinishProof { nonce: fm.nonce, tag: fm.tag }, &label)? {
+    let mut mac_b = sess_b.carve.session_mac(Direction::Send)?;
+    let ok_ab = check_finish(&mut mac_b, &FinishProof { nonce: fm.nonce, tag: fm.tag }, &label)?;
+    sess_b.carve.tagpad_send = mac_b.into_tagpad();
+    if !ok_ab {
         return Err(SpanError::FinishFailed);
     }
     let mut nonce_ba = nonce;
     nonce_ba[15] = 1;
     let mut mac_b2 = sess_b.carve.session_mac(Direction::Recv)?;
-    let mut mac_a2 = sess_a.carve.session_mac(Direction::Recv)?;
     let proof_ba = make_finish(&mut mac_b2, nonce_ba, &label)?;
+    sess_b.carve.tagpad_recv = mac_b2.into_tagpad();
     let wire_ba = finish_encode(&proof_ba, &label);
     let fm_ba = finish_decode(&wire_ba)?;
     if fm_ba.label != label || fm_ba.nonce != nonce_ba {
         return Err(SpanError::FinishFailed);
     }
-    if !check_finish(&mut mac_a2, &FinishProof { nonce: fm_ba.nonce, tag: fm_ba.tag }, &label)? {
+    let mut mac_a2 = sess_a.carve.session_mac(Direction::Recv)?;
+    let ok_ba = check_finish(&mut mac_a2, &FinishProof { nonce: fm_ba.nonce, tag: fm_ba.tag }, &label)?;
+    sess_a.carve.tagpad_recv = mac_a2.into_tagpad();
+    if !ok_ba {
         return Err(SpanError::FinishFailed);
     }
     Ok(())

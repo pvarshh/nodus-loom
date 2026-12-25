@@ -185,13 +185,19 @@ fn deliveries_are_punctual_and_double_custody_is_refused() {
 }
 
 #[test]
-fn reordered_delivery_burns_pads_and_is_recoverable_only_by_resync() {
-    // The reorder attempt verifies against the wrong positional pad and is
-    // rejected — and its pad slice is BURNED either way (IMPL-NOTES
-    // deviation 5: acceptance state never depends on attacker-chosen
-    // outcomes). The honest consequence: pad parity is broken, the
-    // in-order delivery now fails too, and recovery is resync/re-delivery —
-    // never a rewind.
+fn reordered_delivery_is_rejected_without_burning_pads() {
+    // REVIEW-CRYPTO REWRITE (was `reordered_delivery_burns_pads_and_is_
+    // recoverable_only_by_resync`): a reorder is NOT PUNCTUAL — the
+    // delivery's recorded base is not the holder's pointer — so the
+    // transport RecvGuard discipline (spec §5: "replay, duplicate, reorder,
+    // stale epoch all rejected without touching state") must apply BEFORE
+    // any consumption. The old code consumed the tag + mask pads first and
+    // let the ledger's late base check reject, so ONE replayed captured
+    // delivery burned the next stride's pads and desynced the tape past
+    // repair (the review-crypto finding this test now pins the fix for).
+    // Deviation 5's burn-on-fail is untouched where it belongs — a PUNCTUAL
+    // frame with a bad tag still burns its stride
+    // (`punctual_delivery_with_bad_tag_still_burns_its_stride` below).
     let mut span = federated_with(16 * 1024);
     let k_len = LAYOUT.total();
     let payload = span.kcds[0].random_share(k_len).expect("share");
@@ -199,19 +205,47 @@ fn reordered_delivery_burns_pads_and_is_recoverable_only_by_resync() {
     let second = span.kcds[0].deliver_share(ep(1), &payload).expect("dispatch 2");
     {
         let tapes = span.endpoint_tapes.get_mut(&ep(1)).expect("tapes");
+        let pointer = tapes[0].delivery_pads.next_offset();
         endpoint_receive_share(&mut tapes[0], &second).expect_err("reorder is not punctual");
-        endpoint_receive_share(&mut tapes[0], &first).expect_err("pad parity broken: first is lost too");
+        assert_eq!(
+            tapes[0].delivery_pads.next_offset(),
+            pointer,
+            "a rejected reorder must consume nothing"
+        );
+        // The in-order delivery still verifies — no pad parity break, no
+        // resync needed (the old behavior made the first delivery lost too).
+        let opened = endpoint_receive_share(&mut tapes[0], &first).expect("in-order delivery still verifies");
+        assert_eq!(opened, payload);
+        // And the reordered delivery verifies once its turn comes: nothing
+        // was stranded by the rejection.
+        let opened2 = endpoint_receive_share(&mut tapes[0], &second).expect("second delivery verifies in order");
+        assert_eq!(opened2, payload);
     }
-    // Both sides consumed and erased BOTH strides even though nothing was
-    // accepted at the holder — the burn is visible in erasure counters, not
-    // in acceptance state.
-    let stride = (16 + k_len) as u64;
-    let audit = span.kcds[0].tape_audit(ep(1)).expect("tape");
-    assert_eq!(audit.delivery_bytes_erased, 2 * stride, "issuer burned both dispatch strides");
-    let holder = span.endpoint_tapes.get(&ep(1)).expect("tapes")[0]
-        .delivery_pads
-        .erased_so_far();
-    assert_eq!(holder, 2 * stride, "holder burned both strides on the failed receives");
+}
+
+#[test]
+fn punctual_delivery_with_bad_tag_still_burns_its_stride() {
+    // Deviation 5's burn-on-fail applies to PUNCTUAL frames: a delivery at
+    // the correct position with a corrupted body fails its MAC and burns its
+    // tag + mask stride exactly as an accepted one would have — acceptance
+    // state never depends on attacker-chosen outcomes.
+    let mut span = federated_with(16 * 1024);
+    let k_len = LAYOUT.total();
+    let payload = span.kcds[0].random_share(k_len).expect("share");
+    let first = span.kcds[0].deliver_share(ep(1), &payload).expect("dispatch 1");
+    let mut tampered = first.clone();
+    tampered.masked[0] ^= 0x01;
+    {
+        let tapes = span.endpoint_tapes.get_mut(&ep(1)).expect("tapes");
+        let err = endpoint_receive_share(&mut tapes[0], &tampered).unwrap_err();
+        assert!(matches!(err, t3s_establish::span::SpanError::BadDeliveryTag), "got {err:?}");
+        let stride = (16 + k_len) as u64;
+        assert_eq!(
+            tapes[0].delivery_pads.next_offset(),
+            stride,
+            "the failed MAC still burned its stride"
+        );
+    }
 }
 
 // ---------------------------------------------------------------------------

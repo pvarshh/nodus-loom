@@ -86,6 +86,11 @@ impl SessionCarve {
         };
         let mut key_bytes = pad.take(32).ok_or(CarveError::KeyCarveTooShort)?;
         if key_bytes.bytes.len() < 32 {
+            // Unreachable under PadStream::take's contract (Some ⇒ exactly
+            // `len` bytes — pinned by pad.rs's take contract test), but this
+            // guard must never drop key material un-erased if that contract
+            // ever changes: the RESE-20 dealloc-tail residual, closed here.
+            key_bytes.erase();
             return Err(CarveError::KeyCarveTooShort);
         }
         let a = FieldElem::from_be_bytes(key_bytes.bytes[0..16].try_into().expect("16 bytes"));

@@ -17,14 +17,27 @@
 //! pads consumed positionally by sender `s`'s counter:
 //!
 //! ```text
-//! tag_c = fold(epoch, s, counter, payload) ⊕ P_{s,r}[c]
+//! tag_c = fold_at_key(a_{s,r}, blocks(epoch, s, counter, payload))
+//!         ⊕ b_{s,r} ⊕ P_{s,r}[c]
 //! ```
 //!
-//! The fold is PUBLIC (no key bytes — the compression is fixed field
-//! arithmetic); secrecy and authenticity ride entirely on the one-time pad
-//! `P_{s,r}`, which is exactly the Shannon-pair shape the whole data path
-//! uses. Forgery against a fresh message requires guessing the unconsumed
-//! pad: ≤ 2^-128.
+//! The fold point is the SECRET per-pair key element carved from the block
+//! head — the Lean `polyFamily` form (every block keyed; substitution
+//! forgery ≤ n/q), the same positional rule `GroupTagpads` and
+//! `SessionCarve::session_mac` apply to their slice heads. A one-time pad
+//! authenticates only when the hash that precedes it is KEYED.
+//!
+//! (An earlier draft used a PUBLIC unkeyed fold, `fold(epoch, s, counter,
+//! payload) ⊕ pad`. That leaked the one-time pad itself: an on-path attacker
+//! who suppresses one delivered message recovers `P = tag ⊕ fold(m)` and
+//! substitutes any payload at the same counter with probability 1 — and the
+//! public fold's bit-flip collision pair (bit 0 of block n−2, bit 1 of
+//! block n−1) forges outright without any interception. The claimed
+//! "no third member could have produced it" did not hold. Review-crypto
+//! finding; the regression tests below pin both attacks to `verify ==
+//! false`.) The block head costs 32 bytes per (s, r) pair; at the doc's
+//! 48-byte blocks that leaves exactly one tag per block, so the price story
+//! ("n tags per message") is unchanged.
 //!
 //! Layout honesty at scale: at `n = 10³` and 48-byte blocks the grid is
 //! 48 MB per epoch — the `crates/t3s-groups/benches/fanout.rs` bench reports
@@ -32,12 +45,13 @@
 //! than rhetorical.
 #![allow(dead_code)]
 
-use crate::field::{fold_message, Field2_128, TAG_LEN};
+use crate::field::{ct_eq, fold_at_key, message_blocks, Field2_128, TAG_LEN};
 use crate::{GroupError, MemberId};
 use alloc::vec::Vec;
 
-/// The smallest useful attribution block: one tag.
-pub const ATTR_BLOCK_MIN: usize = TAG_LEN;
+/// The smallest useful attribution block: the 32-byte per-pair hash key head
+/// plus one tag.
+pub const ATTR_BLOCK_MIN: usize = 32 + TAG_LEN;
 
 /// The `n × n` per-sender/per-recipient pad grid for ONE delivery epoch.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -98,6 +112,25 @@ impl AttributionPads {
         Some((start, start + self.block_len))
     }
 
+    /// The per-pair affine key `(a, b)` carved from the head of block
+    /// `(s, r)` — the same positional rule as `GroupTagpads::key_of`.
+    fn key_of(
+        &self,
+        sender: MemberId,
+        recipient: MemberId,
+    ) -> Result<(Field2_128, Field2_128), GroupError> {
+        let (start, _) = self
+            .block_range(sender, recipient)
+            .ok_or(GroupError::NotMember(sender))?;
+        let a = Field2_128::from_be_bytes(
+            self.material[start..start + 16].try_into().expect("block_len ≥ 48"),
+        );
+        let b = Field2_128::from_be_bytes(
+            self.material[start + 16..start + 32].try_into().expect("block_len ≥ 48"),
+        );
+        Ok((a, b))
+    }
+
     /// Sender `s`'s one-time pad toward recipient `r` at counter `c`
     /// (16 bytes), derived positionally (pure derivation — see
     /// `GroupTagpads::pad_at` for the erasure-per-copy note).
@@ -117,7 +150,9 @@ impl AttributionPads {
         Some(pad)
     }
 
-    /// The attribution tag sender→recipient at counter (public fold ⊕ pad).
+    /// The attribution tag sender→recipient at counter: the keyed fold over
+    /// the message blocks with the per-pair key, masked by `b` and the
+    /// one-time pad (`polyFamily` at `a_{s,r}`; substitution forgery ≤ n/q).
     pub fn tag(
         &mut self,
         sender: MemberId,
@@ -125,11 +160,13 @@ impl AttributionPads {
         counter: u64,
         payload: &[u8],
     ) -> Result<[u8; TAG_LEN], GroupError> {
+        let (a, b) = self.key_of(sender, recipient)?;
         let pad = self
             .pad_at(sender, recipient, counter)
             .ok_or(GroupError::TagpadExhausted { member: sender, epoch: self.epoch })?;
-        let folded = fold_message(self.epoch, sender, counter, payload);
-        Ok(folded.xor(Field2_128::from_be_bytes(&pad)).to_be_bytes())
+        let blocks = message_blocks(self.epoch, sender, counter, payload);
+        let masked = fold_at_key(a, &blocks).xor(b).xor(Field2_128::from_be_bytes(&pad));
+        Ok(masked.to_be_bytes())
     }
 
     /// Verify as recipient `r` (recompute and constant-time compare; burns
@@ -143,7 +180,7 @@ impl AttributionPads {
         claimed: &[u8; TAG_LEN],
     ) -> Result<bool, GroupError> {
         let expected = self.tag(sender, recipient, counter, payload)?;
-        Ok(expected == *claimed)
+        Ok(ct_eq(&expected, claimed))
     }
 }
 
@@ -162,7 +199,7 @@ mod tests {
     #[test]
     fn attribution_tag_verifies_only_for_the_paired_recipient() {
         let members = [m(1), m(2), m(3)];
-        let mut pads = AttributionPads::carve(7, &material(3 * 3 * 32), &members).unwrap();
+        let mut pads = AttributionPads::carve(7, &material(3 * 3 * 64), &members).unwrap();
         let mut bob = pads.clone();
         let mut eve = pads.clone();
         // m1 sends to m2: only m2's tag verifies; m3's slot (a third party
@@ -182,10 +219,58 @@ mod tests {
         assert_eq!(AttributionPads::required_material(u64::MAX as usize, 48), None);
     }
 
+    /// Review-crypto regression (the RESE-14 class this crate inherited):
+    /// under the public unkeyed fold, bit 0 of block n−2 plus bit 1 of
+    /// block n−1 cancelled the fold exactly, so the observed tag verified
+    /// for the substituted payload with probability 1 — no interception
+    /// needed. The keyed fold must reject it deterministically.
+    #[test]
+    fn two_block_bit_flip_substitution_is_rejected() {
+        let members = [m(1), m(2)];
+        let mut pads = AttributionPads::carve(0, &material(2 * 2 * 64), &members).unwrap();
+        let mut payload = alloc::vec![0u8; 32];
+        payload[0] = 0xAA;
+        payload[16] = 0xBB;
+        let tag = pads.tag(m(1), m(2), 0, &payload).unwrap();
+        assert!(pads.verify(m(1), m(2), 0, &payload, &tag).unwrap(), "untampered verifies");
+        let mut forged = payload.clone();
+        forged[15] ^= 0x01; // bit 0 of block n−2 (second-to-last payload chunk)
+        forged[31] ^= 0x02; // bit 1 of block n−1 (last payload chunk)
+        assert_ne!(forged, payload);
+        assert!(
+            !pads.verify(m(1), m(2), 0, &forged, &tag).unwrap(),
+            "public-fold substitution pair must be rejected (was a probability-1 forgery)"
+        );
+    }
+
+    /// Review-crypto regression: under the public unkeyed fold,
+    /// `tag(m) ⊕ tag(m') = fold(m) ⊕ fold(m')` for EVERY key and pad — an
+    /// on-path attacker who suppresses one delivered message recovers the
+    /// pad and substitutes any payload at the same counter with probability
+    /// 1. The keyed fold makes the tag difference a polynomial in the
+    /// secret per-pair key: two different materials (different keys) must
+    /// produce different tag differences.
+    #[test]
+    fn tag_differences_are_key_dependent_not_public() {
+        let members = [m(1), m(2)];
+        let mut pads_a = AttributionPads::carve(0, &material(2 * 2 * 64), &members).unwrap();
+        let alt: Vec<u8> = (0..2 * 2 * 64).map(|i| (i as u8).wrapping_mul(41).wrapping_add(97)).collect();
+        let mut pads_b = AttributionPads::carve(0, &alt, &members).unwrap();
+        let payload_a = [0x11u8; 32];
+        let payload_b = [0x22u8; 32];
+        let ta1 = pads_a.tag(m(1), m(2), 0, &payload_a).unwrap();
+        let ta2 = pads_a.tag(m(1), m(2), 1, &payload_b).unwrap();
+        let tb1 = pads_b.tag(m(1), m(2), 0, &payload_a).unwrap();
+        let tb2 = pads_b.tag(m(1), m(2), 1, &payload_b).unwrap();
+        let diff_a: [u8; TAG_LEN] = core::array::from_fn(|i| ta1[i] ^ ta2[i]);
+        let diff_b: [u8; TAG_LEN] = core::array::from_fn(|i| tb1[i] ^ tb2[i]);
+        assert_ne!(diff_a, diff_b, "tag differences must depend on the secret per-pair key");
+    }
+
     #[test]
     fn exhaustion_refuses_never_wraps() {
         let members = [m(1), m(2)];
-        let mut pads = AttributionPads::carve(0, &material(2 * 2 * 32), &members).unwrap();
+        let mut pads = AttributionPads::carve(0, &material(2 * 2 * 64), &members).unwrap();
         assert!(pads.tag(m(1), m(2), 0, b"x").is_ok());
         assert!(pads.tag(m(1), m(2), 1, b"x").is_ok());
         assert!(matches!(

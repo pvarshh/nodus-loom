@@ -504,7 +504,7 @@ mod tests {
             ch.deliver(e, *p).unwrap();
         }
         ch.open_epoch(e).unwrap();
-        ch.install_attribution_material(e, &material(3 * 3 * 32)).unwrap();
+        ch.install_attribution_material(e, &material(3 * 3 * 48)).unwrap();
         let wire = ch.send(m(2), e, b"attributed").unwrap();
         assert_eq!(wire.tags.len(), 3, "n tags per message (the DD-13 price row)");
         // Every recipient verifies their own slot.

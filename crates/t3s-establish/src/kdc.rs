@@ -318,9 +318,15 @@ impl KdcNode {
             .take(TAPE_REQ_TAG_BYTES)
             .ok_or(crate::span::SpanError::TapeExhausted(tape.stream))?;
         let mut masked = share.to_vec();
-        tape.delivery_pads
-            .xor_into(&mut masked)
-            .ok_or(crate::span::SpanError::TapeExhausted(tape.stream))?;
+        if tape.delivery_pads.xor_into(&mut masked).is_none() {
+            // Tape exhausted mid-stride: erase the carved tag pad and the
+            // share copy before unwinding — a bare `?` drops both into freed
+            // heap un-zeroed (erasure review: same class as the sign/verify
+            // CT findings).
+            tag_pad.erase();
+            erase_bytes(&mut masked);
+            return Err(crate::span::SpanError::TapeExhausted(tape.stream));
+        }
         // MAC over (stream id, base, length, masked bytes).
         let mut mac_input = Vec::with_capacity(16 + 8 + 8 + masked.len());
         mac_input.extend_from_slice(&tape.stream.0);
@@ -532,14 +538,28 @@ pub fn endpoint_receive_share(
     share: &MaskedShare,
 ) -> Result<Vec<u8>, crate::span::SpanError> {
     debug_assert_eq!(tape.stream, share.stream, "share must ride its own tape");
+    // Punctual pre-check (I4): the delivery's tag must start exactly at the
+    // holder's pointer. Checked BEFORE anything is consumed — the old code
+    // consumed the tag + mask pads first and let the ledger's late base
+    // check reject, so one replayed captured delivery burned the next
+    // stride's pads and desynced the tape past repair. A rejected frame
+    // must move no state (the transport RecvGuard discipline, mirrored).
+    let expected_base = tape.delivery_pads.next_offset() + TAPE_REQ_TAG_BYTES as u64;
+    if share.base != expected_base {
+        return Err(crate::span::SpanError::NonPunctualDelivery { got: share.base, expected: expected_base });
+    }
     let mut tag_pad = tape
         .delivery_pads
         .take(TAPE_REQ_TAG_BYTES)
         .ok_or(crate::span::SpanError::TapeExhausted(tape.stream))?;
     let mut unmasked = share.masked.clone();
-    tape.delivery_pads
-        .xor_into(&mut unmasked)
-        .ok_or(crate::span::SpanError::TapeExhausted(tape.stream))?;
+    if tape.delivery_pads.xor_into(&mut unmasked).is_none() {
+        // Tape exhausted mid-stride: erase the carved tag pad before
+        // unwinding. `unmasked` still holds the (attacker-visible) masked
+        // bytes here — the pad slice is the material that must not linger.
+        tag_pad.erase();
+        return Err(crate::span::SpanError::TapeExhausted(tape.stream));
+    }
     // Verify the delivery MAC against the positional tag bytes.
     let mut mac_input = Vec::with_capacity(16 + 8 + 8 + share.masked.len());
     mac_input.extend_from_slice(&share.stream.0);
@@ -558,9 +578,18 @@ pub fn endpoint_receive_share(
     }
     let range = ByteRange::new(tag_pad.offset, TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64);
     let seq = tape.next_recv_seq;
-    tape.ledger.receive(range, EndpointTag(share.from.0), seq).map_err(crate::span::SpanError::Ledger)?;
+    // From here `unmasked` is the plaintext share — every early return must
+    // erase it: a ledger refusal must not leave delivered key material in
+    // freed heap.
+    if let Err(e) = tape.ledger.receive(range, EndpointTag(share.from.0), seq) {
+        erase_bytes(&mut unmasked);
+        return Err(crate::span::SpanError::Ledger(e));
+    }
     tape.next_recv_seq += 1;
-    tape.ledger.consume(range).map_err(crate::span::SpanError::Ledger)?;
+    if let Err(e) = tape.ledger.consume(range) {
+        erase_bytes(&mut unmasked);
+        return Err(crate::span::SpanError::Ledger(e));
+    }
     Ok(unmasked)
 }
 

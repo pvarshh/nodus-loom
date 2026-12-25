@@ -16,8 +16,10 @@
 //! The first 32 bytes ARE the affine hash key `(a, b)` ∈ GF(2^128)² — the
 //! same positional rule `t3s-core`'s `SessionCarve::session_mac` applies to
 //! pairwise sessions. A group message from `s` is tagged
-//! `tag = a·fold(epoch, s, counter, payload) ⊕ b ⊕ pad`, with `pad` the next
-//! 16 bytes of `s`'s slice at the sender's monotone counter.
+//! `tag = fold_at_key(a, blocks(epoch, s, counter, payload)) ⊕ b ⊕ pad` —
+//! the Lean `polyFamily` form at the secret key element `a` with the affine
+//! mask `b` (every block keyed, substitution forgery ≤ n/q), with `pad` the
+//! next 16 bytes of `s`'s slice at the sender's monotone counter.
 //!
 //! # Why identity is only *claimed* (deniability, DD-13)
 //!
@@ -48,7 +50,7 @@
 //! The pointer discipline here is what NO-REUSE actually rests on.
 #![allow(dead_code)]
 
-use crate::field::{ct_eq, fold_message, Field2_128, TAG_LEN};
+use crate::field::{ct_eq, fold_at_key, message_blocks, Field2_128, TAG_LEN};
 use crate::{GroupError, MemberId};
 use alloc::vec::Vec;
 
@@ -151,8 +153,18 @@ impl GroupTagpads {
 
     /// The tag under the sender's slice at `counter` for `payload`.
     ///
-    /// `tag = a·fold(epoch, sender, counter, payload) ⊕ b ⊕ pad` — the affine
-    /// family `t3s-core` proves (and this crate mirrors) at ≤ 2^-128 forgery.
+    /// `tag = fold_at_key(a, blocks(epoch, sender, counter, payload)) ⊕ b ⊕
+    /// pad` — the Lean `polyFamily` Horner form AT the secret key element
+    /// `a` (every block keyed; substitution forgery ≤ n/q via
+    /// `polyFamily_substitution_ratio`), with the affine mask `b` and the
+    /// one-time pad. n = 3 + payload blocks; the single-block case is the
+    /// exact `affineFamily` (≤ 1/q).
+    ///
+    /// (The first draft multiplied the PUBLIC fold by `a` once —
+    /// `a·fold ⊕ b ⊕ pad` — which is a probability-1 substitution forgery
+    /// for any payload spanning ≥ 2 blocks: bit 0 of block n−2 plus bit 1 of
+    /// block n−1 cancel the public fold exactly. The keyed fold is the
+    /// RESE-14 fix mirrored here; the regression test below pins it.)
     pub fn tag(
         &mut self,
         sender: MemberId,
@@ -163,8 +175,8 @@ impl GroupTagpads {
         let pad = self
             .pad_at(sender, counter)
             .ok_or(GroupError::TagpadExhausted { member: sender, epoch: self.epoch })?;
-        let folded = fold_message(self.epoch, sender, counter, payload);
-        let masked = a.mul(folded).xor(b).xor(Field2_128::from_be_bytes(&pad));
+        let blocks = message_blocks(self.epoch, sender, counter, payload);
+        let masked = fold_at_key(a, &blocks).xor(b).xor(Field2_128::from_be_bytes(&pad));
         Ok(masked.to_be_bytes())
     }
 
@@ -280,6 +292,31 @@ mod tests {
         let forged_as_m1 = m2.tag(m(1), 0, b"claimed identity").unwrap();
         assert!(recv.verify(m(1), 0, b"claimed identity", &forged_as_m1).unwrap());
         let _ = SenderAuth::MembershipClaimed.tags_per_message(3, 5);
+    }
+
+    /// Review-crypto regression (the RESE-14 class this crate inherited):
+    /// the first draft folded at the FIXED PUBLIC generator `x = 2` and
+    /// applied the affine mask once. Flipping bit 0 of block n−2 and bit 1
+    /// of block n−1 changed the public fold by `1·x ⊕ 2·1 = 0`, so the
+    /// observed tag verified for the substituted payload with probability 1
+    /// for any payload spanning ≥ 2 blocks. The keyed fold must reject it
+    /// deterministically.
+    #[test]
+    fn two_block_bit_flip_substitution_is_rejected() {
+        let mut pads = GroupTagpads::carve(0, &material(1, 128), &[m(1)]).unwrap();
+        let mut payload = alloc::vec![0u8; 32];
+        payload[0] = 0xAA;
+        payload[16] = 0xBB;
+        let tag = pads.tag(m(1), 0, &payload).unwrap();
+        assert!(pads.verify(m(1), 0, &payload, &tag).unwrap(), "untampered verifies");
+        let mut forged = payload.clone();
+        forged[15] ^= 0x01; // bit 0 of block n−2 (second-to-last payload chunk)
+        forged[31] ^= 0x02; // bit 1 of block n−1 (last payload chunk)
+        assert_ne!(forged, payload);
+        assert!(
+            !pads.verify(m(1), 0, &forged, &tag).unwrap(),
+            "public-fold substitution pair must be rejected (was a probability-1 forgery)"
+        );
     }
 
     #[test]

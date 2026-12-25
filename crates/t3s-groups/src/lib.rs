@@ -87,7 +87,7 @@ mod tree;
 
 pub use attribution::{AttributionPads, ATTR_BLOCK_MIN};
 pub use channel::{GroupChannel, GroupWireMessage};
-pub use field::{fold_message, Field2_128, TAG_LEN};
+pub use field::{fold_at_key, message_blocks, Field2_128, TAG_LEN};
 pub use mac::{CommitteeAttestor, GroupTagpads};
 pub use manifest::{EpochManifest, ManifestError, MANIFEST_FLAG_PREP};
 pub use tree::{DeliverySource, DeliveryTree};
