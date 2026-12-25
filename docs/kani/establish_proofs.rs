@@ -107,5 +107,5 @@ fn finish_sign_then_verify_roundtrips() {
     let label = EpochLabel { stream_id: sid, epoch0: kani::any(), msgs_per_epoch: kani::any() };
     let proof = make_finish(&mut mac, nonce, &label).unwrap(); // 32 >= 16: pad fits
     let verdict = check_finish(&mut mac, &proof, &label).unwrap(); // 16 >= 16
-    assert!(matches!(verdict, Ok(true)), "sign→verify roundtrips through the real MAC path");
+    assert!(verdict, "sign→verify roundtrips through the real MAC path");
 }
