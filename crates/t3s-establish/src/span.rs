@@ -167,6 +167,14 @@ impl From<CarveError> for SpanError {
 /// adversarial verifier — the fixed pad means it is not a one-time MAC; the
 /// one-time-tag discipline for adversarial authentication stays in the
 /// session MACs.
+///
+/// **DEMO-ONLY, never a production confirmation path (RESE-28 F-1):** a KSV
+/// binds the pad bytes, not the peer's participation — it carries no
+/// session identity or direction, so an on-path adversary can reflect the
+/// initiator's own KSV and make the initiator commit without the responder
+/// having verified anything (`docs/symbolic/t3s-federated-diag-ksvonly.pv`
+/// confirms the violation). The authenticated establishment is the FINISH
+/// exchange; the KSV comparison is the demo's printed sanity check.
 pub fn ksv_tag(pad: &[u8], audit_key: AffineKey) -> Tag {
     audit_key.sign_folded(&t3s_core::mac::message_blocks(pad), Tag([0u8; 16]))
 }
@@ -189,26 +197,26 @@ fn mutual_finish(sess_a: &mut EstablishedSession, sess_b: &mut EstablishedSessio
     // spine's tests never drove establish_pair).
     let mut mac_a = sess_a.carve.session_mac(Direction::Send)?;
     let mut mac_b = sess_b.carve.session_mac(Direction::Send)?;
-    let proof_ab = make_finish(&mut mac_a, nonce)?;
+    let proof_ab = make_finish(&mut mac_a, nonce, &label)?;
     let wire_ab = finish_encode(&proof_ab, &label);
     let fm = finish_decode(&wire_ab)?;
     if fm.label != label || fm.nonce != nonce {
         return Err(SpanError::FinishFailed);
     }
-    if !check_finish(&mut mac_b, &FinishProof { nonce: fm.nonce, tag: fm.tag })? {
+    if !check_finish(&mut mac_b, &FinishProof { nonce: fm.nonce, tag: fm.tag }, &label)? {
         return Err(SpanError::FinishFailed);
     }
     let mut nonce_ba = nonce;
     nonce_ba[15] = 1;
     let mut mac_b2 = sess_b.carve.session_mac(Direction::Recv)?;
     let mut mac_a2 = sess_a.carve.session_mac(Direction::Recv)?;
-    let proof_ba = make_finish(&mut mac_b2, nonce_ba)?;
+    let proof_ba = make_finish(&mut mac_b2, nonce_ba, &label)?;
     let wire_ba = finish_encode(&proof_ba, &label);
     let fm_ba = finish_decode(&wire_ba)?;
     if fm_ba.label != label || fm_ba.nonce != nonce_ba {
         return Err(SpanError::FinishFailed);
     }
-    if !check_finish(&mut mac_a2, &FinishProof { nonce: fm_ba.nonce, tag: fm_ba.tag })? {
+    if !check_finish(&mut mac_a2, &FinishProof { nonce: fm_ba.nonce, tag: fm_ba.tag }, &label)? {
         return Err(SpanError::FinishFailed);
     }
     Ok(())

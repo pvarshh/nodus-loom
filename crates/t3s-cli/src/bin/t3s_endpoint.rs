@@ -34,7 +34,8 @@ use std::time::Duration;
 
 use t3s_cli::{arg, arg_multi, msg, persist, recv_msg, send_msg};
 use t3s_core::carve::{CarveLayout, SessionCarve};
-use t3s_core::pad::{PadStream, StreamId};
+use t3s_core::mac::ct_eq;
+use t3s_core::pad::{PadStream, StreamId, erase_bytes};
 use t3s_establish::kdc::{endpoint_receive_share, recombine, EndpointTape, KdcId, MaskedShare};
 use t3s_establish::span::ksv_tag;
 use t3s_tape::EndpointTag;
@@ -226,7 +227,7 @@ fn main() {
         match persist::read_endpoint_state(dir) {
             Ok(Some(states)) => {
                 for st in states {
-                    let bytes = persist::read_tape_bytes(dir, &st.stream).expect("tape bytes file");
+                    let mut bytes = persist::read_tape_bytes(dir, &st.stream).expect("tape bytes file");
                     // Rebuild: burn the live stream forward to the recorded
                     // pointer, replay the holder ledger over the recorded
                     // delivery ranges in order (fork-freedom: the replay of
@@ -238,6 +239,10 @@ fn main() {
                     }
                     let mut tape =
                         EndpointTape::from_delivered(KdcId(st.kdc), st.stream, bytes.clone().into_boxed_slice());
+                    // Loader hygiene (RESE-27 courier duty): both working
+                    // copies are clones now — zero the loader's copy. The
+                    // PERSISTED file is the ledger of record and stays.
+                    erase_bytes(&mut bytes);
                     for d in &st.deliveries {
                         let range = t3s_tape::ByteRange::new(d.base - 16, 16 + d.len as u64);
                         tape.ledger.receive(range, d.from, 1).expect("ledger replay receive");
@@ -284,10 +289,12 @@ fn main() {
                     let stream_id = StreamId(payload[8..24].try_into().expect("16 bytes"));
                     let bytes: Vec<u8> = payload[24..].to_vec();
                     if tape_states.iter().any(|t| t.stream == stream_id) {
-                        // Idempotent replay: the persisted bytes must match.
+                        // Idempotent replay: the persisted bytes must match
+                        // (constant-compare — tape bytes are secret, RESE-27
+                        // CT-2's discipline applied to the CLI path).
                         if let Some(dir) = &state_dir {
                             let old = persist::read_tape_bytes(dir, &stream_id).expect("persisted tape");
-                            if old != bytes {
+                            if !ct_eq(&old, &bytes) {
                                 panic!("tape {} re-delivered with different bytes", persist::hex(&stream_id.0));
                             }
                         }
@@ -410,10 +417,12 @@ fn main() {
 
     // KSV: the accident check (09 §2 item 7) under the shared audit key the
     // ceremony delivered. Matching KSVs mean both ends loaded the same pad
-    // stream.
+    // stream. DEMO-ONLY (RESE-28 F-1): a KSV is forgeable by reflection and
+    // binds no peer participation — never a production confirmation; the
+    // authenticated establishment is the FINISH exchange.
     let audit_key = audit_key.expect("audit key must arrive before ESTABLISHED");
     let ksv = ksv_tag(&k, audit_key);
-    eprintln!("[{name}] KSV {}", persist::hex(&ksv.0));
+    eprintln!("[{name}] KSV {} (demo-only accident check — not an adversarial confirmation)", persist::hex(&ksv.0));
 
     let layout = CarveLayout::DEFAULT;
     let carve = SessionCarve::carve(PadStream::new(session_id, k.into_boxed_slice()), layout).expect("carve");

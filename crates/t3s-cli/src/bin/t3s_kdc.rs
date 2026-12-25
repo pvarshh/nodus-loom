@@ -44,7 +44,7 @@ use std::time::{Duration, Instant};
 
 use t3s_cli::{arg, arg_multi, msg, persist, recv_msg, send_msg};
 use t3s_core::carve::CarveLayout;
-use t3s_core::pad::StreamId;
+use t3s_core::pad::{erase_bytes, StreamId};
 use t3s_establish::kdc::{KdcId, KdcNode, MaskedShare};
 use t3s_establish::source::{DeterministicSource, KeySource, OsRngSource};
 use t3s_tape::EndpointTag;
@@ -626,6 +626,15 @@ fn establish(
                 payload.extend_from_slice(bytes);
                 send_msg(&mut stream, msg::TAPE, &payload).map_err(|e| e.to_string())?;
             }
+        }
+    }
+    // Courier erase duty (RESE-27 routing): the envelopes are delivered
+    // material the KDC never reads again — zero them so full tape bytes do
+    // not linger in freed heap past the hand-off. (The payload copies above
+    // are transient stack/heap buffers freed with the message.)
+    for list in envelopes.values_mut() {
+        for (_, _, bytes) in list.iter_mut() {
+            erase_bytes(bytes);
         }
     }
 

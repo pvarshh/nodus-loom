@@ -46,5 +46,7 @@ kill $K0 $K1 $K2 2>/dev/null || true
 pkill -f "t3s-endpoint" 2>/dev/null || true
 wait 2>/dev/null || true
 echo "federated demo done — expect: one tape + one masked share per node per"
-echo "endpoint, three shares recombined at each endpoint, matching KSVs, and"
+echo "endpoint, three shares recombined at each endpoint, matching KSVs"
+echo "(DEMO-ONLY accident check — forgeable by reflection, RESE-28 F-1; the"
+echo "authenticated establishment is the FINISH exchange), and"
 echo "MAC-verified OTP traffic both directions."

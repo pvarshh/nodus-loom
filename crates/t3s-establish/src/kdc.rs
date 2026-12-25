@@ -586,15 +586,49 @@ pub struct FinishProof {
     pub tag: Tag,
 }
 
-pub fn make_finish(mac: &mut t3s_core::mac::SessionMac, nonce: [u8; 16]) -> Result<FinishProof, crate::span::SpanError> {
-    let block = FieldElem::from_be_bytes(&nonce);
-    let tag = mac.sign(&[block]).ok_or(crate::span::SpanError::TagpadExhausted)?;
+/// The FINISH MAC input: nonce ‖ stream id ‖ epoch0 ‖ msgs/epoch as three
+/// fixed-width 16-byte blocks (the last pads the two u32 fields with zeros —
+/// fixed widths make this injective, no length prefix needed). Covers the
+/// epoch label so a wire-delivered label cannot be rewritten past a valid
+/// tag (RESE-28 F-2 / diag-label; the hardened form the primary model
+/// validates). The direction and pad slot are bound by possession: the
+/// signing slice IS the per-direction positional pad the model's (dir,
+/// slot) pair names.
+fn finish_blocks(
+    nonce: [u8; 16],
+    label: &crate::span::EpochLabel,
+) -> [t3s_core::field::FieldElem; 3] {
+    let mut tail = [0u8; 16];
+    tail[..4].copy_from_slice(&label.epoch0.to_be_bytes());
+    tail[4..8].copy_from_slice(&label.msgs_per_epoch.to_be_bytes());
+    [
+        t3s_core::field::FieldElem::from_be_bytes(&nonce),
+        t3s_core::field::FieldElem::from_be_bytes(&label.stream_id.0),
+        t3s_core::field::FieldElem::from_be_bytes(&tail),
+    ]
+}
+
+/// Sign the FINISH proof under the label: the tag covers the nonce AND the
+/// epoch label (see [`finish_blocks`]).
+pub fn make_finish(
+    mac: &mut t3s_core::mac::SessionMac,
+    nonce: [u8; 16],
+    label: &crate::span::EpochLabel,
+) -> Result<FinishProof, crate::span::SpanError> {
+    let tag = mac
+        .sign(&finish_blocks(nonce, label))
+        .ok_or(crate::span::SpanError::TagpadExhausted)?;
     Ok(FinishProof { nonce, tag })
 }
 
-pub fn check_finish(mac: &mut t3s_core::mac::SessionMac, proof: &FinishProof) -> Result<bool, crate::span::SpanError> {
-    let block = FieldElem::from_be_bytes(&proof.nonce);
-    Ok(mac.verify(&[block], &proof.tag).ok_or(crate::span::SpanError::TagpadExhausted)?)
+pub fn check_finish(
+    mac: &mut t3s_core::mac::SessionMac,
+    proof: &FinishProof,
+    label: &crate::span::EpochLabel,
+) -> Result<bool, crate::span::SpanError> {
+    Ok(mac
+        .verify(&finish_blocks(proof.nonce, label), &proof.tag)
+        .ok_or(crate::span::SpanError::TagpadExhausted)?)
 }
 
 /// Direction helper for readability at call sites.

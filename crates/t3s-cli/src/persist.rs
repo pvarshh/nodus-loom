@@ -313,7 +313,9 @@ pub fn write_audit_key(dir: &Path, key: &[u8; 32]) -> Result<(), String> {
     let path = dir.join("audit.key");
     if path.exists() {
         let old = fs::read(&path).map_err(|e| e.to_string())?;
-        if old != key {
+        // Constant-compare (RESE-27 CT-2 routing): the audit key is secret
+        // material; never early-exit on it.
+        if !t3s_core::mac::ct_eq(&old, key) {
             return Err("audit.key already persisted with different bytes".to_string());
         }
         return Ok(());

@@ -22,7 +22,7 @@ pub mod msg {
     pub const TAPE: u8 = 3; // payload: kdc_id(8) ‖ stream_id(16) ‖ tape bytes
     pub const DELIVERY: u8 = 4; // payload: kdc_id(8) ‖ stream_id(16) ‖ base(8) ‖ len(2) ‖ masked ‖ tag(16)
     pub const RELAY: u8 = 5; // payload: a t3s wire frame, relayed between endpoints
-    pub const KSV: u8 = 6; // payload: name ‖ ksv tag — the demo's session confirmation
+    pub const KSV: u8 = 6; // payload: name ‖ ksv tag — DEMO-ONLY confirmation (F-1: forgeable by reflection; the authenticated path is the FINISH exchange)
     pub const ESTABLISHED: u8 = 7; // payload: "ok"
     pub const AUDITKEY: u8 = 8; // payload: 32-byte positional audit key (shared KSV verifier)
     // ---- federation (KDC↔KDC, one process per node) ----

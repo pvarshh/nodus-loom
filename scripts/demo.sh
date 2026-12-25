@@ -55,6 +55,8 @@ sleep 14
 kill $KDC_PID 2>/dev/null || true
 pkill -f "t3s-endpoint" 2>/dev/null || true
 wait 2>/dev/null || true
-echo "demo done — expect: matching KSVs, B2 dropped by the drill, B3/B4 refused"
+echo "demo done — expect: matching KSVs (DEMO-ONLY accident check: forgeable by"
+echo "reflection, RESE-28 F-1 — never a production confirmation; the authenticated"
+echo "establishment is the FINISH exchange), B2 dropped by the drill, B3/B4 refused"
 echo "at the punctuality gate, resync reports burning the gap on both sides,"
 echo "and B5–B8 delivered on the new link."
