@@ -8,11 +8,12 @@ finding), docs 15/16/07/08/09 normative claims, COVERAGE.md's DD ledger
 (DD-1..24, load-bearing rows spot-verified), and `deployment-readiness.md`
 (re-verified claim by claim; corrected in a patch on this branch).
 **Method:** every normative clause mapped to a code location and read against
-it; baseline re-verified from source (199/199 tests green — see §5, zero
-warnings, both demos green on b2ed0ed); machine-check artifacts (Lean/TLC/
-ProVerif) taken at their corpus status, not re-run (that is the proofs
-cluster's lane; the ProVerif *models* were read to check what shape the code
-must match).
+it; baseline re-verified from source (194 source tests at b2ed0ed, 196 on
+this branch, private-target run 196/196 green — see §5 for the shared-target
+count-contamination finding; zero warnings; both demos green); machine-check
+artifacts (Lean/TLC/ProVerif) taken at their corpus status, not re-run (that
+is the proofs cluster's lane; the ProVerif *models* were read to check what
+shape the code must match).
 
 Statuses: **CONFORMING** (clause ↔ code agree) · **NOTE** (agree, with a
 recorded scope limit) · **DIVERGENT-EXPLAINED** (differ, difference is a
@@ -145,22 +146,31 @@ branch.
 
 ## 5. Baseline re-verification (this branch's starting point, b2ed0ed)
 
-* `cargo test --workspace`: **199 passed, 0 failed** (exit 0). Breakdown:
-  cli 3 · core 49 (29 lib + 7 access-flatness + 4 mac-path-timing + 9 property)
-  · dispersal 30 (7 + 23) · establish 31 (15 + 14 + 2) · groups 44 (32 + 12)
-  · tape 20 (13 + 7) · transport 22 (2 + 4 + 6 + 10).
-* `cargo build` + test compile: **zero warnings**.
 * `scripts/demo.sh` green (exit 0, ~22 s; F-1-labeled KSV line present as
-  expected); `scripts/demo-federated.sh` green (exit 0, ~14 s).
-* **Count discrepancy flagged:** the accepted ledger figure for b2ed0ed is
-  **194/194** (Captain's acceptance, RESE-20 batch addendum); I measure **199**
-  on the identical commit. Both are all-green; I cannot reproduce 194 with any
-  filter combination tried. No test function was deleted anywhere in tape's
-  history (its only revision has the same 7 integration tests; 13 unit tests
-  present), so the delta is arithmetic provenance, not lost coverage — the
-  wave-1 per-crate numbers were branch sums that overlap on rewritten files
-  (RESE-20's own disclosure). The readiness patch records the measured count
-  with the breakdown.
+  expected); `scripts/demo-federated.sh` green (exit 0, ~14 s) — re-run on
+  this branch after the D-8 fix, still green. `cargo build`: zero warnings.
+* **Test count, honestly:** the source tree at b2ed0ed carries **194**
+  `#[test]` functions; this branch adds 2 (the D-8 regression tests) for
+  **196**, verified by a clean **private-target-dir run: 196 passed,
+  0 failed** — the run count equals the source count exactly.
+* **Count-discrepancy root-caused (operational finding for the crew):** the
+  accepted ledger figure is 194/194, and my first shared-target-dir runs
+  measured 199 (and later 197) on unchanged sources. Cause: **sibling review
+  threads build concurrently into the shared `CARGO_TARGET_DIR`, and libtest
+  binary names collide across clones** — the `-C metadata` hash does not
+  cover test-module contents, so another clone's `t3s_groups`/`establishment`
+  test binaries (carrying `review_systems_tests` modules) were executed under
+  my run. Diffing the test-name lists between runs pinned it exactly
+  (three foreign `review_systems_tests` entries appear and disappear with
+  build order). **Rule this earns: any authoritative test count must come
+  from a private target dir (or a source `#[test]` count) while siblings are
+  building — shared-target run counts are not evidence.** The shared-dir runs
+  were still useful as *behavior* checks (0 failures across every mix; each
+  foreign test passed), but the numbers were not mine.
+* The wave-1 per-crate figures vs the merged per-crate counts differ for the
+  reason RESE-20 already disclosed (branch sums overlap on rewritten files);
+  tape's history shows no deleted test functions (its only revision carries
+  the same 7 integration tests).
 
 ## 6. Divergences triaged — spec/draft-side (flags for the loop thread; institutional/ is read-only to me)
 
@@ -257,19 +267,20 @@ branch.
 
 ## 9. deployment-readiness.md re-verification (patched on this branch)
 
-Claim-by-claim against b2ed0ed reality: **199/199** measured (the ledger's
-184 predates the hardening wave; the 194 acceptance figure is flagged in §5);
-zero warnings ✓; both demos green ✓ (re-run); per-crate paragraphs ✓ (code
-read against each claim); entropy §2 ✓; erasure §3 ✓ (patch adds the CT
-audit's binary-vs-source lesson); side-channel §4 (patch adds the
-instruction-level DD-22 upgrade); performance §5 (bench numbers match
-benchmarks.md; not re-run — session numbers, provenance stated); federation
-§6 ✓; losses §7 ✓; certification §8 (patch adds symbolic/fuzzing/CT rows and
-updates the DD-22 row); not-claimable §9 ✓ (patch notes the ProVerif layer
-and Kani/symbolic-fuzz lanes that remain open); hardening path §10 (patch
-marks item 1's first pass and item 2's first pass done, gates still open).
-The patch edits only claims whose truth changed; it adds no new claim the
-artifacts do not back.
+Claim-by-claim against b2ed0ed reality: the ledger's "184 tests" predates the
+hardening wave; the accepted figure was 194/194; this branch's source carries
+194 + 2 new = **196** (private-target run: 196/196, 0 failed — see §5's
+shared-target contamination finding). Zero warnings ✓; both demos green ✓
+(re-run after the D-8 fix); per-crate paragraphs ✓ (code read against each
+claim); entropy §2 ✓; erasure §3 ✓ (patch adds the CT audit's
+binary-vs-source lesson); side-channel §4 (patch adds the instruction-level
+DD-22 upgrade); performance §5 (bench numbers match benchmarks.md; not
+re-run — session numbers, provenance stated); federation §6 ✓; losses §7 ✓;
+certification §8 (patch adds symbolic/fuzzing/CT rows and updates the DD-22
+row); not-claimable §9 ✓ (patch notes the ProVerif layer and the still-open
+lanes); hardening path §10 (patch marks item 1's first pass and item 2's
+first pass done, gates still open). The patch edits only claims whose truth
+changed; it adds no new claim the artifacts do not back.
 
 ## 10. Honest limits — what this review could not verify
 
