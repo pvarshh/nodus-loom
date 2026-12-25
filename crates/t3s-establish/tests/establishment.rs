@@ -48,6 +48,36 @@ fn federated_with(tape_len: usize) -> FederatedSpan {
 // I12, no KDC holds K (XorAll: the recorded v0 flow)
 // ---------------------------------------------------------------------------
 
+// Commission guards: a short tape is a clean delivery fault, not a panic
+// ---------------------------------------------------------------------------
+
+/// A sub-minimum tape commission must be a clean error in every build
+/// profile, never a debug_assert panic (RESE-31 fuzz finding: the
+/// `debug_assert!` that stood in `FederatedSpan::commission` fired in
+/// dev/test for lengths the release build rejects cleanly via the KDC's
+/// own `commission_tape` guard).
+#[test]
+fn short_tape_commission_is_a_clean_error() {
+    let nodes = (1..=3u8).map(kdc).collect();
+    let mut span = FederatedSpan::new(nodes, LAYOUT, AUDIT).expect("federation of 3");
+    for len in [0usize, 1, 32, 303] {
+        assert!(
+            span.commission(ep(1), len).is_err(),
+            "commission of {len} bytes must be refused cleanly"
+        );
+        assert!(
+            span.endpoint_tapes.get(&ep(1)).is_none(),
+            "a refused commission must not install tapes"
+        );
+    }
+    // The minimum commissionable tape (key + req region + one delivery
+    // stride) succeeds.
+    span.commission(ep(1), 304).expect("the commissionable minimum succeeds");
+}
+
+// ---------------------------------------------------------------------------
+// ---------------------------------------------------------------------------
+
 #[test]
 fn xor_split_delivers_one_key_and_no_kdc_holds_it() {
     let mut span = federated();

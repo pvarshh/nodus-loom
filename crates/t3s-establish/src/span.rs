@@ -519,10 +519,13 @@ impl FederatedSpan {
     /// `commission_tape` directly and must erase after delivery (the demo
     /// KDC does).
     pub fn commission(&mut self, endpoint: EndpointTag, tape_len: usize) -> Result<(), SpanError> {
-        debug_assert!(
-            tape_len >= 32,
-            "tape must hold the 32-byte positional MAC key"
-        );
+        // A short tape is a delivery fault, not a caller-bug panic: the
+        // KDC's `commission_tape` is the real guard and refuses anything
+        // below the commissionable minimum (key + req region + one
+        // delivery stride) with a clean `TapeExhausted` in every build
+        // profile. The debug_assert that stood here fired in dev/test
+        // (and the fuzz profile) for lengths the release build handles
+        // cleanly - found by the RESE-31 semantic fuzz gate.
         let mut tapes = Vec::with_capacity(self.kcds.len());
         for kdc in self.kcds.iter_mut() {
             let (t, mut envelope) = kdc.commission_tape(endpoint, tape_len)?;
