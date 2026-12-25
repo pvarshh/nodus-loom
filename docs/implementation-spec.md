@@ -20,7 +20,9 @@ cryptographic surface is XOR, one universal-hash family, and secret sharing.
 ## 1. The uniform session carve (15 §3.1)
 
 Every establishment span produces the identical object from a delivered pad
-`K` (default |K| = 4 KiB, `CarveLayout::DEFAULT`):
+`K` (default |K| = **5 KiB — 5120 B — `CarveLayout::DEFAULT`**: five 1-KiB
+slices including the 1 KiB prep stock; the 4-KiB figure seen elsewhere is
+the prep=0 core — D-3, RESE-34's conformance sweep):
 
 ```
 K = [ tagpad_send | tagpad_recv | otp_allowance | prep_slice? | audit_pad ]
@@ -174,9 +176,16 @@ One epoch = `msgs_per_epoch` message slots per direction.
 
 * **Send guard (epoch-coupled — the TLC-caught hole, `PadTapeRatchet`
   invariant 1.9):** `consume_slot` refuses once the epoch's window is full;
-  the label cannot outrun the pointer. `advance_epoch` requires BOTH
-  directions fully consumed (`sent == recv == msgs_per_epoch`) — gap ⟹
-  halt-and-resync, never silent skip (1.8 `EpochContiguous`).
+  the label cannot outrun the pointer. **Epoch advance is per-direction
+  (deviation-15; RESE-18 decision 3): each direction's label is guarded by
+  its own pad pointer — the sender's side auto-advances at its own window
+  boundary exactly as the receiver's does, and a direction's label can
+  never outrun its own consumed count (`sent == msgs_per_epoch` in THAT
+  direction; the receiver's boundary is `recv == msgs_per_epoch` in its
+  own). The joint both-directions advance (`sent == recv == msgs_per_epoch`
+  advanced together) is the TLC model's single-shared-pad abstraction, not
+  the byte transport's rule — gap ⟹ halt-and-resync, never silent skip
+  (1.8 `EpochContiguous`).**
 * **Receive guard (1.4 `NoDoubleAccept` / 1.6 `AcceptPrefix` / 1.10
   `PunctualTape`):** accepts ONLY the exact expected `(epoch, seq)`;
   replay, duplicate, reorder, stale epoch all rejected without touching

@@ -17,7 +17,9 @@ use alloc::boxed::Box;
 
 /// Byte lengths of each slice; `prep == 0` means no prep slice (no 0-RTT
 /// stock for this session). Defaults mirror 15 §5's planning numbers: |K| =
-/// 4 KiB, prep depth handled by the delivery layer, not here.
+/// 5 KiB (5120 B — five 1-KiB slices including the 1 KiB prep stock; the
+/// spec's 4-KiB figure is the prep=0 core), prep depth handled by the
+/// delivery layer, not here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CarveLayout {
     pub tagpad_send: usize,
@@ -28,9 +30,10 @@ pub struct CarveLayout {
 }
 
 impl CarveLayout {
-    /// The 15 §3.1/§5 default: 4 KiB session pad — 1 KiB tagpads per
-    /// direction (64 WC-MAC messages per direction), 1 KiB OTP allowance,
-    /// 1 KiB prep, 1 KiB audit pad.
+    /// The 15 §3.1/§5 default: 5 KiB (5120 B) session pad — 1 KiB tagpads
+    /// per direction (64 WC-MAC messages per direction), 1 KiB OTP
+    /// allowance, 1 KiB prep, 1 KiB audit pad. (With `prep = 0` the pad is
+    /// the 4 KiB the spec's softer reading names — D-3, RESE-34.)
     pub const DEFAULT: CarveLayout = CarveLayout {
         tagpad_send: 1024,
         tagpad_recv: 1024,
