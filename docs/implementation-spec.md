@@ -115,12 +115,36 @@ every session carries its tier; the ladder downgrades labels loudly, never
 silently. `InterimT2Labeled` material is burned (`BurnedOnSignal`) on the
 T2 trigger — assume-lost, not downgraded (R-03).
 
-### 3.5 KSV (09 §2 item 7)
+### 3.5 KSV (09 §2 item 7) — DEMO-ONLY
 
 `ksv_tag(pad, audit_key)` — a MAC-checksum of the session pad under an audit
 key with a fixed public pad. An *accident* detector (mislabeled media, divergent
 recombination), not an adversarial verifier; the fixed pad means it is not a
-one-time construction. Endpoints compare KSVs before trusting a session.
+one-time construction. **DEMO-ONLY, never a production confirmation path
+(RESE-28 F-1, confirmed symbolically in `docs/symbolic/
+t3s-federated-diag-ksvonly.pv`): a KSV binds the pad bytes, not the peer's
+participation — an on-path adversary can reflect the initiator's own KSV and
+the initiator commits. The authenticated establishment is the FINISH
+exchange (§3.6); the KSV comparison is the demo's printed sanity check.**
+
+### 3.6 The key-offset split (documented invariant, RESE-32)
+
+An established session's tagpad consumption splits by establishment path:
+
+* **In-process-established sessions** (`RingSpan`/`FederatedSpan`/
+  `PhysicsSpan` `establish_pair` → `mutual_finish`): the FINISH exchange
+  consumes the per-direction tagpad head — 32 B directional key + 16 B pad
+  slice per direction — so transport keys derive from **tagpad offset 48**.
+* **The CLI path** (no in-process FINISH; sessions are confirmed by the
+  demo-only KSV check per §3.5): transport keys derive from **tagpad
+  offset 0**.
+
+**Each flow is self-consistent across both endpoints** — the split is by
+establishment path, not by endpoint, and no session mixes the two layouts.
+The wave that wires real FINISH onto the wire MUST record which layout a
+session used (a `finished` flag or equivalent in the session state); until
+then, the layout is a property of the flow that created the session, pinned
+here as the contract.
 
 ## 4. Wire format v0 (15 §7)
 

@@ -246,3 +246,57 @@ cargo bench --package t3s-benches --bench pad_throughput   # etc.
   and the power check are unchanged, and T_FLAT is unchanged. A gross leak
   (the power check's reference separates its classes ~50×) still trips every
   round. Calibrated suite: 10/10 clean runs after the change (vs 2/6 before).
+
+### RESE-32 — crypto review of t3s-groups (recorded by integration)
+
+- **Groups tag-value change (the sibling-propagation failure, HIGH):**
+  RESE-14's keyed-fold fix had never reached `t3s-groups`' own field/mac
+  code — groups' channel MAC and attribution tag still folded at the FIXED
+  PUBLIC generator, so a payload substitution at the same counter verified
+  with probability 1, and the same bit-flip collision pair forged outright.
+  Fixed to the per-pair affine keys carved from each grid block's 32-byte
+  head (the same positional rule as `GroupTagpads`/`SessionMac`), tag =
+  `fold_at_key(a, blocks) ⊕ b ⊕ pad` (≤ n/q), verified under `ct_eq`
+  (the one non-constant-time tag comparison left in the workspace).
+  **Attribution/channel MAC tag VALUES in t3s-groups changed**
+  (self-consistent; nothing persisted).
+- **Attribution layout: `ATTR_BLOCK_MIN` 16 → 48 B.** Caller-visible: the
+  attribution grid now costs one 48-byte block (32 B per-pair key head +
+  16 B tag pad) per (sender, recipient) pair — exactly the doc's own
+  48-byte block size, so the "n tags per message" price story is
+  unchanged; any out-of-workspace caller sizing the grid must resize with
+  it (the bench's example already assumed 48).
+- **F3 (HIGH, availability): `mutual_finish` destroyed the sessions it
+  authenticated.** `SessionCarve::session_mac` moves the direction's whole
+  remaining tagpad into the `SessionMac`; the four proof MACs were dropped
+  at `mutual_finish`'s end, erasing ~1008 of 1024 tagpad bytes per
+  direction — `establish_pair → Session::from_carve` failed
+  `TagpadExhausted` and NEVER worked. This is the root cause of the CLI
+  demo's KSV-only fallback (the exact gap RESE-28's F-1 flagged). Fixed
+  with `SessionMac::into_tagpad()` and restore-after-last-use; error paths
+  still drop-and-erase (a failed establishment discards both sessions).
+- **F4 (MEDIUM): a replayed establishment delivery desynced the tape past
+  repair.** `endpoint_receive_share` consumed tag + mask pads BEFORE the
+  punctual `range.base == pointer` check; one replay burned the next
+  stride's pads and every subsequent honest delivery failed its MAC until
+  re-commission. Fixed: punctual pre-check before ANY consumption; rejects
+  move no state; new `SpanError::NonPunctualDelivery`. The pre-existing
+  test that asserted the old burn-on-replay behavior was REWRITTEN with
+  disclosure (reordered delivery rejected WITHOUT burning pads) —
+  accepted; not a silent weakening.
+- **Key-offset split (documented invariant — see
+  implementation-spec.md §3.6):** in-process-established sessions derive
+  transport keys at tagpad offset 48 (after FINISH's 32 B key + 16 B pad
+  per direction); the CLI path (no in-process FINISH) derives at offset 0.
+  Each flow self-consistent across both endpoints; the FINISH-wiring wave
+  must record which layout a session used.
+
+### Integration (RESE-20) — review/batch waves merge record
+
+- impl/review-crypto (RESE-32, ed4ae7c) pushed to origin from its clone
+  (was local-only) and merged; suite 200/200 zero-warnings — the union of
+  RESE-32's committed tree (its own clone also measures 200; its reported
+  203 counted uncommitted work that never landed). A phantom
+  `E0599: no variant found` against freshly merged variants was the
+  shared-`CARGO_TARGET_DIR` incremental corruption again (RESE-19's
+  lesson); `cargo clean -p <pkg>` cleared it.
