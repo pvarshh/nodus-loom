@@ -1,0 +1,209 @@
+Process 0 (that is, the initial process):
+{1}new e1: esec;
+{2}new e2: esec;
+{3}new e3: esec;
+{4}out(cerA, (e1,e2,e3));
+{5}out(cerB, (e1,e2,e3));
+(
+    {6}in(cerA, (e1_1: esec,e2_1: esec,e3_1: esec));
+    {7}let K: skey = comb3(e1_1,e2_1,e3_1) in
+    {8}out(c, (a,b,nonce1,e0,mpe,macS(K,nonce1,K)));
+    {9}in(c, (nb: bitstring,tb: bitstring));
+    {10}if (tb = macS(K,nb,K)) then
+    {11}event established_init(a,b,e0)
+) | (
+    {12}in(cerB, (e1_2: esec,e2_2: esec,e3_2: esec));
+    {13}let K_1: skey = comb3(e1_2,e2_2,e3_2) in
+    {14}in(c, (ra1: ep,ra2: ep,na: bitstring,lea: stid,lma: bitstring,ta: bitstring));
+    {15}if (ra1 = a) then
+    {16}if (ra2 = b) then
+    {17}if (ta = macS(K_1,na,K_1)) then
+    {18}event established_resp(a,b,lea);
+    {19}out(c, (nonce1b,macS(K_1,nonce1b,K_1)))
+)
+
+--  Process 1 (that is, process 0, with let moved downwards):
+{1}new e1: esec;
+{2}new e2: esec;
+{3}new e3: esec;
+{4}out(cerA, (e1,e2,e3));
+{5}out(cerB, (e1,e2,e3));
+(
+    {6}in(cerA, (e1_1: esec,e2_1: esec,e3_1: esec));
+    {7}let K: skey = comb3(e1_1,e2_1,e3_1) in
+    {8}out(c, (a,b,nonce1,e0,mpe,macS(K,nonce1,K)));
+    {9}in(c, (nb: bitstring,tb: bitstring));
+    {10}if (tb = macS(K,nb,K)) then
+    {11}event established_init(a,b,e0)
+) | (
+    {12}in(cerB, (e1_2: esec,e2_2: esec,e3_2: esec));
+    {14}in(c, (ra1: ep,ra2: ep,na: bitstring,lea: stid,lma: bitstring,ta: bitstring));
+    {15}if (ra1 = a) then
+    {16}if (ra2 = b) then
+    {13}let K_1: skey = comb3(e1_2,e2_2,e3_2) in
+    {17}if (ta = macS(K_1,na,K_1)) then
+    {18}event established_resp(a,b,lea);
+    {19}out(c, (nonce1b,macS(K_1,nonce1b,K_1)))
+)
+
+-- Query inj-event(established_resp(x,y,s)) ==> inj-event(established_init(x,y,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+Termination warning: Selecting an hypothesis matching the conclusion.
+In case of non-termination, try a noselect declaration implying the following one:
+   noselect na_1:bitstring; attacker(macS(comb3(e1[],e2[],e3[]),na_1,comb3(e1[],e2[],e3[]))).
+Starting query inj-event(established_resp(x,y,s)) ==> inj-event(established_init(x,y,s))
+goal reachable: attacker(s) && attacker(lma_1) -> inj-event(established_resp(a[],b[],s),@occ18_1)
+Abbreviations:
+@occ18_1 = @occ18[ta = macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[])),lma = lma_1,lea = s,na = nonce1b[],ra2 = b[],ra1 = a[],e3_2 = e3[],e2_2 = e2[],e1_2 = e1[]]
+
+Derivation:
+Abbreviations:
+@occ18_1 = @occ18[ta = macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[])),lma = lma_1,lea = s,na = nonce1b[],ra2 = b[],ra1 = a[],e3_2 = e3[],e2_2 = e2[],e1_2 = e1[]]
+
+1. The message (e1[],e2[],e3[]) may be sent on channel cerB[] at output {5}.
+mess(cerB[],(e1[],e2[],e3[])).
+
+2. The message (e1[],e2[],e3[]) may be sent on channel cerA[] at output {4}.
+mess(cerA[],(e1[],e2[],e3[])).
+
+3. The message (e1[],e2[],e3[]) that may be sent on channel cerA[] by 2 may be received at input {6}.
+So the message (a[],b[],nonce1[],e0[],mpe[],macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[]))) may be sent to the attacker at output {8}.
+attacker((a[],b[],nonce1[],e0[],mpe[],macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])))).
+
+4. By 3, the attacker may know (a[],b[],nonce1[],e0[],mpe[],macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[]))).
+Using the function 6-proj-6-tuple the attacker may obtain macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])).
+attacker(macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[]))).
+
+5. The attacker has some term lma_2.
+attacker(lma_2).
+
+6. The attacker has some term lea_1.
+attacker(lea_1).
+
+7. The attacker initially knows nonce1[].
+attacker(nonce1[]).
+
+8. The attacker initially knows b[].
+attacker(b[]).
+
+9. The attacker initially knows a[].
+attacker(a[]).
+
+10. By 9, the attacker may know a[].
+By 8, the attacker may know b[].
+By 7, the attacker may know nonce1[].
+By 6, the attacker may know lea_1.
+By 5, the attacker may know lma_2.
+By 4, the attacker may know macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])).
+Using the function 6-tuple the attacker may obtain (a[],b[],nonce1[],lea_1,lma_2,macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[]))).
+attacker((a[],b[],nonce1[],lea_1,lma_2,macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])))).
+
+11. The message (e1[],e2[],e3[]) that may be sent on channel cerB[] by 1 may be received at input {12}.
+The message (a[],b[],nonce1[],lea_1,lma_2,macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[]))) that the attacker may have by 10 may be received at input {14}.
+So the message (nonce1b[],macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[]))) may be sent to the attacker at output {19}.
+attacker((nonce1b[],macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[])))).
+
+12. By 11, the attacker may know (nonce1b[],macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[]))).
+Using the function 2-proj-2-tuple the attacker may obtain macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[])).
+attacker(macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[]))).
+
+13. We assume as hypothesis that
+attacker(lma_1).
+
+14. We assume as hypothesis that
+attacker(s).
+
+15. The attacker initially knows nonce1b[].
+attacker(nonce1b[]).
+
+16. By 9, the attacker may know a[].
+By 8, the attacker may know b[].
+By 15, the attacker may know nonce1b[].
+By 14, the attacker may know s.
+By 13, the attacker may know lma_1.
+By 12, the attacker may know macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[])).
+Using the function 6-tuple the attacker may obtain (a[],b[],nonce1b[],s,lma_1,macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[]))).
+attacker((a[],b[],nonce1b[],s,lma_1,macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[])))).
+
+17. The message (e1[],e2[],e3[]) that may be sent on channel cerB[] by 1 may be received at input {12}.
+The message (a[],b[],nonce1b[],s,lma_1,macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[]))) that the attacker may have by 16 may be received at input {14}.
+So event established_resp(a[],b[],s) may be executed at {18}.
+inj-event(established_resp(a[],b[],s),@occ18_1).
+
+18. By 17, inj-event(established_resp(a[],b[],s),@occ18_1).
+The goal is reached, represented in the following fact:
+inj-event(established_resp(a[],b[],s),@occ18_1).
+
+
+Unification of attacker((a[],b[],nonce1[],lea_1,lma_2,macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])))) and attacker((a[],b[],nonce1b[],s,lma_1,macS(comb3(e1[],e2[],e3[]),nonce1b[],comb3(e1[],e2[],e3[])))) failed or made a constraint become false at the input at occurrence {14}
+Try adding a [precise] option on it.
+Trying with the initial derivation tree instead.
+Could not find a trace corresponding to this derivation.
+goal reachable: attacker(s) && attacker(lma_1) -> inj-event(established_resp(a[],b[],s),@occ18_1)
+Abbreviations:
+@occ18_1 = @occ18[ta = macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])),lma = lma_1,lea = s,na = nonce1[],ra2 = b[],ra1 = a[],e3_2 = e3[],e2_2 = e2[],e1_2 = e1[]]
+
+Derivation:
+Abbreviations:
+@occ18_1 = @occ18[ta = macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])),lma = lma_1,lea = s,na = nonce1[],ra2 = b[],ra1 = a[],e3_2 = e3[],e2_2 = e2[],e1_2 = e1[]]
+
+1. The message (e1[],e2[],e3[]) may be sent on channel cerB[] at output {5}.
+mess(cerB[],(e1[],e2[],e3[])).
+
+2. The message (e1[],e2[],e3[]) may be sent on channel cerA[] at output {4}.
+mess(cerA[],(e1[],e2[],e3[])).
+
+3. The message (e1[],e2[],e3[]) that may be sent on channel cerA[] by 2 may be received at input {6}.
+So the message (a[],b[],nonce1[],e0[],mpe[],macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[]))) may be sent to the attacker at output {8}.
+attacker((a[],b[],nonce1[],e0[],mpe[],macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])))).
+
+4. By 3, the attacker may know (a[],b[],nonce1[],e0[],mpe[],macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[]))).
+Using the function 6-proj-6-tuple the attacker may obtain macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])).
+attacker(macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[]))).
+
+5. We assume as hypothesis that
+attacker(lma_1).
+
+6. We assume as hypothesis that
+attacker(s).
+
+7. The attacker initially knows nonce1[].
+attacker(nonce1[]).
+
+8. The attacker initially knows b[].
+attacker(b[]).
+
+9. The attacker initially knows a[].
+attacker(a[]).
+
+10. By 9, the attacker may know a[].
+By 8, the attacker may know b[].
+By 7, the attacker may know nonce1[].
+By 6, the attacker may know s.
+By 5, the attacker may know lma_1.
+By 4, the attacker may know macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])).
+Using the function 6-tuple the attacker may obtain (a[],b[],nonce1[],s,lma_1,macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[]))).
+attacker((a[],b[],nonce1[],s,lma_1,macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[])))).
+
+11. The message (e1[],e2[],e3[]) that may be sent on channel cerB[] by 1 may be received at input {12}.
+The message (a[],b[],nonce1[],s,lma_1,macS(comb3(e1[],e2[],e3[]),nonce1[],comb3(e1[],e2[],e3[]))) that the attacker may have by 10 may be received at input {14}.
+So event established_resp(a[],b[],s) may be executed at {18}.
+inj-event(established_resp(a[],b[],s),@occ18_1).
+
+12. By 11, inj-event(established_resp(a[],b[],s),@occ18_1).
+The goal is reached, represented in the following fact:
+inj-event(established_resp(a[],b[],s),@occ18_1).
+
+
+Could not find a trace corresponding to this derivation.
+RESULT inj-event(established_resp(x,y,s)) ==> inj-event(established_init(x,y,s)) cannot be proved.
+RESULT (even event(established_resp(x,y,s)) ==> event(established_init(x,y,s)) cannot be proved.)
+
+--------------------------------------------------------------
+Verification summary:
+
+Query inj-event(established_resp(x,y,s)) ==> inj-event(established_init(x,y,s)) cannot be proved.
+
+--------------------------------------------------------------
+

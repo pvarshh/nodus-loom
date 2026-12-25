@@ -1,0 +1,132 @@
+(* =========================================================================
+   t3s-transport — the wire-level resync exchange, at the message level.
+   ProVerif model. Ground truth: docs/implementation-spec.md §5 (resync);
+   crates/t3s-transport/src/resync.rs, session.rs (audit-pad split).
+
+   What this model covers: the resync exchange rides material OUTSIDE the
+   slot discipline — the carve's audit pad. Both endpoints hold identical
+   audit-pad bytes, split positionally per side (session.rs from_carve:
+   the initiator signs from the first half, the responder from the second;
+   each verifies the peer from the peer's own half). Every resync frame is
+   WC-MAC'd over its FULL frame (header + req_id + the sender's complete
+   two-direction ledger state) under the audit pad's key, consuming the
+   emitter's next 16-byte slice — consumed on failed verifies too.
+
+   Claims verified here (the message-level half; the forward-only
+   alignment arithmetic itself is PadTapeRatchet.Resync / ResyncConverges —
+   TLC):
+   * authentication of ledger states: a side never aligns to a state the
+     peer did not emit (a forged resync cannot move or burn a pointer);
+   * the Ack echoes the req it answers, bound inside its tag;
+   * replay resistance: a replayed Req/Ack verifies only against its own
+     consumed audit slice and fails at any later position (two rounds per
+     direction are modeled, so round-1 replays land in round-2 positions);
+   * an attacker can spend one audit slice per forgery attempt (the
+     failed-verify burn) — modeled by the process consuming its slice on
+     any round-2 arrival; a burned round forces the genuine peer to resend
+     with a fresh slice (availability note in README, F-6).
+
+   The ledger state rides in clear (MAC'd, not sealed): the counters are
+   wire-visible metadata (README F-7).
+   ========================================================================= *)
+
+type mkey.   (* the audit pad's positional MAC key *)
+type slice.  (* one 16-byte audit emission slot *)
+type ep.
+type reqid.
+type tid.    (* session stream id *)
+
+(* WC-MAC, one-time-keyed by the audit slice. *)
+fun mac(mkey, bitstring, slice): bitstring.
+(* The ledger state block: req counters are public wire data. *)
+fun mkstate(bitstring, bitstring, bitstring, bitstring): bitstring.  (* send_total, send_otp, recv_total, recv_otp *)
+
+free a: ep. free b: ep.
+free sidT: tid.                       (* the session's stream id (public) *)
+free req1: reqid. free req2: reqid.   (* monotone resync counters (public) *)
+free st1: bitstring. free st2: bitstring. free st3: bitstring. free st4: bitstring.  (* sample ledger states *)
+
+(* The audit pad: its positional MAC key and the two emission slices per
+   side. Both endpoints hold identical bytes (from_carve's positional
+   split); the attacker holds none. Free [private] names let the secrecy
+   queries name each slice directly (ProVerif's attacker can coerce any
+   public bitstring to any type, so per-type attacker queries are
+   vacuous). *)
+free aks: mkey [private].
+free au1: slice [private]. free au2: slice [private].
+free bu1: slice [private]. free bu2: slice [private].
+
+free c: channel.
+
+(* A emitted a resync frame carrying this ledger state. *)
+event resyncSent(ep, reqid, bitstring).
+(* B verified a Req and aligned forward to its state. *)
+event alignApplied(ep, reqid, bitstring).
+(* B emitted the Ack answering req. *)
+event ackSent(ep, reqid, bitstring).
+(* A verified the Ack. *)
+event ackAccepted(ep, reqid, bitstring).
+
+(* ---- Queries ----------------------------------------------------------- *)
+
+(* No forged resync: every state B aligned to was EMITTED BY A (the sender
+   role is the peer by construction of the exchange), injectively — a
+   replayed frame cannot produce a second alignment. *)
+query r: reqid, s: bitstring;
+  event(alignApplied(b, r, s)) ==> inj-event(resyncSent(a, r, s)).
+
+(* The Ack answers a Req A actually sent, injectively. *)
+query r: reqid, s: bitstring;
+  event(ackAccepted(a, r, s)) ==> inj-event(ackSent(b, r, s)).
+
+(* Secrecy: the audit key and the emission slices never leak (they are the
+   session pad's audit material). *)
+query attacker(aks).
+query attacker(au1).
+query attacker(au2).
+query attacker(bu1).
+query attacker(bu2).
+
+(* ---- Processes ---------------------------------------------------------- *)
+
+(* A initiates two resync rounds (it is the behind side); B verifies each
+   Req under A's emission slice, aligns, and answers from its own half.
+   Round 2's slots (au2/bu2) are what round-1 replays must fail against. *)
+let aproc =
+  (* the audit material is predistributed (free [private] names above) *)
+  (* round 1: Req under au1 *)
+  event resyncSent(a, req1, st1);
+  out(c, (sidT, req1, st1, mac(aks, (sidT, req1, st1), au1)));
+  (* Ack under bu1 *)
+  in(c, (sidA1: tid, reqA1: reqid, stA1: bitstring, tA1: bitstring));
+  if sidA1 = sidT then
+  if reqA1 = req1 then
+  if tA1 = mac(aks, (sidA1, reqA1, stA1), bu1) then
+    event ackAccepted(a, req1, stA1);
+    (* round 2: Req under au2 — a round-1 replay must fail here *)
+    event resyncSent(a, req2, st2);
+    out(c, (sidT, req2, st2, mac(aks, (sidT, req2, st2), au2)));
+    in(c, (sidA2: tid, reqA2: reqid, stA2: bitstring, tA2: bitstring));
+    if sidA2 = sidT then
+    if reqA2 = req2 then
+    if tA2 = mac(aks, (sidA2, reqA2, stA2), bu2) then
+      event ackAccepted(a, req2, stA2).
+
+let bproc =
+  (* round 1: verify A's Req under A's half, align, answer *)
+  in(c, (sidB1: tid, reqB1: reqid, stB1: bitstring, tB1: bitstring));
+  if sidB1 = sidT then
+  if tB1 = mac(aks, (sidB1, reqB1, stB1), au1) then
+    event alignApplied(b, reqB1, stB1);
+    event ackSent(b, reqB1, st3);
+    out(c, (sidT, reqB1, st3, mac(aks, (sidT, reqB1, st3), bu1)));
+    (* round 2 *)
+    in(c, (sidB2: tid, reqB2: reqid, stB2: bitstring, tB2: bitstring));
+    if sidB2 = sidT then
+    if tB2 = mac(aks, (sidB2, reqB2, stB2), au2) then
+      event alignApplied(b, reqB2, stB2);
+      event ackSent(b, reqB2, st4);
+      out(c, (sidT, reqB2, st4, mac(aks, (sidT, reqB2, st4), bu2))).
+
+process
+  ( aproc | bproc )

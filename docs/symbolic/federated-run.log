@@ -1,0 +1,1044 @@
+Process 0 (that is, the initial process):
+(
+    {1}in(c, (px1: ep,py1: ep,s1: stid,cc1: bitstring,t1: bitstring));
+    {2}if (t1 = macT(kA1,(px1,py1,s1,cc1),rA1)) then
+    {3}event reqAccepted(kdc1,px1,py1,s1);
+    {4}event bridged(kdc1,kdc2,px1,py1,s1);
+    {5}out(c, (kdc1,kdc2,px1,py1,s1,macT(k12,(px1,py1,s1),bp121)));
+    {6}event bridged(kdc1,kdc3,px1,py1,s1);
+    {7}out(c, (kdc1,kdc3,px1,py1,s1,macT(k13,(px1,py1,s1),bp131)));
+    {8}let pay1: bitstring = (e111,e112) in
+    {9}let maskedA1: bitstring = xor(pay1,mA11) in
+    {10}event kdcDelivered(kdc1,a,base1);
+    {11}out(c, (a,tapeid(kdc1,a),base1,maskedA1,macT(kA1,(tapeid(kdc1,a),base1,maskedA1),dA11)));
+    {12}let maskedB1: bitstring = xor(pay1,mB11) in
+    {13}event kdcDelivered(kdc1,b,base1);
+    {14}out(c, (b,tapeid(kdc1,b),base1,maskedB1,macT(kB1,(tapeid(kdc1,b),base1,maskedB1),dB11)));
+    {15}in(c, (px2: ep,py2: ep,s2: stid,cc2: bitstring,t2: bitstring));
+    {16}if (t2 = macT(kA1,(px2,py2,s2,cc2),rA2)) then
+    {17}event reqAccepted(kdc1,px2,py2,s2);
+    {18}event bridged(kdc1,kdc2,px2,py2,s2);
+    {19}out(c, (kdc1,kdc2,px2,py2,s2,macT(k12,(px2,py2,s2),bp122)));
+    {20}event bridged(kdc1,kdc3,px2,py2,s2);
+    {21}out(c, (kdc1,kdc3,px2,py2,s2,macT(k13,(px2,py2,s2),bp132)));
+    {22}let pay2: bitstring = (e121,e122) in
+    {23}let maskedA2: bitstring = xor(pay2,mA12) in
+    {24}event kdcDelivered(kdc1,a,base2);
+    {25}out(c, (a,tapeid(kdc1,a),base2,maskedA2,macT(kA1,(tapeid(kdc1,a),base2,maskedA2),dA12)));
+    {26}let maskedB2: bitstring = xor(pay2,mB12) in
+    {27}event kdcDelivered(kdc1,b,base2);
+    {28}out(c, (b,tapeid(kdc1,b),base2,maskedB2,macT(kB1,(tapeid(kdc1,b),base2,maskedB2),dB12)))
+) | (
+    {29}in(c, (fx1: kdc,fx2: kdc,gx1: ep,gy1: ep,gs1: stid,gt1: bitstring));
+    {30}if (fx1 = kdc1) then
+    {31}if (fx2 = kdc2) then
+    {32}if (gt1 = macT(k12,(gx1,gy1,gs1),bp121)) then
+    {33}event bridgeAccepted(kdc2,gx1,gy1,gs1);
+    {34}let pay1_1: bitstring = (e211,e212) in
+    {35}let maskedA1_1: bitstring = xor(pay1_1,mA21) in
+    {36}event kdcDelivered(kdc2,a,base1);
+    {37}out(c, (a,tapeid(kdc2,a),base1,maskedA1_1,macT(kA2,(tapeid(kdc2,a),base1,maskedA1_1),dA21)));
+    {38}let maskedB1_1: bitstring = xor(pay1_1,mB21) in
+    {39}event kdcDelivered(kdc2,b,base1);
+    {40}out(c, (b,tapeid(kdc2,b),base1,maskedB1_1,macT(kB2,(tapeid(kdc2,b),base1,maskedB1_1),dB21)));
+    {41}in(c, (fy1: kdc,fy2: kdc,gy2: ep,gy3: ep,gs2: stid,gt2: bitstring));
+    {42}if (fy1 = kdc1) then
+    {43}if (fy2 = kdc2) then
+    {44}if (gt2 = macT(k12,(gy2,gy3,gs2),bp122)) then
+    {45}event bridgeAccepted(kdc2,gy2,gy3,gs2);
+    {46}let pay2_1: bitstring = (e221,e222) in
+    {47}let maskedA2_1: bitstring = xor(pay2_1,mA22) in
+    {48}event kdcDelivered(kdc2,a,base2);
+    {49}out(c, (a,tapeid(kdc2,a),base2,maskedA2_1,macT(kA2,(tapeid(kdc2,a),base2,maskedA2_1),dA22)));
+    {50}let maskedB2_1: bitstring = xor(pay2_1,mB22) in
+    {51}event kdcDelivered(kdc2,b,base2);
+    {52}out(c, (b,tapeid(kdc2,b),base2,maskedB2_1,macT(kB2,(tapeid(kdc2,b),base2,maskedB2_1),dB22)))
+) | (
+    {53}in(c, (fx1_1: kdc,fx2_1: kdc,gx1_1: ep,gy1_1: ep,gs1_1: stid,gt1_1: bitstring));
+    {54}if (fx1_1 = kdc1) then
+    {55}if (fx2_1 = kdc3) then
+    {56}if (gt1_1 = macT(k13,(gx1_1,gy1_1,gs1_1),bp131)) then
+    {57}event bridgeAccepted(kdc3,gx1_1,gy1_1,gs1_1);
+    {58}let pay1_2: bitstring = (e311,e312) in
+    {59}let maskedA1_2: bitstring = xor(pay1_2,mA31) in
+    {60}event kdcDelivered(kdc3,a,base1);
+    {61}out(c, (a,tapeid(kdc3,a),base1,maskedA1_2,macT(kA3,(tapeid(kdc3,a),base1,maskedA1_2),dA31)));
+    {62}let maskedB1_2: bitstring = xor(pay1_2,mB31) in
+    {63}event kdcDelivered(kdc3,b,base1);
+    {64}out(c, (b,tapeid(kdc3,b),base1,maskedB1_2,macT(kB3,(tapeid(kdc3,b),base1,maskedB1_2),dB31)));
+    {65}in(c, (fy1_1: kdc,fy2_1: kdc,gy2_1: ep,gy3_1: ep,gs2_1: stid,gt2_1: bitstring));
+    {66}if (fy1_1 = kdc1) then
+    {67}if (fy2_1 = kdc3) then
+    {68}if (gt2_1 = macT(k13,(gy2_1,gy3_1,gs2_1),bp132)) then
+    {69}event bridgeAccepted(kdc3,gy2_1,gy3_1,gs2_1);
+    {70}let pay2_2: bitstring = (e321,e322) in
+    {71}let maskedA2_2: bitstring = xor(pay2_2,mA32) in
+    {72}event kdcDelivered(kdc3,a,base2);
+    {73}out(c, (a,tapeid(kdc3,a),base2,maskedA2_2,macT(kA3,(tapeid(kdc3,a),base2,maskedA2_2),dA32)));
+    {74}let maskedB2_2: bitstring = xor(pay2_2,mB32) in
+    {75}event kdcDelivered(kdc3,b,base2);
+    {76}out(c, (b,tapeid(kdc3,b),base2,maskedB2_2,macT(kB3,(tapeid(kdc3,b),base2,maskedB2_2),dB32)))
+) | (
+    {77}new s1_1: stid;
+    {78}event reqSent(a,s1_1);
+    {79}out(c, (a,b,s1_1,caps,macT(kA1,(a,b,s1_1,caps),rA1)));
+    {80}in(c, (d1: kdc,dt1: tid,db1: base,dm1: bitstring,tg1: bitstring));
+    {81}if (d1 = kdc1) then
+    {82}if (dt1 = tapeid(kdc1,a)) then
+    {83}if (tg1 = macT(kA1,(dt1,db1,dm1),dA11)) then
+    {84}let (a111: esec,a112: esec) = unmask(dm1,mA11) in
+    {85}event shareAccepted(a,kdc1,db1);
+    {86}in(c, (d2: kdc,dt2: tid,db2: base,dm2: bitstring,tg2: bitstring));
+    {87}if (d2 = kdc2) then
+    {88}if (dt2 = tapeid(kdc2,a)) then
+    {89}if (tg2 = macT(kA2,(dt2,db2,dm2),dA21)) then
+    {90}let (a211: esec,a212: esec) = unmask(dm2,mA21) in
+    {91}event shareAccepted(a,kdc2,db2);
+    {92}in(c, (d3: kdc,dt3: tid,db3: base,dm3: bitstring,tg3: bitstring));
+    {93}if (d3 = kdc3) then
+    {94}if (dt3 = tapeid(kdc3,a)) then
+    {95}if (tg3 = macT(kA3,(dt3,db3,dm3),dA31)) then
+    {96}let (a311: esec,a312: esec) = unmask(dm3,mA31) in
+    {97}event shareAccepted(a,kdc3,db3);
+    {98}let f11: skey = comb3(a111,a211,a311) in
+    {99}let f12: skey = comb3(a112,a212,a312) in
+    {100}let K1: skey = lagrange2(f11,f12) in
+    {101}out(c, ksv(ak,K1));
+    {102}out(c, sealotp(otpmsg1,K1));
+    {103}event estRunning(a,b,s1_1);
+    {104}out(c, (a,b,nonce1,s1_1,e0,mpe,macS(K1,(dirab,a,b,nonce1,s1_1,e0,mpe),K1)));
+    {105}in(c, (rb1: ep,rb2: ep,nb1: bitstring,lb1: stid,leb1: bitstring,lmb1: bitstring,tb1: bitstring));
+    {106}if (rb1 = a) then
+    {107}if (rb2 = b) then
+    {108}if (lb1 = s1_1) then
+    {109}if (nb1 = nonce1b) then
+    {110}if (tb1 = macS(K1,(dirba,rb1,rb2,nb1,lb1,leb1,lmb1),K1)) then
+    {111}event established_init(a,b,s1_1);
+    {112}new s2_1: stid;
+    {113}event reqSent(a,s2_1);
+    {114}out(c, (a,b,s2_1,caps,macT(kA1,(a,b,s2_1,caps),rA2)));
+    {115}in(c, (d4: kdc,dt4: tid,db4: base,dm4: bitstring,tg4: bitstring));
+    {116}if (d4 = kdc1) then
+    {117}if (dt4 = tapeid(kdc1,a)) then
+    {118}if (tg4 = macT(kA1,(dt4,db4,dm4),dA12)) then
+    {119}let (a121: esec,a122: esec) = unmask(dm4,mA12) in
+    {120}event shareAccepted(a,kdc1,db4);
+    {121}in(c, (d5: kdc,dt5: tid,db5: base,dm5: bitstring,tg5: bitstring));
+    {122}if (d5 = kdc2) then
+    {123}if (dt5 = tapeid(kdc2,a)) then
+    {124}if (tg5 = macT(kA2,(dt5,db5,dm5),dA22)) then
+    {125}let (a221: esec,a222: esec) = unmask(dm5,mA22) in
+    {126}event shareAccepted(a,kdc2,db5);
+    {127}in(c, (d6: kdc,dt6: tid,db6: base,dm6: bitstring,tg6: bitstring));
+    {128}if (d6 = kdc3) then
+    {129}if (dt6 = tapeid(kdc3,a)) then
+    {130}if (tg6 = macT(kA3,(dt6,db6,dm6),dA32)) then
+    {131}let (a321: esec,a322: esec) = unmask(dm6,mA32) in
+    {132}event shareAccepted(a,kdc3,db6);
+    {133}let f21: skey = comb3(a121,a221,a321) in
+    {134}let f22: skey = comb3(a122,a222,a322) in
+    {135}let K2: skey = lagrange2(f21,f22) in
+    {136}out(c, ksv(ak,K2));
+    {137}out(c, sealotp(otpmsg2,K2));
+    {138}event estRunning(a,b,s2_1);
+    {139}out(c, (a,b,nonce2,s2_1,e0,mpe,macS(K2,(a,b,nonce2,s2_1,e0,mpe),K2)));
+    {140}in(c, (rb3: ep,rb4: ep,nb2: bitstring,lb2: stid,leb2: bitstring,lmb2: bitstring,tb2: bitstring));
+    {141}if (rb3 = a) then
+    {142}if (rb4 = b) then
+    {143}if (lb2 = s2_1) then
+    {144}if (nb2 = nonce2b) then
+    {145}if (tb2 = macS(K2,(dirba,rb3,rb4,nb2,lb2,leb2,lmb2),K2)) then
+    {146}event established_init(a,b,s2_1)
+) | (
+    {147}in(c, (d1_1: kdc,dt1_1: tid,db1_1: base,dm1_1: bitstring,tg1_1: bitstring));
+    {148}if (d1_1 = kdc1) then
+    {149}if (dt1_1 = tapeid(kdc1,b)) then
+    {150}if (tg1_1 = macT(kB1,(dt1_1,db1_1,dm1_1),dB11)) then
+    {151}let (b111: esec,b112: esec) = unmask(dm1_1,mB11) in
+    {152}event shareAccepted(b,kdc1,db1_1);
+    {153}in(c, (d2_1: kdc,dt2_1: tid,db2_1: base,dm2_1: bitstring,tg2_1: bitstring));
+    {154}if (d2_1 = kdc2) then
+    {155}if (dt2_1 = tapeid(kdc2,b)) then
+    {156}if (tg2_1 = macT(kB2,(dt2_1,db2_1,dm2_1),dB21)) then
+    {157}let (b211: esec,b212: esec) = unmask(dm2_1,mB21) in
+    {158}event shareAccepted(b,kdc2,db2_1);
+    {159}in(c, (d3_1: kdc,dt3_1: tid,db3_1: base,dm3_1: bitstring,tg3_1: bitstring));
+    {160}if (d3_1 = kdc3) then
+    {161}if (dt3_1 = tapeid(kdc3,b)) then
+    {162}if (tg3_1 = macT(kB3,(dt3_1,db3_1,dm3_1),dB31)) then
+    {163}let (b311: esec,b312: esec) = unmask(dm3_1,mB31) in
+    {164}event shareAccepted(b,kdc3,db3_1);
+    {165}let f11_1: skey = comb3(b111,b211,b311) in
+    {166}let f12_1: skey = comb3(b112,b212,b312) in
+    {167}let K1_1: skey = lagrange2(f11_1,f12_1) in
+    {168}out(c, ksv(ak,K1_1));
+    {169}out(c, sealotp(otpmsg1,K1_1));
+    {170}in(c, (ra1: ep,ra2: ep,na1: bitstring,la1: stid,lea1: bitstring,lma1: bitstring,ta1: bitstring));
+    {171}if (ra1 = a) then
+    {172}if (ra2 = b) then
+    {173}if (na1 = nonce1) then
+    {174}if (ta1 = macS(K1_1,(dirab,ra1,ra2,na1,la1,lea1,lma1),K1_1)) then
+    {175}event established_resp(a,b,la1);
+    {176}out(c, (a,b,nonce1b,la1,lea1,lma1,macS(K1_1,(dirba,a,b,nonce1b,la1,lea1,lma1),K1_1)));
+    {177}in(c, (d4_1: kdc,dt4_1: tid,db4_1: base,dm4_1: bitstring,tg4_1: bitstring));
+    {178}if (d4_1 = kdc1) then
+    {179}if (dt4_1 = tapeid(kdc1,b)) then
+    {180}if (tg4_1 = macT(kB1,(dt4_1,db4_1,dm4_1),dB12)) then
+    {181}let (q121: esec,q122: esec) = unmask(dm4_1,mB12) in
+    {182}event shareAccepted(b,kdc1,db4_1);
+    {183}in(c, (d5_1: kdc,dt5_1: tid,db5_1: base,dm5_1: bitstring,tg5_1: bitstring));
+    {184}if (d5_1 = kdc2) then
+    {185}if (dt5_1 = tapeid(kdc2,b)) then
+    {186}if (tg5_1 = macT(kB2,(dt5_1,db5_1,dm5_1),dB22)) then
+    {187}let (b221: esec,b222: esec) = unmask(dm5_1,mB22) in
+    {188}event shareAccepted(b,kdc2,db5_1);
+    {189}in(c, (d6_1: kdc,dt6_1: tid,db6_1: base,dm6_1: bitstring,tg6_1: bitstring));
+    {190}if (d6_1 = kdc3) then
+    {191}if (dt6_1 = tapeid(kdc3,b)) then
+    {192}if (tg6_1 = macT(kB3,(dt6_1,db6_1,dm6_1),dB32)) then
+    {193}let (b321: esec,b322: esec) = unmask(dm6_1,mB32) in
+    {194}event shareAccepted(b,kdc3,db6_1);
+    {195}let f21_1: skey = comb3(q121,b221,b321) in
+    {196}let f22_1: skey = comb3(q122,b222,b322) in
+    {197}let K2_1: skey = lagrange2(f21_1,f22_1) in
+    {198}out(c, ksv(ak,K2_1));
+    {199}out(c, sealotp(otpmsg2,K2_1));
+    {200}in(c, (ra3: ep,ra4: ep,na2: bitstring,la2: stid,lea2: bitstring,lma2: bitstring,ta2: bitstring));
+    {201}if (ra3 = a) then
+    {202}if (ra4 = b) then
+    {203}if (na2 = nonce2) then
+    {204}if (ta2 = macS(K2_1,(dirab,ra3,ra4,na2,la2,lea2,lma2),K2_1)) then
+    {205}event established_resp(a,b,la2);
+    {206}out(c, (a,b,nonce2b,la2,lea2,lma2,macS(K2_1,(dirba,a,b,nonce2b,la2,lea2,lma2),K2_1)))
+)
+
+--  Process 1 (that is, process 0, with let moved downwards):
+(
+    {1}in(c, (px1: ep,py1: ep,s1: stid,cc1: bitstring,t1: bitstring));
+    {2}if (t1 = macT(kA1,(px1,py1,s1,cc1),rA1)) then
+    {3}event reqAccepted(kdc1,px1,py1,s1);
+    {4}event bridged(kdc1,kdc2,px1,py1,s1);
+    {5}out(c, (kdc1,kdc2,px1,py1,s1,macT(k12,(px1,py1,s1),bp121)));
+    {6}event bridged(kdc1,kdc3,px1,py1,s1);
+    {7}out(c, (kdc1,kdc3,px1,py1,s1,macT(k13,(px1,py1,s1),bp131)));
+    {10}event kdcDelivered(kdc1,a,base1);
+    {8}let pay1: bitstring = (e111,e112) in
+    {9}let maskedA1: bitstring = xor(pay1,mA11) in
+    {11}out(c, (a,tapeid(kdc1,a),base1,maskedA1,macT(kA1,(tapeid(kdc1,a),base1,maskedA1),dA11)));
+    {13}event kdcDelivered(kdc1,b,base1);
+    {12}let maskedB1: bitstring = xor(pay1,mB11) in
+    {14}out(c, (b,tapeid(kdc1,b),base1,maskedB1,macT(kB1,(tapeid(kdc1,b),base1,maskedB1),dB11)));
+    {15}in(c, (px2: ep,py2: ep,s2: stid,cc2: bitstring,t2: bitstring));
+    {16}if (t2 = macT(kA1,(px2,py2,s2,cc2),rA2)) then
+    {17}event reqAccepted(kdc1,px2,py2,s2);
+    {18}event bridged(kdc1,kdc2,px2,py2,s2);
+    {19}out(c, (kdc1,kdc2,px2,py2,s2,macT(k12,(px2,py2,s2),bp122)));
+    {20}event bridged(kdc1,kdc3,px2,py2,s2);
+    {21}out(c, (kdc1,kdc3,px2,py2,s2,macT(k13,(px2,py2,s2),bp132)));
+    {24}event kdcDelivered(kdc1,a,base2);
+    {22}let pay2: bitstring = (e121,e122) in
+    {23}let maskedA2: bitstring = xor(pay2,mA12) in
+    {25}out(c, (a,tapeid(kdc1,a),base2,maskedA2,macT(kA1,(tapeid(kdc1,a),base2,maskedA2),dA12)));
+    {27}event kdcDelivered(kdc1,b,base2);
+    {26}let maskedB2: bitstring = xor(pay2,mB12) in
+    {28}out(c, (b,tapeid(kdc1,b),base2,maskedB2,macT(kB1,(tapeid(kdc1,b),base2,maskedB2),dB12)))
+) | (
+    {29}in(c, (fx1: kdc,fx2: kdc,gx1: ep,gy1: ep,gs1: stid,gt1: bitstring));
+    {30}if (fx1 = kdc1) then
+    {31}if (fx2 = kdc2) then
+    {32}if (gt1 = macT(k12,(gx1,gy1,gs1),bp121)) then
+    {33}event bridgeAccepted(kdc2,gx1,gy1,gs1);
+    {36}event kdcDelivered(kdc2,a,base1);
+    {34}let pay1_1: bitstring = (e211,e212) in
+    {35}let maskedA1_1: bitstring = xor(pay1_1,mA21) in
+    {37}out(c, (a,tapeid(kdc2,a),base1,maskedA1_1,macT(kA2,(tapeid(kdc2,a),base1,maskedA1_1),dA21)));
+    {39}event kdcDelivered(kdc2,b,base1);
+    {38}let maskedB1_1: bitstring = xor(pay1_1,mB21) in
+    {40}out(c, (b,tapeid(kdc2,b),base1,maskedB1_1,macT(kB2,(tapeid(kdc2,b),base1,maskedB1_1),dB21)));
+    {41}in(c, (fy1: kdc,fy2: kdc,gy2: ep,gy3: ep,gs2: stid,gt2: bitstring));
+    {42}if (fy1 = kdc1) then
+    {43}if (fy2 = kdc2) then
+    {44}if (gt2 = macT(k12,(gy2,gy3,gs2),bp122)) then
+    {45}event bridgeAccepted(kdc2,gy2,gy3,gs2);
+    {48}event kdcDelivered(kdc2,a,base2);
+    {46}let pay2_1: bitstring = (e221,e222) in
+    {47}let maskedA2_1: bitstring = xor(pay2_1,mA22) in
+    {49}out(c, (a,tapeid(kdc2,a),base2,maskedA2_1,macT(kA2,(tapeid(kdc2,a),base2,maskedA2_1),dA22)));
+    {51}event kdcDelivered(kdc2,b,base2);
+    {50}let maskedB2_1: bitstring = xor(pay2_1,mB22) in
+    {52}out(c, (b,tapeid(kdc2,b),base2,maskedB2_1,macT(kB2,(tapeid(kdc2,b),base2,maskedB2_1),dB22)))
+) | (
+    {53}in(c, (fx1_1: kdc,fx2_1: kdc,gx1_1: ep,gy1_1: ep,gs1_1: stid,gt1_1: bitstring));
+    {54}if (fx1_1 = kdc1) then
+    {55}if (fx2_1 = kdc3) then
+    {56}if (gt1_1 = macT(k13,(gx1_1,gy1_1,gs1_1),bp131)) then
+    {57}event bridgeAccepted(kdc3,gx1_1,gy1_1,gs1_1);
+    {60}event kdcDelivered(kdc3,a,base1);
+    {58}let pay1_2: bitstring = (e311,e312) in
+    {59}let maskedA1_2: bitstring = xor(pay1_2,mA31) in
+    {61}out(c, (a,tapeid(kdc3,a),base1,maskedA1_2,macT(kA3,(tapeid(kdc3,a),base1,maskedA1_2),dA31)));
+    {63}event kdcDelivered(kdc3,b,base1);
+    {62}let maskedB1_2: bitstring = xor(pay1_2,mB31) in
+    {64}out(c, (b,tapeid(kdc3,b),base1,maskedB1_2,macT(kB3,(tapeid(kdc3,b),base1,maskedB1_2),dB31)));
+    {65}in(c, (fy1_1: kdc,fy2_1: kdc,gy2_1: ep,gy3_1: ep,gs2_1: stid,gt2_1: bitstring));
+    {66}if (fy1_1 = kdc1) then
+    {67}if (fy2_1 = kdc3) then
+    {68}if (gt2_1 = macT(k13,(gy2_1,gy3_1,gs2_1),bp132)) then
+    {69}event bridgeAccepted(kdc3,gy2_1,gy3_1,gs2_1);
+    {72}event kdcDelivered(kdc3,a,base2);
+    {70}let pay2_2: bitstring = (e321,e322) in
+    {71}let maskedA2_2: bitstring = xor(pay2_2,mA32) in
+    {73}out(c, (a,tapeid(kdc3,a),base2,maskedA2_2,macT(kA3,(tapeid(kdc3,a),base2,maskedA2_2),dA32)));
+    {75}event kdcDelivered(kdc3,b,base2);
+    {74}let maskedB2_2: bitstring = xor(pay2_2,mB32) in
+    {76}out(c, (b,tapeid(kdc3,b),base2,maskedB2_2,macT(kB3,(tapeid(kdc3,b),base2,maskedB2_2),dB32)))
+) | (
+    {77}new s1_1: stid;
+    {78}event reqSent(a,s1_1);
+    {79}out(c, (a,b,s1_1,caps,macT(kA1,(a,b,s1_1,caps),rA1)));
+    {80}in(c, (d1: kdc,dt1: tid,db1: base,dm1: bitstring,tg1: bitstring));
+    {81}if (d1 = kdc1) then
+    {82}if (dt1 = tapeid(kdc1,a)) then
+    {83}if (tg1 = macT(kA1,(dt1,db1,dm1),dA11)) then
+    {84}let (a111: esec,a112: esec) = unmask(dm1,mA11) in
+    {85}event shareAccepted(a,kdc1,db1);
+    {86}in(c, (d2: kdc,dt2: tid,db2: base,dm2: bitstring,tg2: bitstring));
+    {87}if (d2 = kdc2) then
+    {88}if (dt2 = tapeid(kdc2,a)) then
+    {89}if (tg2 = macT(kA2,(dt2,db2,dm2),dA21)) then
+    {90}let (a211: esec,a212: esec) = unmask(dm2,mA21) in
+    {91}event shareAccepted(a,kdc2,db2);
+    {92}in(c, (d3: kdc,dt3: tid,db3: base,dm3: bitstring,tg3: bitstring));
+    {93}if (d3 = kdc3) then
+    {94}if (dt3 = tapeid(kdc3,a)) then
+    {95}if (tg3 = macT(kA3,(dt3,db3,dm3),dA31)) then
+    {96}let (a311: esec,a312: esec) = unmask(dm3,mA31) in
+    {97}event shareAccepted(a,kdc3,db3);
+    {99}let f12: skey = comb3(a112,a212,a312) in
+    {98}let f11: skey = comb3(a111,a211,a311) in
+    {100}let K1: skey = lagrange2(f11,f12) in
+    {101}out(c, ksv(ak,K1));
+    {102}out(c, sealotp(otpmsg1,K1));
+    {103}event estRunning(a,b,s1_1);
+    {104}out(c, (a,b,nonce1,s1_1,e0,mpe,macS(K1,(dirab,a,b,nonce1,s1_1,e0,mpe),K1)));
+    {105}in(c, (rb1: ep,rb2: ep,nb1: bitstring,lb1: stid,leb1: bitstring,lmb1: bitstring,tb1: bitstring));
+    {106}if (rb1 = a) then
+    {107}if (rb2 = b) then
+    {108}if (lb1 = s1_1) then
+    {109}if (nb1 = nonce1b) then
+    {110}if (tb1 = macS(K1,(dirba,rb1,rb2,nb1,lb1,leb1,lmb1),K1)) then
+    {111}event established_init(a,b,s1_1);
+    {112}new s2_1: stid;
+    {113}event reqSent(a,s2_1);
+    {114}out(c, (a,b,s2_1,caps,macT(kA1,(a,b,s2_1,caps),rA2)));
+    {115}in(c, (d4: kdc,dt4: tid,db4: base,dm4: bitstring,tg4: bitstring));
+    {116}if (d4 = kdc1) then
+    {117}if (dt4 = tapeid(kdc1,a)) then
+    {118}if (tg4 = macT(kA1,(dt4,db4,dm4),dA12)) then
+    {119}let (a121: esec,a122: esec) = unmask(dm4,mA12) in
+    {120}event shareAccepted(a,kdc1,db4);
+    {121}in(c, (d5: kdc,dt5: tid,db5: base,dm5: bitstring,tg5: bitstring));
+    {122}if (d5 = kdc2) then
+    {123}if (dt5 = tapeid(kdc2,a)) then
+    {124}if (tg5 = macT(kA2,(dt5,db5,dm5),dA22)) then
+    {125}let (a221: esec,a222: esec) = unmask(dm5,mA22) in
+    {126}event shareAccepted(a,kdc2,db5);
+    {127}in(c, (d6: kdc,dt6: tid,db6: base,dm6: bitstring,tg6: bitstring));
+    {128}if (d6 = kdc3) then
+    {129}if (dt6 = tapeid(kdc3,a)) then
+    {130}if (tg6 = macT(kA3,(dt6,db6,dm6),dA32)) then
+    {131}let (a321: esec,a322: esec) = unmask(dm6,mA32) in
+    {132}event shareAccepted(a,kdc3,db6);
+    {134}let f22: skey = comb3(a122,a222,a322) in
+    {133}let f21: skey = comb3(a121,a221,a321) in
+    {135}let K2: skey = lagrange2(f21,f22) in
+    {136}out(c, ksv(ak,K2));
+    {137}out(c, sealotp(otpmsg2,K2));
+    {138}event estRunning(a,b,s2_1);
+    {139}out(c, (a,b,nonce2,s2_1,e0,mpe,macS(K2,(a,b,nonce2,s2_1,e0,mpe),K2)));
+    {140}in(c, (rb3: ep,rb4: ep,nb2: bitstring,lb2: stid,leb2: bitstring,lmb2: bitstring,tb2: bitstring));
+    {141}if (rb3 = a) then
+    {142}if (rb4 = b) then
+    {143}if (lb2 = s2_1) then
+    {144}if (nb2 = nonce2b) then
+    {145}if (tb2 = macS(K2,(dirba,rb3,rb4,nb2,lb2,leb2,lmb2),K2)) then
+    {146}event established_init(a,b,s2_1)
+) | (
+    {147}in(c, (d1_1: kdc,dt1_1: tid,db1_1: base,dm1_1: bitstring,tg1_1: bitstring));
+    {148}if (d1_1 = kdc1) then
+    {149}if (dt1_1 = tapeid(kdc1,b)) then
+    {150}if (tg1_1 = macT(kB1,(dt1_1,db1_1,dm1_1),dB11)) then
+    {151}let (b111: esec,b112: esec) = unmask(dm1_1,mB11) in
+    {152}event shareAccepted(b,kdc1,db1_1);
+    {153}in(c, (d2_1: kdc,dt2_1: tid,db2_1: base,dm2_1: bitstring,tg2_1: bitstring));
+    {154}if (d2_1 = kdc2) then
+    {155}if (dt2_1 = tapeid(kdc2,b)) then
+    {156}if (tg2_1 = macT(kB2,(dt2_1,db2_1,dm2_1),dB21)) then
+    {157}let (b211: esec,b212: esec) = unmask(dm2_1,mB21) in
+    {158}event shareAccepted(b,kdc2,db2_1);
+    {159}in(c, (d3_1: kdc,dt3_1: tid,db3_1: base,dm3_1: bitstring,tg3_1: bitstring));
+    {160}if (d3_1 = kdc3) then
+    {161}if (dt3_1 = tapeid(kdc3,b)) then
+    {162}if (tg3_1 = macT(kB3,(dt3_1,db3_1,dm3_1),dB31)) then
+    {163}let (b311: esec,b312: esec) = unmask(dm3_1,mB31) in
+    {164}event shareAccepted(b,kdc3,db3_1);
+    {166}let f12_1: skey = comb3(b112,b212,b312) in
+    {165}let f11_1: skey = comb3(b111,b211,b311) in
+    {167}let K1_1: skey = lagrange2(f11_1,f12_1) in
+    {168}out(c, ksv(ak,K1_1));
+    {169}out(c, sealotp(otpmsg1,K1_1));
+    {170}in(c, (ra1: ep,ra2: ep,na1: bitstring,la1: stid,lea1: bitstring,lma1: bitstring,ta1: bitstring));
+    {171}if (ra1 = a) then
+    {172}if (ra2 = b) then
+    {173}if (na1 = nonce1) then
+    {174}if (ta1 = macS(K1_1,(dirab,ra1,ra2,na1,la1,lea1,lma1),K1_1)) then
+    {175}event established_resp(a,b,la1);
+    {176}out(c, (a,b,nonce1b,la1,lea1,lma1,macS(K1_1,(dirba,a,b,nonce1b,la1,lea1,lma1),K1_1)));
+    {177}in(c, (d4_1: kdc,dt4_1: tid,db4_1: base,dm4_1: bitstring,tg4_1: bitstring));
+    {178}if (d4_1 = kdc1) then
+    {179}if (dt4_1 = tapeid(kdc1,b)) then
+    {180}if (tg4_1 = macT(kB1,(dt4_1,db4_1,dm4_1),dB12)) then
+    {181}let (q121: esec,q122: esec) = unmask(dm4_1,mB12) in
+    {182}event shareAccepted(b,kdc1,db4_1);
+    {183}in(c, (d5_1: kdc,dt5_1: tid,db5_1: base,dm5_1: bitstring,tg5_1: bitstring));
+    {184}if (d5_1 = kdc2) then
+    {185}if (dt5_1 = tapeid(kdc2,b)) then
+    {186}if (tg5_1 = macT(kB2,(dt5_1,db5_1,dm5_1),dB22)) then
+    {187}let (b221: esec,b222: esec) = unmask(dm5_1,mB22) in
+    {188}event shareAccepted(b,kdc2,db5_1);
+    {189}in(c, (d6_1: kdc,dt6_1: tid,db6_1: base,dm6_1: bitstring,tg6_1: bitstring));
+    {190}if (d6_1 = kdc3) then
+    {191}if (dt6_1 = tapeid(kdc3,b)) then
+    {192}if (tg6_1 = macT(kB3,(dt6_1,db6_1,dm6_1),dB32)) then
+    {193}let (b321: esec,b322: esec) = unmask(dm6_1,mB32) in
+    {194}event shareAccepted(b,kdc3,db6_1);
+    {196}let f22_1: skey = comb3(q122,b222,b322) in
+    {195}let f21_1: skey = comb3(q121,b221,b321) in
+    {197}let K2_1: skey = lagrange2(f21_1,f22_1) in
+    {198}out(c, ksv(ak,K2_1));
+    {199}out(c, sealotp(otpmsg2,K2_1));
+    {200}in(c, (ra3: ep,ra4: ep,na2: bitstring,la2: stid,lea2: bitstring,lma2: bitstring,ta2: bitstring));
+    {201}if (ra3 = a) then
+    {202}if (ra4 = b) then
+    {203}if (na2 = nonce2) then
+    {204}if (ta2 = macS(K2_1,(dirab,ra3,ra4,na2,la2,lea2,lma2),K2_1)) then
+    {205}event established_resp(a,b,la2);
+    {206}out(c, (a,b,nonce2b,la2,lea2,lma2,macS(K2_1,(dirba,a,b,nonce2b,la2,lea2,lma2),K2_1)))
+)
+
+-- Query not attacker(kA1[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(kA1[])
+RESULT not attacker(kA1[]) is true.
+-- Query not attacker(kA2[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(kA2[])
+RESULT not attacker(kA2[]) is true.
+-- Query not attacker(kA3[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(kA3[])
+RESULT not attacker(kA3[]) is true.
+-- Query not attacker(kB3[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(kB3[])
+RESULT not attacker(kB3[]) is true.
+-- Query not attacker(rA1[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(rA1[])
+RESULT not attacker(rA1[]) is true.
+-- Query not attacker(dA11[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(dA11[])
+RESULT not attacker(dA11[]) is true.
+-- Query not attacker(dB32[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(dB32[])
+RESULT not attacker(dB32[]) is true.
+-- Query not attacker(mA11[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(mA11[])
+RESULT not attacker(mA11[]) is true.
+-- Query not attacker(mB31[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(mB31[])
+RESULT not attacker(mB31[]) is true.
+-- Query not attacker(e111[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(e111[])
+RESULT not attacker(e111[]) is true.
+-- Query not attacker(e211[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(e211[])
+RESULT not attacker(e211[]) is true.
+-- Query not attacker(e311[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(e311[])
+RESULT not attacker(e311[]) is true.
+-- Query not attacker(e121[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(e121[])
+RESULT not attacker(e121[]) is true.
+-- Query not attacker(e221[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(e221[])
+RESULT not attacker(e221[]) is true.
+-- Query not attacker(e321[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(e321[])
+RESULT not attacker(e321[]) is true.
+-- Query not attacker(otpmsg1[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(otpmsg1[])
+RESULT not attacker(otpmsg1[]) is true.
+-- Query not attacker(otpmsg2[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 37 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 91 rules.
+600 rules inserted. Base: 449 rules (53 with conclusion selected). Queue: 23 rules.
+800 rules inserted. Base: 540 rules (57 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 580 rules (65 with conclusion selected). Queue: 64 rules.
+1200 rules inserted. Base: 711 rules (73 with conclusion selected). Queue: 179 rules.
+1400 rules inserted. Base: 877 rules (73 with conclusion selected). Queue: 153 rules.
+1600 rules inserted. Base: 976 rules (73 with conclusion selected). Queue: 192 rules.
+1800 rules inserted. Base: 1096 rules (73 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1210 rules (73 with conclusion selected). Queue: 236 rules.
+2200 rules inserted. Base: 1209 rules (73 with conclusion selected). Queue: 170 rules.
+2400 rules inserted. Base: 1159 rules (73 with conclusion selected). Queue: 107 rules.
+Starting query not attacker(otpmsg2[])
+RESULT not attacker(otpmsg2[]) is true.
+-- Query inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 39 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 109 rules.
+600 rules inserted. Base: 475 rules (53 with conclusion selected). Queue: 53 rules.
+800 rules inserted. Base: 590 rules (58 with conclusion selected). Queue: 18 rules.
+1000 rules inserted. Base: 676 rules (60 with conclusion selected). Queue: 16 rules.
+1200 rules inserted. Base: 797 rules (66 with conclusion selected). Queue: 39 rules.
+1400 rules inserted. Base: 975 rules (74 with conclusion selected). Queue: 239 rules.
+1600 rules inserted. Base: 1143 rules (74 with conclusion selected). Queue: 189 rules.
+1800 rules inserted. Base: 1271 rules (74 with conclusion selected). Queue: 147 rules.
+2000 rules inserted. Base: 1388 rules (74 with conclusion selected). Queue: 264 rules.
+2200 rules inserted. Base: 1505 rules (74 with conclusion selected). Queue: 145 rules.
+2400 rules inserted. Base: 1548 rules (74 with conclusion selected). Queue: 124 rules.
+2600 rules inserted. Base: 1693 rules (74 with conclusion selected). Queue: 107 rules.
+Starting query inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s))
+goal reachable: b-inj-event(estRunning(a[],b[],s1_1[]),@occ103_1) -> inj-event(established_resp(a[],b[],s1_1[]),@occ175_1)
+The hypothesis occurs strictly before the conclusion.
+Abbreviations:
+@occ175_1 = @occ175[ta1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lma1 = mpe[],lea1 = e0[],la1 = s1_1[],na1 = nonce1[],ra2 = b[],ra1 = a[],tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),base1[],xor((e311[],e312[]),mB31[])),dB31[]),dm3_1 = xor((e311[],e312[]),mB31[]),db3_1 = base1[],dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),base1[],xor((e211[],e212[]),mB21[])),dB21[]),dm2_1 = xor((e211[],e212[]),mB21[]),db2_1 = base1[],dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+@occ103_1 = @occ103[tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+RESULT inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s)) is true.
+-- Query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (45 with conclusion selected). Queue: 38 rules.
+400 rules inserted. Base: 347 rules (53 with conclusion selected). Queue: 99 rules.
+600 rules inserted. Base: 453 rules (53 with conclusion selected). Queue: 33 rules.
+800 rules inserted. Base: 592 rules (56 with conclusion selected). Queue: 32 rules.
+1000 rules inserted. Base: 715 rules (57 with conclusion selected). Queue: 34 rules.
+1200 rules inserted. Base: 791 rules (66 with conclusion selected). Queue: 63 rules.
+1400 rules inserted. Base: 892 rules (74 with conclusion selected). Queue: 116 rules.
+1600 rules inserted. Base: 1080 rules (74 with conclusion selected). Queue: 276 rules.
+1800 rules inserted. Base: 1247 rules (74 with conclusion selected). Queue: 163 rules.
+2000 rules inserted. Base: 1362 rules (74 with conclusion selected). Queue: 192 rules.
+2200 rules inserted. Base: 1482 rules (74 with conclusion selected). Queue: 300 rules.
+2400 rules inserted. Base: 1587 rules (74 with conclusion selected). Queue: 247 rules.
+2600 rules inserted. Base: 1609 rules (74 with conclusion selected). Queue: 168 rules.
+2800 rules inserted. Base: 1603 rules (74 with conclusion selected). Queue: 148 rules.
+Starting query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s))
+goal reachable: b-inj-event(established_resp(a[],b[],s1_1[]),@occ175_2) -> inj-event(established_init(a[],b[],s1_1[]),@occ111_1)
+The hypothesis occurs strictly before the conclusion.
+Abbreviations:
+@occ111_1 = @occ111[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ175_2 = @occ175_1[ta1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lma1 = mpe[],lea1 = e0[],la1 = s1_1[],na1 = nonce1[],ra2 = b[],ra1 = a[],tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),base1[],xor((e311[],e312[]),mB31[])),dB31[]),dm3_1 = xor((e311[],e312[]),mB31[]),db3_1 = base1[],dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),base1[],xor((e211[],e212[]),mB21[])),dB21[]),dm2_1 = xor((e211[],e212[]),mB21[]),db2_1 = base1[],dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+RESULT inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) is true.
+-- Query inj-event(shareAccepted(x,i,bs)) ==> inj-event(kdcDelivered(i,x,bs)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 194 rules (39 with conclusion selected). Queue: 42 rules.
+400 rules inserted. Base: 375 rules (55 with conclusion selected). Queue: 129 rules.
+600 rules inserted. Base: 557 rules (55 with conclusion selected). Queue: 147 rules.
+800 rules inserted. Base: 666 rules (56 with conclusion selected). Queue: 72 rules.
+1000 rules inserted. Base: 837 rules (62 with conclusion selected). Queue: 56 rules.
+1200 rules inserted. Base: 986 rules (62 with conclusion selected). Queue: 81 rules.
+1400 rules inserted. Base: 1124 rules (63 with conclusion selected). Queue: 93 rules.
+1600 rules inserted. Base: 1318 rules (63 with conclusion selected). Queue: 90 rules.
+1800 rules inserted. Base: 1478 rules (63 with conclusion selected). Queue: 50 rules.
+2000 rules inserted. Base: 1546 rules (65 with conclusion selected). Queue: 32 rules.
+2200 rules inserted. Base: 1678 rules (71 with conclusion selected). Queue: 126 rules.
+2400 rules inserted. Base: 1768 rules (71 with conclusion selected). Queue: 148 rules.
+2600 rules inserted. Base: 1832 rules (73 with conclusion selected). Queue: 132 rules.
+2800 rules inserted. Base: 2016 rules (79 with conclusion selected). Queue: 392 rules.
+3000 rules inserted. Base: 2201 rules (81 with conclusion selected). Queue: 469 rules.
+3200 rules inserted. Base: 2365 rules (81 with conclusion selected). Queue: 579 rules.
+3400 rules inserted. Base: 2513 rules (81 with conclusion selected). Queue: 451 rules.
+3600 rules inserted. Base: 2650 rules (81 with conclusion selected). Queue: 346 rules.
+3800 rules inserted. Base: 2744 rules (81 with conclusion selected). Queue: 324 rules.
+4000 rules inserted. Base: 2801 rules (81 with conclusion selected). Queue: 381 rules.
+4200 rules inserted. Base: 2908 rules (81 with conclusion selected). Queue: 476 rules.
+4400 rules inserted. Base: 3001 rules (81 with conclusion selected). Queue: 563 rules.
+4600 rules inserted. Base: 3070 rules (81 with conclusion selected). Queue: 526 rules.
+4800 rules inserted. Base: 3160 rules (81 with conclusion selected). Queue: 432 rules.
+5000 rules inserted. Base: 3191 rules (81 with conclusion selected). Queue: 366 rules.
+5200 rules inserted. Base: 3221 rules (81 with conclusion selected). Queue: 387 rules.
+5400 rules inserted. Base: 3244 rules (81 with conclusion selected). Queue: 365 rules.
+5600 rules inserted. Base: 3365 rules (81 with conclusion selected). Queue: 400 rules.
+5800 rules inserted. Base: 3494 rules (82 with conclusion selected). Queue: 276 rules.
+6000 rules inserted. Base: 3679 rules (83 with conclusion selected). Queue: 91 rules.
+Starting query inj-event(shareAccepted(x,i,bs)) ==> inj-event(kdcDelivered(i,x,bs))
+goal reachable: b-inj-event(kdcDelivered(kdc3[],b[],base2[]),@occ75_1) && b-inj-event(kdcDelivered(kdc3[],a[],base2[]),@occ72_1) && b-event(@p_act(@occ65[],(kdc1[],kdc3[],a[],b[],s2_2,macT(k13[],(a[],b[],s2_2),bp132[])))) && b-inj-event(kdcDelivered(kdc2[],b[],base2[]),@occ51_1) && b-inj-event(kdcDelivered(kdc2[],a[],base2[]),@occ48_1) && b-event(@p_act(@occ41[],(kdc1[],kdc2[],a[],b[],s2_2,macT(k12[],(a[],b[],s2_2),bp122[])))) && b-inj-event(kdcDelivered(kdc1[],b[],base2[]),@occ27_1) && b-inj-event(kdcDelivered(kdc1[],a[],base2[]),@occ24_1) && b-event(@p_act(@occ15[],(a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])))) && b-inj-event(kdcDelivered(kdc3[],b[],base1[]),@occ63_1) && b-inj-event(kdcDelivered(kdc3[],a[],base1[]),@occ60_1) && b-inj-event(kdcDelivered(kdc2[],b[],base1[]),@occ39_1) && b-inj-event(kdcDelivered(kdc2[],a[],base1[]),@occ36_1) && b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(b[],kdc3[],base2[]),@occ194_1)
+The 1st, 2nd, 3rd, 4th, 5th, 6th, 7th, 8th, 9th, 10th, 11th, 12th, 13th, 14th, 15th hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ194_1 = @occ194[tg6_1 = macT(kB3[],(tapeid(kdc3[],b[]),base2[],xor((e321[],e322[]),mB32[])),dB32[]),dm6_1 = xor((e321[],e322[]),mB32[]),db6_1 = base2[],dt6_1 = tapeid(kdc3[],b[]),d6_1 = kdc3[],tg5_1 = macT(kB2[],(tapeid(kdc2[],b[]),base2[],xor((e221[],e222[]),mB22[])),dB22[]),dm5_1 = xor((e221[],e222[]),mB22[]),db5_1 = base2[],dt5_1 = tapeid(kdc2[],b[]),d5_1 = kdc2[],tg4_1 = macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[]),dm4_1 = xor((e121[],e122[]),mB12[]),db4_1 = base2[],dt4_1 = tapeid(kdc1[],b[]),d4_1 = kdc1[],ta1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lma1 = mpe[],lea1 = e0[],la1 = s1_1[],na1 = nonce1[],ra2 = b[],ra1 = a[],tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),base1[],xor((e311[],e312[]),mB31[])),dB31[]),dm3_1 = xor((e311[],e312[]),mB31[]),db3_1 = base1[],dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),base1[],xor((e211[],e212[]),mB21[])),dB21[]),dm2_1 = xor((e211[],e212[]),mB21[]),db2_1 = base1[],dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ75_1 = @occ75[gt2_1 = macT(k13[],(a[],b[],s2_2),bp132[]),gs2_1 = s2_2,gy3_1 = b[],gy2_1 = a[],fy2_1 = kdc3[],fy1_1 = kdc1[],gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ72_1 = @occ72[gt2_1 = macT(k13[],(a[],b[],s2_2),bp132[]),gs2_1 = s2_2,gy3_1 = b[],gy2_1 = a[],fy2_1 = kdc3[],fy1_1 = kdc1[],gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ51_1 = @occ51[gt2 = macT(k12[],(a[],b[],s2_2),bp122[]),gs2 = s2_2,gy3 = b[],gy2 = a[],fy2 = kdc2[],fy1 = kdc1[],gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ48_1 = @occ48[gt2 = macT(k12[],(a[],b[],s2_2),bp122[]),gs2 = s2_2,gy3 = b[],gy2 = a[],fy2 = kdc2[],fy1 = kdc1[],gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ27_1 = @occ27[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ24_1 = @occ24[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ63_1 = @occ63[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ60_1 = @occ60[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ39_1 = @occ39[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ36_1 = @occ36[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc3[],b[],base1[]),@occ63_1) && b-inj-event(kdcDelivered(kdc3[],a[],base1[]),@occ60_1) && b-inj-event(kdcDelivered(kdc2[],b[],base1[]),@occ39_1) && b-inj-event(kdcDelivered(kdc2[],a[],base1[]),@occ36_1) && b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(b[],kdc3[],base1[]),@occ164_1)
+The 1st, 2nd, 3rd, 4th, 5th, 6th hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ164_1 = @occ164[tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),base1[],xor((e311[],e312[]),mB31[])),dB31[]),dm3_1 = xor((e311[],e312[]),mB31[]),db3_1 = base1[],dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),base1[],xor((e211[],e212[]),mB21[])),dB21[]),dm2_1 = xor((e211[],e212[]),mB21[]),db2_1 = base1[],dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+@occ63_1 = @occ63[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ60_1 = @occ60[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ39_1 = @occ39[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ36_1 = @occ36[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc2[],b[],base2[]),@occ51_1) && b-inj-event(kdcDelivered(kdc2[],a[],base2[]),@occ48_1) && b-event(@p_act(@occ41[],(kdc1[],kdc2[],a[],b[],s2_2,macT(k12[],(a[],b[],s2_2),bp122[])))) && b-inj-event(kdcDelivered(kdc1[],b[],base2[]),@occ27_1) && b-inj-event(kdcDelivered(kdc1[],a[],base2[]),@occ24_1) && b-event(@p_act(@occ15[],(a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])))) && b-inj-event(kdcDelivered(kdc3[],b[],base1[]),@occ63_1) && b-inj-event(kdcDelivered(kdc3[],a[],base1[]),@occ60_1) && b-inj-event(kdcDelivered(kdc2[],b[],base1[]),@occ39_1) && b-inj-event(kdcDelivered(kdc2[],a[],base1[]),@occ36_1) && b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(b[],kdc2[],base2[]),@occ188_1)
+The 1st, 2nd, 3rd, 4th, 5th, 6th, 7th, 8th, 9th, 10th, 11th, 12th hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ188_1 = @occ188[tg5_1 = macT(kB2[],(tapeid(kdc2[],b[]),base2[],xor((e221[],e222[]),mB22[])),dB22[]),dm5_1 = xor((e221[],e222[]),mB22[]),db5_1 = base2[],dt5_1 = tapeid(kdc2[],b[]),d5_1 = kdc2[],tg4_1 = macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[]),dm4_1 = xor((e121[],e122[]),mB12[]),db4_1 = base2[],dt4_1 = tapeid(kdc1[],b[]),d4_1 = kdc1[],ta1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lma1 = mpe[],lea1 = e0[],la1 = s1_1[],na1 = nonce1[],ra2 = b[],ra1 = a[],tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),base1[],xor((e311[],e312[]),mB31[])),dB31[]),dm3_1 = xor((e311[],e312[]),mB31[]),db3_1 = base1[],dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),base1[],xor((e211[],e212[]),mB21[])),dB21[]),dm2_1 = xor((e211[],e212[]),mB21[]),db2_1 = base1[],dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ51_1 = @occ51[gt2 = macT(k12[],(a[],b[],s2_2),bp122[]),gs2 = s2_2,gy3 = b[],gy2 = a[],fy2 = kdc2[],fy1 = kdc1[],gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ48_1 = @occ48[gt2 = macT(k12[],(a[],b[],s2_2),bp122[]),gs2 = s2_2,gy3 = b[],gy2 = a[],fy2 = kdc2[],fy1 = kdc1[],gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ27_1 = @occ27[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ24_1 = @occ24[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ63_1 = @occ63[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ60_1 = @occ60[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ39_1 = @occ39[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ36_1 = @occ36[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc2[],b[],base1[]),@occ39_1) && b-inj-event(kdcDelivered(kdc2[],a[],base1[]),@occ36_1) && b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(b[],kdc2[],base1[]),@occ158_1)
+The 1st, 2nd, 3rd, 4th hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ158_1 = @occ158[tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),base1[],xor((e211[],e212[]),mB21[])),dB21[]),dm2_1 = xor((e211[],e212[]),mB21[]),db2_1 = base1[],dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+@occ39_1 = @occ39[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ36_1 = @occ36[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc1[],b[],base2[]),@occ27_1) && b-inj-event(kdcDelivered(kdc1[],a[],base2[]),@occ24_1) && b-event(@p_act(@occ15[],(a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])))) && b-inj-event(kdcDelivered(kdc3[],b[],base1[]),@occ63_1) && b-inj-event(kdcDelivered(kdc3[],a[],base1[]),@occ60_1) && b-inj-event(kdcDelivered(kdc2[],b[],base1[]),@occ39_1) && b-inj-event(kdcDelivered(kdc2[],a[],base1[]),@occ36_1) && b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(b[],kdc1[],base2[]),@occ182_1)
+The 1st, 2nd, 3rd, 4th, 5th, 6th, 7th, 8th, 9th hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ182_1 = @occ182[tg4_1 = macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[]),dm4_1 = xor((e121[],e122[]),mB12[]),db4_1 = base2[],dt4_1 = tapeid(kdc1[],b[]),d4_1 = kdc1[],ta1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lma1 = mpe[],lea1 = e0[],la1 = s1_1[],na1 = nonce1[],ra2 = b[],ra1 = a[],tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),base1[],xor((e311[],e312[]),mB31[])),dB31[]),dm3_1 = xor((e311[],e312[]),mB31[]),db3_1 = base1[],dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),base1[],xor((e211[],e212[]),mB21[])),dB21[]),dm2_1 = xor((e211[],e212[]),mB21[]),db2_1 = base1[],dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ27_1 = @occ27[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ24_1 = @occ24[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ63_1 = @occ63[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ60_1 = @occ60[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ39_1 = @occ39[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ36_1 = @occ36[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(b[],kdc1[],base1[]),@occ152_1)
+The 1st, 2nd hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ152_1 = @occ152[tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc3[],a[],base2[]),@occ72_1) && b-event(@p_act(@occ65[],(kdc1[],kdc3[],a[],b[],s2_2,macT(k13[],(a[],b[],s2_2),bp132[])))) && b-inj-event(kdcDelivered(kdc2[],a[],base2[]),@occ48_1) && b-event(@p_act(@occ41[],(kdc1[],kdc2[],a[],b[],s2_2,macT(k12[],(a[],b[],s2_2),bp122[])))) && b-inj-event(kdcDelivered(kdc1[],a[],base2[]),@occ24_1) && b-event(@p_act(@occ15[],(a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])))) && b-inj-event(kdcDelivered(kdc3[],b[],base1[]),@occ63_1) && b-inj-event(kdcDelivered(kdc2[],b[],base1[]),@occ39_1) && b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13_1) && b-inj-event(kdcDelivered(kdc3[],a[],base1[]),@occ60_1) && b-inj-event(kdcDelivered(kdc2[],a[],base1[]),@occ36_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(a[],kdc3[],base2[]),@occ132_1)
+The 1st, 2nd, 3rd, 4th, 5th, 6th, 7th, 8th, 9th, 10th, 11th, 12th hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ132_1 = @occ132[tg6 = macT(kA3[],(tapeid(kdc3[],a[]),base2[],xor((e321[],e322[]),mA32[])),dA32[]),dm6 = xor((e321[],e322[]),mA32[]),db6 = base2[],dt6 = tapeid(kdc3[],a[]),d6 = kdc3[],tg5 = macT(kA2[],(tapeid(kdc2[],a[]),base2[],xor((e221[],e222[]),mA22[])),dA22[]),dm5 = xor((e221[],e222[]),mA22[]),db5 = base2[],dt5 = tapeid(kdc2[],a[]),d5 = kdc2[],tg4 = macT(kA1[],(tapeid(kdc1[],a[]),base2[],xor((e121[],e122[]),mA12[])),dA12[]),dm4 = xor((e121[],e122[]),mA12[]),db4 = base2[],dt4 = tapeid(kdc1[],a[]),d4 = kdc1[],tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ72_1 = @occ72[gt2_1 = macT(k13[],(a[],b[],s2_2),bp132[]),gs2_1 = s2_2,gy3_1 = b[],gy2_1 = a[],fy2_1 = kdc3[],fy1_1 = kdc1[],gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ48_1 = @occ48[gt2 = macT(k12[],(a[],b[],s2_2),bp122[]),gs2 = s2_2,gy3 = b[],gy2 = a[],fy2 = kdc2[],fy1 = kdc1[],gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ24_1 = @occ24[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ63_1 = @occ63[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ39_1 = @occ39[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ60_1 = @occ60[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ36_1 = @occ36[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc3[],a[],base1[]),@occ60_1) && b-inj-event(kdcDelivered(kdc2[],a[],base1[]),@occ36_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(a[],kdc3[],base1[]),@occ97_1)
+The 1st, 2nd, 3rd hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ97_1 = @occ97[tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ60_1 = @occ60[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ36_1 = @occ36[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc2[],a[],base2[]),@occ48_1) && b-event(@p_act(@occ41[],(kdc1[],kdc2[],a[],b[],s2_2,macT(k12[],(a[],b[],s2_2),bp122[])))) && b-inj-event(kdcDelivered(kdc1[],a[],base2[]),@occ24_1) && b-event(@p_act(@occ15[],(a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])))) && b-inj-event(kdcDelivered(kdc3[],b[],base1[]),@occ63_1) && b-inj-event(kdcDelivered(kdc2[],b[],base1[]),@occ39_1) && b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13_1) && b-inj-event(kdcDelivered(kdc3[],a[],base1[]),@occ60_1) && b-inj-event(kdcDelivered(kdc2[],a[],base1[]),@occ36_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(a[],kdc2[],base2[]),@occ126_1)
+The 1st, 2nd, 3rd, 4th, 5th, 6th, 7th, 8th, 9th, 10th hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ126_1 = @occ126[tg5 = macT(kA2[],(tapeid(kdc2[],a[]),base2[],xor((e221[],e222[]),mA22[])),dA22[]),dm5 = xor((e221[],e222[]),mA22[]),db5 = base2[],dt5 = tapeid(kdc2[],a[]),d5 = kdc2[],tg4 = macT(kA1[],(tapeid(kdc1[],a[]),base2[],xor((e121[],e122[]),mA12[])),dA12[]),dm4 = xor((e121[],e122[]),mA12[]),db4 = base2[],dt4 = tapeid(kdc1[],a[]),d4 = kdc1[],tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ48_1 = @occ48[gt2 = macT(k12[],(a[],b[],s2_2),bp122[]),gs2 = s2_2,gy3 = b[],gy2 = a[],fy2 = kdc2[],fy1 = kdc1[],gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ24_1 = @occ24[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ63_1 = @occ63[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ39_1 = @occ39[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ60_1 = @occ60[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ36_1 = @occ36[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc2[],a[],base1[]),@occ36_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(a[],kdc2[],base1[]),@occ91_1)
+The 1st, 2nd hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ91_1 = @occ91[tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ36_1 = @occ36[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc1[],a[],base2[]),@occ24_1) && b-event(@p_act(@occ15[],(a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])))) && b-inj-event(kdcDelivered(kdc3[],b[],base1[]),@occ63_1) && b-inj-event(kdcDelivered(kdc2[],b[],base1[]),@occ39_1) && b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13_1) && b-inj-event(kdcDelivered(kdc3[],a[],base1[]),@occ60_1) && b-inj-event(kdcDelivered(kdc2[],a[],base1[]),@occ36_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(a[],kdc1[],base2[]),@occ120_1)
+The 1st, 2nd, 3rd, 4th, 5th, 6th, 7th, 8th hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ120_1 = @occ120[tg4 = macT(kA1[],(tapeid(kdc1[],a[]),base2[],xor((e121[],e122[]),mA12[])),dA12[]),dm4 = xor((e121[],e122[]),mA12[]),db4 = base2[],dt4 = tapeid(kdc1[],a[]),d4 = kdc1[],tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ24_1 = @occ24[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ63_1 = @occ63[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ39_1 = @occ39[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ60_1 = @occ60[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ36_1 = @occ36[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(a[],kdc1[],base1[]),@occ85_1)
+The hypothesis occurs strictly before the conclusion.
+Abbreviations:
+@occ85_1 = @occ85[tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+RESULT inj-event(shareAccepted(x,i,bs)) ==> inj-event(kdcDelivered(i,x,bs)) is true.
+-- Query inj-event(reqAccepted(i,x,y,s)) ==> inj-event(reqSent(x,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 193 rules (46 with conclusion selected). Queue: 34 rules.
+400 rules inserted. Base: 370 rules (54 with conclusion selected). Queue: 101 rules.
+600 rules inserted. Base: 501 rules (54 with conclusion selected). Queue: 44 rules.
+800 rules inserted. Base: 622 rules (67 with conclusion selected). Queue: 28 rules.
+1000 rules inserted. Base: 768 rules (75 with conclusion selected). Queue: 108 rules.
+1200 rules inserted. Base: 904 rules (75 with conclusion selected). Queue: 116 rules.
+1400 rules inserted. Base: 1034 rules (75 with conclusion selected). Queue: 100 rules.
+1600 rules inserted. Base: 1090 rules (75 with conclusion selected). Queue: 58 rules.
+Starting query inj-event(reqAccepted(i,x,y,s)) ==> inj-event(reqSent(x,s))
+goal reachable: b-inj-event(reqSent(a[],s2_2),@occ113_1) && b-event(@p_act(@occ105_1[],(a[],b[],nonce1b[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])))))) && b-event(@p_act(@occ92[],(kdc3[],tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[])))) && b-event(@p_act(@occ86[],(kdc2[],tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[])))) && b-event(@p_act(@occ80[],(kdc1[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[])))) && b-inj-event(reqSent(a[],s1_1[]),@occ78[]) -> inj-event(reqAccepted(kdc1[],a[],b[],s2_2),@occ17_1)
+The 1st, 2nd, 3rd, 4th, 5th, 6th hypotheses occur strictly before the conclusion.
+Abbreviations:
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ17_1 = @occ17[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ113_1 = @occ113[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+goal reachable: b-inj-event(reqSent(a[],s1_1[]),@occ78[]) -> inj-event(reqAccepted(kdc1[],a[],b[],s1_1[]),@occ3_1)
+The hypothesis occurs strictly before the conclusion.
+Abbreviations:
+@occ3_1 = @occ3[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+RESULT inj-event(reqAccepted(i,x,y,s)) ==> inj-event(reqSent(x,s)) is true.
+-- Query inj-event(bridgeAccepted(i,x,y,s)) ==> inj-event(bridged(kdc1[],i,x,y,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 194 rules (43 with conclusion selected). Queue: 20 rules.
+400 rules inserted. Base: 369 rules (55 with conclusion selected). Queue: 97 rules.
+600 rules inserted. Base: 473 rules (55 with conclusion selected). Queue: 33 rules.
+800 rules inserted. Base: 578 rules (59 with conclusion selected). Queue: 26 rules.
+1000 rules inserted. Base: 682 rules (67 with conclusion selected). Queue: 52 rules.
+1200 rules inserted. Base: 814 rules (77 with conclusion selected). Queue: 164 rules.
+1400 rules inserted. Base: 975 rules (77 with conclusion selected). Queue: 171 rules.
+1600 rules inserted. Base: 1095 rules (77 with conclusion selected). Queue: 189 rules.
+1800 rules inserted. Base: 1218 rules (77 with conclusion selected). Queue: 300 rules.
+2000 rules inserted. Base: 1305 rules (77 with conclusion selected). Queue: 263 rules.
+2200 rules inserted. Base: 1354 rules (77 with conclusion selected). Queue: 169 rules.
+2400 rules inserted. Base: 1278 rules (77 with conclusion selected). Queue: 115 rules.
+Starting query inj-event(bridgeAccepted(i,x,y,s)) ==> inj-event(bridged(kdc1[],i,x,y,s))
+goal reachable: b-inj-event(bridged(kdc1[],kdc3[],a[],b[],s2_2),@occ20_1) && b-inj-event(bridged(kdc1[],kdc2[],a[],b[],s2_2),@occ18_1) && b-event(@p_act(@occ15_1[],(a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])))) && b-inj-event(bridged(kdc1[],kdc3[],a[],b[],s1_1[]),@occ6_1) && b-inj-event(bridged(kdc1[],kdc2[],a[],b[],s1_1[]),@occ4_1) -> inj-event(bridgeAccepted(kdc3[],a[],b[],s2_2),@occ69_1)
+The 1st, 2nd, 3rd, 4th, 5th hypotheses occur strictly before the conclusion.
+Abbreviations:
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ69_1 = @occ69[gt2_1 = macT(k13[],(a[],b[],s2_2),bp132[]),gs2_1 = s2_2,gy3_1 = b[],gy2_1 = a[],fy2_1 = kdc3[],fy1_1 = kdc1[],gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ20_1 = @occ20[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ18_1 = @occ18[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ6_1 = @occ6[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ4_1 = @occ4[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(bridged(kdc1[],kdc3[],a[],b[],s1_1[]),@occ6_1) && b-inj-event(bridged(kdc1[],kdc2[],a[],b[],s1_1[]),@occ4_1) -> inj-event(bridgeAccepted(kdc3[],a[],b[],s1_1[]),@occ57_1)
+The 1st, 2nd hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ57_1 = @occ57[gt1_1 = macT(k13[],(a[],b[],s1_1[]),bp131[]),gs1_1 = s1_1[],gy1_1 = b[],gx1_1 = a[],fx2_1 = kdc3[],fx1_1 = kdc1[]]
+@occ6_1 = @occ6[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ4_1 = @occ4[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(bridged(kdc1[],kdc2[],a[],b[],s2_2),@occ18_1) && b-event(@p_act(@occ15_1[],(a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])))) && b-inj-event(bridged(kdc1[],kdc3[],a[],b[],s1_1[]),@occ6_1) && b-inj-event(bridged(kdc1[],kdc2[],a[],b[],s1_1[]),@occ4_1) -> inj-event(bridgeAccepted(kdc2[],a[],b[],s2_2),@occ45_1)
+The 1st, 2nd, 3rd, 4th hypotheses occur strictly before the conclusion.
+Abbreviations:
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[])),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],e211[],e311[]),comb3(e112[],e212[],e312[]))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),base1[],xor((e311[],e312[]),mA31[])),dA31[]),dm3 = xor((e311[],e312[]),mA31[]),db3 = base1[],dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),base1[],xor((e211[],e212[]),mA21[])),dA21[]),dm2 = xor((e211[],e212[]),mA21[]),db2 = base1[],dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ45_1 = @occ45[gt2 = macT(k12[],(a[],b[],s2_2),bp122[]),gs2 = s2_2,gy3 = b[],gy2 = a[],fy2 = kdc2[],fy1 = kdc1[],gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ18_1 = @occ18[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ6_1 = @occ6[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ4_1 = @occ4[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+goal reachable: b-inj-event(bridged(kdc1[],kdc2[],a[],b[],s1_1[]),@occ4_1) -> inj-event(bridgeAccepted(kdc2[],a[],b[],s1_1[]),@occ33_1)
+The hypothesis occurs strictly before the conclusion.
+Abbreviations:
+@occ33_1 = @occ33[gt1 = macT(k12[],(a[],b[],s1_1[]),bp121[]),gs1 = s1_1[],gy1 = b[],gx1 = a[],fx2 = kdc2[],fx1 = kdc1[]]
+@occ4_1 = @occ4[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+RESULT inj-event(bridgeAccepted(i,x,y,s)) ==> inj-event(bridged(kdc1[],i,x,y,s)) is true.
+
+--------------------------------------------------------------
+Verification summary:
+
+Query not attacker(kA1[]) is true.
+
+Query not attacker(kA2[]) is true.
+
+Query not attacker(kA3[]) is true.
+
+Query not attacker(kB3[]) is true.
+
+Query not attacker(rA1[]) is true.
+
+Query not attacker(dA11[]) is true.
+
+Query not attacker(dB32[]) is true.
+
+Query not attacker(mA11[]) is true.
+
+Query not attacker(mB31[]) is true.
+
+Query not attacker(e111[]) is true.
+
+Query not attacker(e211[]) is true.
+
+Query not attacker(e311[]) is true.
+
+Query not attacker(e121[]) is true.
+
+Query not attacker(e221[]) is true.
+
+Query not attacker(e321[]) is true.
+
+Query not attacker(otpmsg1[]) is true.
+
+Query not attacker(otpmsg2[]) is true.
+
+Query inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s)) is true.
+
+Query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) is true.
+
+Query inj-event(shareAccepted(x,i,bs)) ==> inj-event(kdcDelivered(i,x,bs)) is true.
+
+Query inj-event(reqAccepted(i,x,y,s)) ==> inj-event(reqSent(x,s)) is true.
+
+Query inj-event(bridgeAccepted(i,x,y,s)) ==> inj-event(bridged(kdc1[],i,x,y,s)) is true.
+
+--------------------------------------------------------------
+
+exit: 0

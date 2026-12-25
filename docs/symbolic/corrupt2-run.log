@@ -1,0 +1,1702 @@
+Process 0 (that is, the initial process):
+(
+    {1}in(c, (px1: ep,py1: ep,s1: stid,cc1: bitstring,t1: bitstring));
+    {2}if (t1 = macT(kA1,(px1,py1,s1,cc1),rA1)) then
+    {3}event reqAccepted(kdc1,px1,py1,s1);
+    {4}event bridged(kdc1,kdc2,px1,py1,s1);
+    {5}out(c, (kdc1,kdc2,px1,py1,s1,macT(k12,(px1,py1,s1),bp121)));
+    {6}event bridged(kdc1,kdc3,px1,py1,s1);
+    {7}out(c, (kdc1,kdc3,px1,py1,s1,macT(k13,(px1,py1,s1),bp131)));
+    {8}let pay1: bitstring = (e111,e112) in
+    {9}let maskedA1: bitstring = xor(pay1,mA11) in
+    {10}event kdcDelivered(kdc1,a,base1);
+    {11}out(c, (a,tapeid(kdc1,a),base1,maskedA1,macT(kA1,(tapeid(kdc1,a),base1,maskedA1),dA11)));
+    {12}let maskedB1: bitstring = xor(pay1,mB11) in
+    {13}event kdcDelivered(kdc1,b,base1);
+    {14}out(c, (b,tapeid(kdc1,b),base1,maskedB1,macT(kB1,(tapeid(kdc1,b),base1,maskedB1),dB11)));
+    {15}in(c, (px2: ep,py2: ep,s2: stid,cc2: bitstring,t2: bitstring));
+    {16}if (t2 = macT(kA1,(px2,py2,s2,cc2),rA2)) then
+    {17}event reqAccepted(kdc1,px2,py2,s2);
+    {18}event bridged(kdc1,kdc2,px2,py2,s2);
+    {19}out(c, (kdc1,kdc2,px2,py2,s2,macT(k12,(px2,py2,s2),bp122)));
+    {20}event bridged(kdc1,kdc3,px2,py2,s2);
+    {21}out(c, (kdc1,kdc3,px2,py2,s2,macT(k13,(px2,py2,s2),bp132)));
+    {22}let pay2: bitstring = (e121,e122) in
+    {23}let maskedA2: bitstring = xor(pay2,mA12) in
+    {24}event kdcDelivered(kdc1,a,base2);
+    {25}out(c, (a,tapeid(kdc1,a),base2,maskedA2,macT(kA1,(tapeid(kdc1,a),base2,maskedA2),dA12)));
+    {26}let maskedB2: bitstring = xor(pay2,mB12) in
+    {27}event kdcDelivered(kdc1,b,base2);
+    {28}out(c, (b,tapeid(kdc1,b),base2,maskedB2,macT(kB1,(tapeid(kdc1,b),base2,maskedB2),dB12)))
+) | (
+    {29}out(c, k12);
+    {30}out(c, bp121);
+    {31}out(c, bp122);
+    {32}out(c, kA2);
+    {33}out(c, dA21);
+    {34}out(c, mA21);
+    {35}out(c, dA22);
+    {36}out(c, mA22);
+    {37}out(c, kB2);
+    {38}out(c, dB21);
+    {39}out(c, mB21);
+    {40}out(c, dB22);
+    {41}out(c, mB22);
+    {42}out(c, e211);
+    {43}out(c, e212);
+    {44}out(c, e221);
+    {45}out(c, e222);
+    {46}in(c, (fx1: kdc,fx2: kdc,gx1: ep,gy1: ep,gs1: stid,gt1: bitstring));
+    {47}if (fx1 = kdc1) then
+    {48}if (fx2 = kdc2) then
+    {49}if (gt1 = macT(k12,(gx1,gy1,gs1),bp121)) then
+    {50}event bridgeAccepted(kdc2,gx1,gy1,gs1);
+    {51}let pay1_1: bitstring = (e211,e212) in
+    {52}let maskedA1_1: bitstring = xor(pay1_1,mA21) in
+    {53}event kdcDelivered(kdc2,a,base1);
+    {54}out(c, (a,tapeid(kdc2,a),base1,maskedA1_1,macT(kA2,(tapeid(kdc2,a),base1,maskedA1_1),dA21)));
+    {55}let maskedB1_1: bitstring = xor(pay1_1,mB21) in
+    {56}event kdcDelivered(kdc2,b,base1);
+    {57}out(c, (b,tapeid(kdc2,b),base1,maskedB1_1,macT(kB2,(tapeid(kdc2,b),base1,maskedB1_1),dB21)));
+    {58}in(c, (fy1: kdc,fy2: kdc,gy2: ep,gy3: ep,gs2: stid,gt2: bitstring));
+    {59}if (fy1 = kdc1) then
+    {60}if (fy2 = kdc2) then
+    {61}if (gt2 = macT(k12,(gy2,gy3,gs2),bp122)) then
+    {62}event bridgeAccepted(kdc2,gy2,gy3,gs2);
+    {63}let pay2_1: bitstring = (e221,e222) in
+    {64}let maskedA2_1: bitstring = xor(pay2_1,mA22) in
+    {65}event kdcDelivered(kdc2,a,base2);
+    {66}out(c, (a,tapeid(kdc2,a),base2,maskedA2_1,macT(kA2,(tapeid(kdc2,a),base2,maskedA2_1),dA22)));
+    {67}let maskedB2_1: bitstring = xor(pay2_1,mB22) in
+    {68}event kdcDelivered(kdc2,b,base2);
+    {69}out(c, (b,tapeid(kdc2,b),base2,maskedB2_1,macT(kB2,(tapeid(kdc2,b),base2,maskedB2_1),dB22)))
+) | (
+    {70}out(c, k13);
+    {71}out(c, bp131);
+    {72}out(c, bp132);
+    {73}out(c, kA3);
+    {74}out(c, dA31);
+    {75}out(c, mA31);
+    {76}out(c, dA32);
+    {77}out(c, mA32);
+    {78}out(c, kB3);
+    {79}out(c, dB31);
+    {80}out(c, mB31);
+    {81}out(c, dB32);
+    {82}out(c, mB32);
+    {83}out(c, e311);
+    {84}out(c, e312);
+    {85}out(c, e321);
+    {86}out(c, e322);
+    {87}in(c, (fx1_1: kdc,fx2_1: kdc,gx1_1: ep,gy1_1: ep,gs1_1: stid,gt1_1: bitstring));
+    {88}if (fx1_1 = kdc1) then
+    {89}if (fx2_1 = kdc3) then
+    {90}if (gt1_1 = macT(k13,(gx1_1,gy1_1,gs1_1),bp131)) then
+    {91}event bridgeAccepted(kdc3,gx1_1,gy1_1,gs1_1);
+    {92}let pay1_2: bitstring = (e311,e312) in
+    {93}let maskedA1_2: bitstring = xor(pay1_2,mA31) in
+    {94}event kdcDelivered(kdc3,a,base1);
+    {95}out(c, (a,tapeid(kdc3,a),base1,maskedA1_2,macT(kA3,(tapeid(kdc3,a),base1,maskedA1_2),dA31)));
+    {96}let maskedB1_2: bitstring = xor(pay1_2,mB31) in
+    {97}event kdcDelivered(kdc3,b,base1);
+    {98}out(c, (b,tapeid(kdc3,b),base1,maskedB1_2,macT(kB3,(tapeid(kdc3,b),base1,maskedB1_2),dB31)));
+    {99}in(c, (fy1_1: kdc,fy2_1: kdc,gy2_1: ep,gy3_1: ep,gs2_1: stid,gt2_1: bitstring));
+    {100}if (fy1_1 = kdc1) then
+    {101}if (fy2_1 = kdc3) then
+    {102}if (gt2_1 = macT(k13,(gy2_1,gy3_1,gs2_1),bp132)) then
+    {103}event bridgeAccepted(kdc3,gy2_1,gy3_1,gs2_1);
+    {104}let pay2_2: bitstring = (e321,e322) in
+    {105}let maskedA2_2: bitstring = xor(pay2_2,mA32) in
+    {106}event kdcDelivered(kdc3,a,base2);
+    {107}out(c, (a,tapeid(kdc3,a),base2,maskedA2_2,macT(kA3,(tapeid(kdc3,a),base2,maskedA2_2),dA32)));
+    {108}let maskedB2_2: bitstring = xor(pay2_2,mB32) in
+    {109}event kdcDelivered(kdc3,b,base2);
+    {110}out(c, (b,tapeid(kdc3,b),base2,maskedB2_2,macT(kB3,(tapeid(kdc3,b),base2,maskedB2_2),dB32)))
+) | (
+    {111}new s1_1: stid;
+    {112}event reqSent(a,s1_1);
+    {113}out(c, (a,b,s1_1,caps,macT(kA1,(a,b,s1_1,caps),rA1)));
+    {114}in(c, (d1: kdc,dt1: tid,db1: base,dm1: bitstring,tg1: bitstring));
+    {115}if (d1 = kdc1) then
+    {116}if (dt1 = tapeid(kdc1,a)) then
+    {117}if (tg1 = macT(kA1,(dt1,db1,dm1),dA11)) then
+    {118}let (a111: esec,a112: esec) = unmask(dm1,mA11) in
+    {119}event shareAccepted(a,kdc1,db1);
+    {120}in(c, (d2: kdc,dt2: tid,db2: base,dm2: bitstring,tg2: bitstring));
+    {121}if (d2 = kdc2) then
+    {122}if (dt2 = tapeid(kdc2,a)) then
+    {123}if (tg2 = macT(kA2,(dt2,db2,dm2),dA21)) then
+    {124}let (a211: esec,a212: esec) = unmask(dm2,mA21) in
+    {125}event shareAccepted(a,kdc2,db2);
+    {126}in(c, (d3: kdc,dt3: tid,db3: base,dm3: bitstring,tg3: bitstring));
+    {127}if (d3 = kdc3) then
+    {128}if (dt3 = tapeid(kdc3,a)) then
+    {129}if (tg3 = macT(kA3,(dt3,db3,dm3),dA31)) then
+    {130}let (a311: esec,a312: esec) = unmask(dm3,mA31) in
+    {131}event shareAccepted(a,kdc3,db3);
+    {132}let f11: skey = comb3(a111,a211,a311) in
+    {133}let f12: skey = comb3(a112,a212,a312) in
+    {134}let K1: skey = lagrange2(f11,f12) in
+    {135}out(c, ksv(ak,K1));
+    {136}out(c, sealotp(otpmsg1,K1));
+    {137}event estRunning(a,b,s1_1);
+    {138}out(c, (a,b,nonce1,s1_1,e0,mpe,macS(K1,(dirab,a,b,nonce1,s1_1,e0,mpe),K1)));
+    {139}in(c, (rb1: ep,rb2: ep,nb1: bitstring,lb1: stid,leb1: bitstring,lmb1: bitstring,tb1: bitstring));
+    {140}if (rb1 = a) then
+    {141}if (rb2 = b) then
+    {142}if (lb1 = s1_1) then
+    {143}if (nb1 = nonce1b) then
+    {144}if (tb1 = macS(K1,(dirba,rb1,rb2,nb1,lb1,leb1,lmb1),K1)) then
+    {145}event established_init(a,b,s1_1);
+    {146}new s2_1: stid;
+    {147}event reqSent(a,s2_1);
+    {148}out(c, (a,b,s2_1,caps,macT(kA1,(a,b,s2_1,caps),rA2)));
+    {149}in(c, (d4: kdc,dt4: tid,db4: base,dm4: bitstring,tg4: bitstring));
+    {150}if (d4 = kdc1) then
+    {151}if (dt4 = tapeid(kdc1,a)) then
+    {152}if (tg4 = macT(kA1,(dt4,db4,dm4),dA12)) then
+    {153}let (a121: esec,a122: esec) = unmask(dm4,mA12) in
+    {154}event shareAccepted(a,kdc1,db4);
+    {155}in(c, (d5: kdc,dt5: tid,db5: base,dm5: bitstring,tg5: bitstring));
+    {156}if (d5 = kdc2) then
+    {157}if (dt5 = tapeid(kdc2,a)) then
+    {158}if (tg5 = macT(kA2,(dt5,db5,dm5),dA22)) then
+    {159}let (a221: esec,a222: esec) = unmask(dm5,mA22) in
+    {160}event shareAccepted(a,kdc2,db5);
+    {161}in(c, (d6: kdc,dt6: tid,db6: base,dm6: bitstring,tg6: bitstring));
+    {162}if (d6 = kdc3) then
+    {163}if (dt6 = tapeid(kdc3,a)) then
+    {164}if (tg6 = macT(kA3,(dt6,db6,dm6),dA32)) then
+    {165}let (a321: esec,a322: esec) = unmask(dm6,mA32) in
+    {166}event shareAccepted(a,kdc3,db6);
+    {167}let f21: skey = comb3(a121,a221,a321) in
+    {168}let f22: skey = comb3(a122,a222,a322) in
+    {169}let K2: skey = lagrange2(f21,f22) in
+    {170}out(c, ksv(ak,K2));
+    {171}out(c, sealotp(otpmsg2,K2));
+    {172}event estRunning(a,b,s2_1);
+    {173}out(c, (a,b,nonce2,s2_1,e0,mpe,macS(K2,(a,b,nonce2,s2_1,e0,mpe),K2)));
+    {174}in(c, (rb3: ep,rb4: ep,nb2: bitstring,lb2: stid,leb2: bitstring,lmb2: bitstring,tb2: bitstring));
+    {175}if (rb3 = a) then
+    {176}if (rb4 = b) then
+    {177}if (lb2 = s2_1) then
+    {178}if (nb2 = nonce2b) then
+    {179}if (tb2 = macS(K2,(dirba,rb3,rb4,nb2,lb2,leb2,lmb2),K2)) then
+    {180}event established_init(a,b,s2_1)
+) | (
+    {181}in(c, (d1_1: kdc,dt1_1: tid,db1_1: base,dm1_1: bitstring,tg1_1: bitstring));
+    {182}if (d1_1 = kdc1) then
+    {183}if (dt1_1 = tapeid(kdc1,b)) then
+    {184}if (tg1_1 = macT(kB1,(dt1_1,db1_1,dm1_1),dB11)) then
+    {185}let (b111: esec,b112: esec) = unmask(dm1_1,mB11) in
+    {186}event shareAccepted(b,kdc1,db1_1);
+    {187}in(c, (d2_1: kdc,dt2_1: tid,db2_1: base,dm2_1: bitstring,tg2_1: bitstring));
+    {188}if (d2_1 = kdc2) then
+    {189}if (dt2_1 = tapeid(kdc2,b)) then
+    {190}if (tg2_1 = macT(kB2,(dt2_1,db2_1,dm2_1),dB21)) then
+    {191}let (b211: esec,b212: esec) = unmask(dm2_1,mB21) in
+    {192}event shareAccepted(b,kdc2,db2_1);
+    {193}in(c, (d3_1: kdc,dt3_1: tid,db3_1: base,dm3_1: bitstring,tg3_1: bitstring));
+    {194}if (d3_1 = kdc3) then
+    {195}if (dt3_1 = tapeid(kdc3,b)) then
+    {196}if (tg3_1 = macT(kB3,(dt3_1,db3_1,dm3_1),dB31)) then
+    {197}let (b311: esec,b312: esec) = unmask(dm3_1,mB31) in
+    {198}event shareAccepted(b,kdc3,db3_1);
+    {199}let f11_1: skey = comb3(b111,b211,b311) in
+    {200}let f12_1: skey = comb3(b112,b212,b312) in
+    {201}let K1_1: skey = lagrange2(f11_1,f12_1) in
+    {202}out(c, ksv(ak,K1_1));
+    {203}out(c, sealotp(otpmsg1,K1_1));
+    {204}in(c, (ra1: ep,ra2: ep,na1: bitstring,la1: stid,lea1: bitstring,lma1: bitstring,ta1: bitstring));
+    {205}if (ra1 = a) then
+    {206}if (ra2 = b) then
+    {207}if (na1 = nonce1) then
+    {208}if (ta1 = macS(K1_1,(dirab,ra1,ra2,na1,la1,lea1,lma1),K1_1)) then
+    {209}event established_resp(a,b,la1);
+    {210}out(c, (a,b,nonce1b,la1,lea1,lma1,macS(K1_1,(dirba,a,b,nonce1b,la1,lea1,lma1),K1_1)));
+    {211}in(c, (d4_1: kdc,dt4_1: tid,db4_1: base,dm4_1: bitstring,tg4_1: bitstring));
+    {212}if (d4_1 = kdc1) then
+    {213}if (dt4_1 = tapeid(kdc1,b)) then
+    {214}if (tg4_1 = macT(kB1,(dt4_1,db4_1,dm4_1),dB12)) then
+    {215}let (q121: esec,q122: esec) = unmask(dm4_1,mB12) in
+    {216}event shareAccepted(b,kdc1,db4_1);
+    {217}in(c, (d5_1: kdc,dt5_1: tid,db5_1: base,dm5_1: bitstring,tg5_1: bitstring));
+    {218}if (d5_1 = kdc2) then
+    {219}if (dt5_1 = tapeid(kdc2,b)) then
+    {220}if (tg5_1 = macT(kB2,(dt5_1,db5_1,dm5_1),dB22)) then
+    {221}let (b221: esec,b222: esec) = unmask(dm5_1,mB22) in
+    {222}event shareAccepted(b,kdc2,db5_1);
+    {223}in(c, (d6_1: kdc,dt6_1: tid,db6_1: base,dm6_1: bitstring,tg6_1: bitstring));
+    {224}if (d6_1 = kdc3) then
+    {225}if (dt6_1 = tapeid(kdc3,b)) then
+    {226}if (tg6_1 = macT(kB3,(dt6_1,db6_1,dm6_1),dB32)) then
+    {227}let (b321: esec,b322: esec) = unmask(dm6_1,mB32) in
+    {228}event shareAccepted(b,kdc3,db6_1);
+    {229}let f21_1: skey = comb3(q121,b221,b321) in
+    {230}let f22_1: skey = comb3(q122,b222,b322) in
+    {231}let K2_1: skey = lagrange2(f21_1,f22_1) in
+    {232}out(c, ksv(ak,K2_1));
+    {233}out(c, sealotp(otpmsg2,K2_1));
+    {234}in(c, (ra3: ep,ra4: ep,na2: bitstring,la2: stid,lea2: bitstring,lma2: bitstring,ta2: bitstring));
+    {235}if (ra3 = a) then
+    {236}if (ra4 = b) then
+    {237}if (na2 = nonce2) then
+    {238}if (ta2 = macS(K2_1,(dirab,ra3,ra4,na2,la2,lea2,lma2),K2_1)) then
+    {239}event established_resp(a,b,la2);
+    {240}out(c, (a,b,nonce2b,la2,lea2,lma2,macS(K2_1,(dirba,a,b,nonce2b,la2,lea2,lma2),K2_1)))
+)
+
+--  Process 1 (that is, process 0, with let moved downwards):
+(
+    {1}in(c, (px1: ep,py1: ep,s1: stid,cc1: bitstring,t1: bitstring));
+    {2}if (t1 = macT(kA1,(px1,py1,s1,cc1),rA1)) then
+    {3}event reqAccepted(kdc1,px1,py1,s1);
+    {4}event bridged(kdc1,kdc2,px1,py1,s1);
+    {5}out(c, (kdc1,kdc2,px1,py1,s1,macT(k12,(px1,py1,s1),bp121)));
+    {6}event bridged(kdc1,kdc3,px1,py1,s1);
+    {7}out(c, (kdc1,kdc3,px1,py1,s1,macT(k13,(px1,py1,s1),bp131)));
+    {10}event kdcDelivered(kdc1,a,base1);
+    {8}let pay1: bitstring = (e111,e112) in
+    {9}let maskedA1: bitstring = xor(pay1,mA11) in
+    {11}out(c, (a,tapeid(kdc1,a),base1,maskedA1,macT(kA1,(tapeid(kdc1,a),base1,maskedA1),dA11)));
+    {13}event kdcDelivered(kdc1,b,base1);
+    {12}let maskedB1: bitstring = xor(pay1,mB11) in
+    {14}out(c, (b,tapeid(kdc1,b),base1,maskedB1,macT(kB1,(tapeid(kdc1,b),base1,maskedB1),dB11)));
+    {15}in(c, (px2: ep,py2: ep,s2: stid,cc2: bitstring,t2: bitstring));
+    {16}if (t2 = macT(kA1,(px2,py2,s2,cc2),rA2)) then
+    {17}event reqAccepted(kdc1,px2,py2,s2);
+    {18}event bridged(kdc1,kdc2,px2,py2,s2);
+    {19}out(c, (kdc1,kdc2,px2,py2,s2,macT(k12,(px2,py2,s2),bp122)));
+    {20}event bridged(kdc1,kdc3,px2,py2,s2);
+    {21}out(c, (kdc1,kdc3,px2,py2,s2,macT(k13,(px2,py2,s2),bp132)));
+    {24}event kdcDelivered(kdc1,a,base2);
+    {22}let pay2: bitstring = (e121,e122) in
+    {23}let maskedA2: bitstring = xor(pay2,mA12) in
+    {25}out(c, (a,tapeid(kdc1,a),base2,maskedA2,macT(kA1,(tapeid(kdc1,a),base2,maskedA2),dA12)));
+    {27}event kdcDelivered(kdc1,b,base2);
+    {26}let maskedB2: bitstring = xor(pay2,mB12) in
+    {28}out(c, (b,tapeid(kdc1,b),base2,maskedB2,macT(kB1,(tapeid(kdc1,b),base2,maskedB2),dB12)))
+) | (
+    {29}out(c, k12);
+    {30}out(c, bp121);
+    {31}out(c, bp122);
+    {32}out(c, kA2);
+    {33}out(c, dA21);
+    {34}out(c, mA21);
+    {35}out(c, dA22);
+    {36}out(c, mA22);
+    {37}out(c, kB2);
+    {38}out(c, dB21);
+    {39}out(c, mB21);
+    {40}out(c, dB22);
+    {41}out(c, mB22);
+    {42}out(c, e211);
+    {43}out(c, e212);
+    {44}out(c, e221);
+    {45}out(c, e222);
+    {46}in(c, (fx1: kdc,fx2: kdc,gx1: ep,gy1: ep,gs1: stid,gt1: bitstring));
+    {47}if (fx1 = kdc1) then
+    {48}if (fx2 = kdc2) then
+    {49}if (gt1 = macT(k12,(gx1,gy1,gs1),bp121)) then
+    {50}event bridgeAccepted(kdc2,gx1,gy1,gs1);
+    {53}event kdcDelivered(kdc2,a,base1);
+    {51}let pay1_1: bitstring = (e211,e212) in
+    {52}let maskedA1_1: bitstring = xor(pay1_1,mA21) in
+    {54}out(c, (a,tapeid(kdc2,a),base1,maskedA1_1,macT(kA2,(tapeid(kdc2,a),base1,maskedA1_1),dA21)));
+    {56}event kdcDelivered(kdc2,b,base1);
+    {55}let maskedB1_1: bitstring = xor(pay1_1,mB21) in
+    {57}out(c, (b,tapeid(kdc2,b),base1,maskedB1_1,macT(kB2,(tapeid(kdc2,b),base1,maskedB1_1),dB21)));
+    {58}in(c, (fy1: kdc,fy2: kdc,gy2: ep,gy3: ep,gs2: stid,gt2: bitstring));
+    {59}if (fy1 = kdc1) then
+    {60}if (fy2 = kdc2) then
+    {61}if (gt2 = macT(k12,(gy2,gy3,gs2),bp122)) then
+    {62}event bridgeAccepted(kdc2,gy2,gy3,gs2);
+    {65}event kdcDelivered(kdc2,a,base2);
+    {63}let pay2_1: bitstring = (e221,e222) in
+    {64}let maskedA2_1: bitstring = xor(pay2_1,mA22) in
+    {66}out(c, (a,tapeid(kdc2,a),base2,maskedA2_1,macT(kA2,(tapeid(kdc2,a),base2,maskedA2_1),dA22)));
+    {68}event kdcDelivered(kdc2,b,base2);
+    {67}let maskedB2_1: bitstring = xor(pay2_1,mB22) in
+    {69}out(c, (b,tapeid(kdc2,b),base2,maskedB2_1,macT(kB2,(tapeid(kdc2,b),base2,maskedB2_1),dB22)))
+) | (
+    {70}out(c, k13);
+    {71}out(c, bp131);
+    {72}out(c, bp132);
+    {73}out(c, kA3);
+    {74}out(c, dA31);
+    {75}out(c, mA31);
+    {76}out(c, dA32);
+    {77}out(c, mA32);
+    {78}out(c, kB3);
+    {79}out(c, dB31);
+    {80}out(c, mB31);
+    {81}out(c, dB32);
+    {82}out(c, mB32);
+    {83}out(c, e311);
+    {84}out(c, e312);
+    {85}out(c, e321);
+    {86}out(c, e322);
+    {87}in(c, (fx1_1: kdc,fx2_1: kdc,gx1_1: ep,gy1_1: ep,gs1_1: stid,gt1_1: bitstring));
+    {88}if (fx1_1 = kdc1) then
+    {89}if (fx2_1 = kdc3) then
+    {90}if (gt1_1 = macT(k13,(gx1_1,gy1_1,gs1_1),bp131)) then
+    {91}event bridgeAccepted(kdc3,gx1_1,gy1_1,gs1_1);
+    {94}event kdcDelivered(kdc3,a,base1);
+    {92}let pay1_2: bitstring = (e311,e312) in
+    {93}let maskedA1_2: bitstring = xor(pay1_2,mA31) in
+    {95}out(c, (a,tapeid(kdc3,a),base1,maskedA1_2,macT(kA3,(tapeid(kdc3,a),base1,maskedA1_2),dA31)));
+    {97}event kdcDelivered(kdc3,b,base1);
+    {96}let maskedB1_2: bitstring = xor(pay1_2,mB31) in
+    {98}out(c, (b,tapeid(kdc3,b),base1,maskedB1_2,macT(kB3,(tapeid(kdc3,b),base1,maskedB1_2),dB31)));
+    {99}in(c, (fy1_1: kdc,fy2_1: kdc,gy2_1: ep,gy3_1: ep,gs2_1: stid,gt2_1: bitstring));
+    {100}if (fy1_1 = kdc1) then
+    {101}if (fy2_1 = kdc3) then
+    {102}if (gt2_1 = macT(k13,(gy2_1,gy3_1,gs2_1),bp132)) then
+    {103}event bridgeAccepted(kdc3,gy2_1,gy3_1,gs2_1);
+    {106}event kdcDelivered(kdc3,a,base2);
+    {104}let pay2_2: bitstring = (e321,e322) in
+    {105}let maskedA2_2: bitstring = xor(pay2_2,mA32) in
+    {107}out(c, (a,tapeid(kdc3,a),base2,maskedA2_2,macT(kA3,(tapeid(kdc3,a),base2,maskedA2_2),dA32)));
+    {109}event kdcDelivered(kdc3,b,base2);
+    {108}let maskedB2_2: bitstring = xor(pay2_2,mB32) in
+    {110}out(c, (b,tapeid(kdc3,b),base2,maskedB2_2,macT(kB3,(tapeid(kdc3,b),base2,maskedB2_2),dB32)))
+) | (
+    {111}new s1_1: stid;
+    {112}event reqSent(a,s1_1);
+    {113}out(c, (a,b,s1_1,caps,macT(kA1,(a,b,s1_1,caps),rA1)));
+    {114}in(c, (d1: kdc,dt1: tid,db1: base,dm1: bitstring,tg1: bitstring));
+    {115}if (d1 = kdc1) then
+    {116}if (dt1 = tapeid(kdc1,a)) then
+    {117}if (tg1 = macT(kA1,(dt1,db1,dm1),dA11)) then
+    {118}let (a111: esec,a112: esec) = unmask(dm1,mA11) in
+    {119}event shareAccepted(a,kdc1,db1);
+    {120}in(c, (d2: kdc,dt2: tid,db2: base,dm2: bitstring,tg2: bitstring));
+    {121}if (d2 = kdc2) then
+    {122}if (dt2 = tapeid(kdc2,a)) then
+    {123}if (tg2 = macT(kA2,(dt2,db2,dm2),dA21)) then
+    {124}let (a211: esec,a212: esec) = unmask(dm2,mA21) in
+    {125}event shareAccepted(a,kdc2,db2);
+    {126}in(c, (d3: kdc,dt3: tid,db3: base,dm3: bitstring,tg3: bitstring));
+    {127}if (d3 = kdc3) then
+    {128}if (dt3 = tapeid(kdc3,a)) then
+    {129}if (tg3 = macT(kA3,(dt3,db3,dm3),dA31)) then
+    {130}let (a311: esec,a312: esec) = unmask(dm3,mA31) in
+    {131}event shareAccepted(a,kdc3,db3);
+    {133}let f12: skey = comb3(a112,a212,a312) in
+    {132}let f11: skey = comb3(a111,a211,a311) in
+    {134}let K1: skey = lagrange2(f11,f12) in
+    {135}out(c, ksv(ak,K1));
+    {136}out(c, sealotp(otpmsg1,K1));
+    {137}event estRunning(a,b,s1_1);
+    {138}out(c, (a,b,nonce1,s1_1,e0,mpe,macS(K1,(dirab,a,b,nonce1,s1_1,e0,mpe),K1)));
+    {139}in(c, (rb1: ep,rb2: ep,nb1: bitstring,lb1: stid,leb1: bitstring,lmb1: bitstring,tb1: bitstring));
+    {140}if (rb1 = a) then
+    {141}if (rb2 = b) then
+    {142}if (lb1 = s1_1) then
+    {143}if (nb1 = nonce1b) then
+    {144}if (tb1 = macS(K1,(dirba,rb1,rb2,nb1,lb1,leb1,lmb1),K1)) then
+    {145}event established_init(a,b,s1_1);
+    {146}new s2_1: stid;
+    {147}event reqSent(a,s2_1);
+    {148}out(c, (a,b,s2_1,caps,macT(kA1,(a,b,s2_1,caps),rA2)));
+    {149}in(c, (d4: kdc,dt4: tid,db4: base,dm4: bitstring,tg4: bitstring));
+    {150}if (d4 = kdc1) then
+    {151}if (dt4 = tapeid(kdc1,a)) then
+    {152}if (tg4 = macT(kA1,(dt4,db4,dm4),dA12)) then
+    {153}let (a121: esec,a122: esec) = unmask(dm4,mA12) in
+    {154}event shareAccepted(a,kdc1,db4);
+    {155}in(c, (d5: kdc,dt5: tid,db5: base,dm5: bitstring,tg5: bitstring));
+    {156}if (d5 = kdc2) then
+    {157}if (dt5 = tapeid(kdc2,a)) then
+    {158}if (tg5 = macT(kA2,(dt5,db5,dm5),dA22)) then
+    {159}let (a221: esec,a222: esec) = unmask(dm5,mA22) in
+    {160}event shareAccepted(a,kdc2,db5);
+    {161}in(c, (d6: kdc,dt6: tid,db6: base,dm6: bitstring,tg6: bitstring));
+    {162}if (d6 = kdc3) then
+    {163}if (dt6 = tapeid(kdc3,a)) then
+    {164}if (tg6 = macT(kA3,(dt6,db6,dm6),dA32)) then
+    {165}let (a321: esec,a322: esec) = unmask(dm6,mA32) in
+    {166}event shareAccepted(a,kdc3,db6);
+    {168}let f22: skey = comb3(a122,a222,a322) in
+    {167}let f21: skey = comb3(a121,a221,a321) in
+    {169}let K2: skey = lagrange2(f21,f22) in
+    {170}out(c, ksv(ak,K2));
+    {171}out(c, sealotp(otpmsg2,K2));
+    {172}event estRunning(a,b,s2_1);
+    {173}out(c, (a,b,nonce2,s2_1,e0,mpe,macS(K2,(a,b,nonce2,s2_1,e0,mpe),K2)));
+    {174}in(c, (rb3: ep,rb4: ep,nb2: bitstring,lb2: stid,leb2: bitstring,lmb2: bitstring,tb2: bitstring));
+    {175}if (rb3 = a) then
+    {176}if (rb4 = b) then
+    {177}if (lb2 = s2_1) then
+    {178}if (nb2 = nonce2b) then
+    {179}if (tb2 = macS(K2,(dirba,rb3,rb4,nb2,lb2,leb2,lmb2),K2)) then
+    {180}event established_init(a,b,s2_1)
+) | (
+    {181}in(c, (d1_1: kdc,dt1_1: tid,db1_1: base,dm1_1: bitstring,tg1_1: bitstring));
+    {182}if (d1_1 = kdc1) then
+    {183}if (dt1_1 = tapeid(kdc1,b)) then
+    {184}if (tg1_1 = macT(kB1,(dt1_1,db1_1,dm1_1),dB11)) then
+    {185}let (b111: esec,b112: esec) = unmask(dm1_1,mB11) in
+    {186}event shareAccepted(b,kdc1,db1_1);
+    {187}in(c, (d2_1: kdc,dt2_1: tid,db2_1: base,dm2_1: bitstring,tg2_1: bitstring));
+    {188}if (d2_1 = kdc2) then
+    {189}if (dt2_1 = tapeid(kdc2,b)) then
+    {190}if (tg2_1 = macT(kB2,(dt2_1,db2_1,dm2_1),dB21)) then
+    {191}let (b211: esec,b212: esec) = unmask(dm2_1,mB21) in
+    {192}event shareAccepted(b,kdc2,db2_1);
+    {193}in(c, (d3_1: kdc,dt3_1: tid,db3_1: base,dm3_1: bitstring,tg3_1: bitstring));
+    {194}if (d3_1 = kdc3) then
+    {195}if (dt3_1 = tapeid(kdc3,b)) then
+    {196}if (tg3_1 = macT(kB3,(dt3_1,db3_1,dm3_1),dB31)) then
+    {197}let (b311: esec,b312: esec) = unmask(dm3_1,mB31) in
+    {198}event shareAccepted(b,kdc3,db3_1);
+    {200}let f12_1: skey = comb3(b112,b212,b312) in
+    {199}let f11_1: skey = comb3(b111,b211,b311) in
+    {201}let K1_1: skey = lagrange2(f11_1,f12_1) in
+    {202}out(c, ksv(ak,K1_1));
+    {203}out(c, sealotp(otpmsg1,K1_1));
+    {204}in(c, (ra1: ep,ra2: ep,na1: bitstring,la1: stid,lea1: bitstring,lma1: bitstring,ta1: bitstring));
+    {205}if (ra1 = a) then
+    {206}if (ra2 = b) then
+    {207}if (na1 = nonce1) then
+    {208}if (ta1 = macS(K1_1,(dirab,ra1,ra2,na1,la1,lea1,lma1),K1_1)) then
+    {209}event established_resp(a,b,la1);
+    {210}out(c, (a,b,nonce1b,la1,lea1,lma1,macS(K1_1,(dirba,a,b,nonce1b,la1,lea1,lma1),K1_1)));
+    {211}in(c, (d4_1: kdc,dt4_1: tid,db4_1: base,dm4_1: bitstring,tg4_1: bitstring));
+    {212}if (d4_1 = kdc1) then
+    {213}if (dt4_1 = tapeid(kdc1,b)) then
+    {214}if (tg4_1 = macT(kB1,(dt4_1,db4_1,dm4_1),dB12)) then
+    {215}let (q121: esec,q122: esec) = unmask(dm4_1,mB12) in
+    {216}event shareAccepted(b,kdc1,db4_1);
+    {217}in(c, (d5_1: kdc,dt5_1: tid,db5_1: base,dm5_1: bitstring,tg5_1: bitstring));
+    {218}if (d5_1 = kdc2) then
+    {219}if (dt5_1 = tapeid(kdc2,b)) then
+    {220}if (tg5_1 = macT(kB2,(dt5_1,db5_1,dm5_1),dB22)) then
+    {221}let (b221: esec,b222: esec) = unmask(dm5_1,mB22) in
+    {222}event shareAccepted(b,kdc2,db5_1);
+    {223}in(c, (d6_1: kdc,dt6_1: tid,db6_1: base,dm6_1: bitstring,tg6_1: bitstring));
+    {224}if (d6_1 = kdc3) then
+    {225}if (dt6_1 = tapeid(kdc3,b)) then
+    {226}if (tg6_1 = macT(kB3,(dt6_1,db6_1,dm6_1),dB32)) then
+    {227}let (b321: esec,b322: esec) = unmask(dm6_1,mB32) in
+    {228}event shareAccepted(b,kdc3,db6_1);
+    {230}let f22_1: skey = comb3(q122,b222,b322) in
+    {229}let f21_1: skey = comb3(q121,b221,b321) in
+    {231}let K2_1: skey = lagrange2(f21_1,f22_1) in
+    {232}out(c, ksv(ak,K2_1));
+    {233}out(c, sealotp(otpmsg2,K2_1));
+    {234}in(c, (ra3: ep,ra4: ep,na2: bitstring,la2: stid,lea2: bitstring,lma2: bitstring,ta2: bitstring));
+    {235}if (ra3 = a) then
+    {236}if (ra4 = b) then
+    {237}if (na2 = nonce2) then
+    {238}if (ta2 = macS(K2_1,(dirab,ra3,ra4,na2,la2,lea2,lma2),K2_1)) then
+    {239}event established_resp(a,b,la2);
+    {240}out(c, (a,b,nonce2b,la2,lea2,lma2,macS(K2_1,(dirba,a,b,nonce2b,la2,lea2,lma2),K2_1)))
+)
+
+-- Query not attacker(otpmsg1[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 178 rules (73 with conclusion selected). Queue: 48 rules.
+400 rules inserted. Base: 264 rules (77 with conclusion selected). Queue: 15 rules.
+600 rules inserted. Base: 355 rules (81 with conclusion selected). Queue: 8 rules.
+800 rules inserted. Base: 440 rules (87 with conclusion selected). Queue: 6 rules.
+Starting query not attacker(otpmsg1[])
+RESULT not attacker(otpmsg1[]) is true.
+-- Query not attacker(otpmsg2[]) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 178 rules (73 with conclusion selected). Queue: 48 rules.
+400 rules inserted. Base: 264 rules (77 with conclusion selected). Queue: 15 rules.
+600 rules inserted. Base: 355 rules (81 with conclusion selected). Queue: 8 rules.
+800 rules inserted. Base: 440 rules (87 with conclusion selected). Queue: 6 rules.
+Starting query not attacker(otpmsg2[])
+RESULT not attacker(otpmsg2[]) is true.
+-- Query inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 178 rules (73 with conclusion selected). Queue: 50 rules.
+400 rules inserted. Base: 271 rules (77 with conclusion selected). Queue: 20 rules.
+600 rules inserted. Base: 378 rules (82 with conclusion selected). Queue: 10 rules.
+800 rules inserted. Base: 474 rules (88 with conclusion selected). Queue: 16 rules.
+Starting query inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s))
+goal reachable: b-inj-event(estRunning(a[],b[],s1_1[]),@occ137_1) && attacker(db3_2) && attacker(db2_2) && attacker(db3_3) && attacker(b311_1) && attacker(b312_1) && attacker(db2_3) && attacker(b211_1) && attacker(b212_1) -> inj-event(established_resp(a[],b[],s1_1[]),@occ209_1)
+The 1st hypothesis occurs strictly before the conclusion.
+The 2nd, 3rd, 4th, 5th, 6th, 7th, 8th, 9th hypotheses occur before the conclusion.
+Abbreviations:
+@occ209_1 = @occ209[ta1 = macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))),lma1 = mpe[],lea1 = e0[],la1 = s1_1[],na1 = nonce1[],ra2 = b[],ra1 = a[],tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),db3_3,xor((b311_1,b312_1),mB31[])),dB31[]),dm3_1 = xor((b311_1,b312_1),mB31[]),db3_1 = db3_3,dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),db2_3,xor((b211_1,b212_1),mB21[])),dB21[]),dm2_1 = xor((b211_1,b212_1),mB21[]),db2_1 = db2_3,dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+@occ137_1 = @occ137[tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_2,xor((b311_1,b312_1),mA31[])),dA31[]),dm3 = xor((b311_1,b312_1),mA31[]),db3 = db3_2,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_2,xor((b211_1,b212_1),mA21[])),dA21[]),dm2 = xor((b211_1,b212_1),mA21[]),db2 = db2_2,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+RESULT inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s)) is true.
+-- Query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 178 rules (73 with conclusion selected). Queue: 49 rules.
+400 rules inserted. Base: 269 rules (77 with conclusion selected). Queue: 17 rules.
+600 rules inserted. Base: 387 rules (81 with conclusion selected). Queue: 10 rules.
+800 rules inserted. Base: 475 rules (88 with conclusion selected). Queue: 22 rules.
+Starting query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s))
+goal reachable: b-inj-event(established_resp(a[],b[],s1_1[]),@occ209_2) && attacker(db3_2) && attacker(db2_2) && attacker(db3_3) && attacker(a311_1) && attacker(a312_1) && attacker(db2_3) && attacker(a211_1) && attacker(a212_1) -> inj-event(established_init(a[],b[],s1_1[]),@occ145_1)
+The 1st hypothesis occurs strictly before the conclusion.
+The 2nd, 3rd, 4th, 5th, 6th, 7th, 8th, 9th hypotheses occur before the conclusion.
+Abbreviations:
+@occ145_1 = @occ145[tb1 = macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[])),dA31[]),dm3 = xor((a311_1,a312_1),mA31[]),db3 = db3_3,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[])),dA21[]),dm2 = xor((a211_1,a212_1),mA21[]),db2 = db2_3,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ209_2 = @occ209_1[ta1 = macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))),lma1 = mpe[],lea1 = e0[],la1 = s1_1[],na1 = nonce1[],ra2 = b[],ra1 = a[],tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),db3_2,xor((a311_1,a312_1),mB31[])),dB31[]),dm3_1 = xor((a311_1,a312_1),mB31[]),db3_1 = db3_2,dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),db2_2,xor((a211_1,a212_1),mB21[])),dB21[]),dm2_1 = xor((a211_1,a212_1),mB21[]),db2_1 = db2_2,dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+RESULT inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) is true.
+-- Query inj-event(shareAccepted(x,i,bs)) ==> inj-event(kdcDelivered(i,x,bs)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 186 rules (73 with conclusion selected). Queue: 60 rules.
+400 rules inserted. Base: 294 rules (79 with conclusion selected). Queue: 34 rules.
+600 rules inserted. Base: 389 rules (83 with conclusion selected). Queue: 9 rules.
+800 rules inserted. Base: 536 rules (87 with conclusion selected). Queue: 17 rules.
+1000 rules inserted. Base: 641 rules (89 with conclusion selected). Queue: 12 rules.
+1200 rules inserted. Base: 789 rules (93 with conclusion selected). Queue: 56 rules.
+1400 rules inserted. Base: 886 rules (93 with conclusion selected). Queue: 18 rules.
+Starting query inj-event(shareAccepted(x,i,bs)) ==> inj-event(kdcDelivered(i,x,bs))
+goal reachable: attacker(bs) && attacker(b321_1) && attacker(b322_1) && attacker(db5_2) && attacker(b221_1) && attacker(b222_1) && b-inj-event(kdcDelivered(kdc1[],b[],base2[]),@occ27_1) && b-inj-event(kdcDelivered(kdc1[],a[],base2[]),@occ24_1) && attacker(db3_2) && attacker(a311_1) && attacker(a312_1) && attacker(db2_2) && attacker(a211_1) && attacker(a212_1) && b-event(@p_act(@occ15[],(a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])))) && attacker(db3_3) && attacker(b311_1) && attacker(b312_1) && attacker(db2_3) && attacker(b211_1) && attacker(b212_1) && b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13_1) && b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10_1) -> inj-event(shareAccepted(b[],kdc3[],bs),@occ228_1)
+Abbreviations:
+@occ228_1 = @occ228[tg6_1 = macT(kB3[],(tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])),dB32[]),dm6_1 = xor((b321_1,b322_1),mB32[]),db6_1 = bs,dt6_1 = tapeid(kdc3[],b[]),d6_1 = kdc3[],tg5_1 = macT(kB2[],(tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])),dB22[]),dm5_1 = xor((b221_1,b222_1),mB22[]),db5_1 = db5_2,dt5_1 = tapeid(kdc2[],b[]),d5_1 = kdc2[],tg4_1 = macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[]),dm4_1 = xor((e121[],e122[]),mB12[]),db4_1 = base2[],dt4_1 = tapeid(kdc1[],b[]),d4_1 = kdc1[],ta1 = macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))),lma1 = mpe[],lea1 = e0[],la1 = s1_1[],na1 = nonce1[],ra2 = b[],ra1 = a[],tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),db3_3,xor((b311_1,b312_1),mB31[])),dB31[]),dm3_1 = xor((b311_1,b312_1),mB31[]),db3_1 = db3_3,dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),db2_3,xor((b211_1,b212_1),mB21[])),dB21[]),dm2_1 = xor((b211_1,b212_1),mB21[]),db2_1 = db2_3,dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_2,xor((a311_1,a312_1),mA31[])),dA31[]),dm3 = xor((a311_1,a312_1),mA31[]),db3 = db3_2,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_2,xor((a211_1,a212_1),mA21[])),dA21[]),dm2 = xor((a211_1,a212_1),mA21[]),db2 = db2_2,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ27_1 = @occ27[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ24_1 = @occ24[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+
+Derivation:
+Abbreviations:
+@occ228_1 = @occ228[tg6_1 = macT(kB3[],(tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])),dB32[]),dm6_1 = xor((b321_1,b322_1),mB32[]),db6_1 = bs,dt6_1 = tapeid(kdc3[],b[]),d6_1 = kdc3[],tg5_1 = macT(kB2[],(tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])),dB22[]),dm5_1 = xor((b221_1,b222_1),mB22[]),db5_1 = db5_2,dt5_1 = tapeid(kdc2[],b[]),d5_1 = kdc2[],tg4_1 = macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[]),dm4_1 = xor((e121[],e122[]),mB12[]),db4_1 = base2[],dt4_1 = tapeid(kdc1[],b[]),d4_1 = kdc1[],ta1 = macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))),lma1 = mpe[],lea1 = e0[],la1 = s1_1[],na1 = nonce1[],ra2 = b[],ra1 = a[],tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[])),dB31[]),dm3_1 = xor((b311_1,b312_1),mB31[]),db3_1 = db3_2,dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[])),dB21[]),dm2_1 = xor((b211_1,b212_1),mB21[]),db2_1 = db2_2,dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]]
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[])),dA31[]),dm3 = xor((a311_1,a312_1),mA31[]),db3 = db3_3,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[])),dA21[]),dm2 = xor((a211_1,a212_1),mA21[]),db2 = db2_3,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ27_1 = @occ27[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ24_1 = @occ24[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ13_1 = @occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ10_1 = @occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+
+1. The message (a[],b[],s1_1[],caps[],macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[])) may be sent to the attacker at output {113}.
+attacker((a[],b[],s1_1[],caps[],macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]))).
+
+2. By 1, the attacker may know (a[],b[],s1_1[],caps[],macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[])).
+Using the function 5-proj-5-tuple the attacker may obtain macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]).
+attacker(macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[])).
+
+3. The attacker initially knows caps[].
+attacker(caps[]).
+
+4. By 1, the attacker may know (a[],b[],s1_1[],caps[],macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[])).
+Using the function 3-proj-5-tuple the attacker may obtain s1_1[].
+attacker(s1_1[]).
+
+5. The attacker initially knows b[].
+attacker(b[]).
+
+6. The attacker initially knows a[].
+attacker(a[]).
+
+7. By 6, the attacker may know a[].
+By 5, the attacker may know b[].
+By 4, the attacker may know s1_1[].
+By 3, the attacker may know caps[].
+By 2, the attacker may know macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]).
+Using the function 5-tuple the attacker may obtain (a[],b[],s1_1[],caps[],macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[])).
+attacker((a[],b[],s1_1[],caps[],macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]))).
+
+8. The message (a[],b[],s1_1[],caps[],macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[])) that the attacker may have by 7 may be received at input {1}.
+The event kdcDelivered(kdc1[],a[],base1[]) (with occurrence name @occ10_1) may be executed at {10}.
+The event kdcDelivered(kdc1[],b[],base1[]) (with occurrence name @occ13_1) may be executed at {13}.
+So the message (b[],tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[]),macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[])) may be sent to the attacker at output {14}.
+attacker((b[],tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[]),macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]))).
+
+9. By 8, the attacker may know (b[],tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[]),macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[])).
+Using the function 5-proj-5-tuple the attacker may obtain macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]).
+attacker(macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[])).
+
+10. By 8, the attacker may know (b[],tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[]),macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[])).
+Using the function 4-proj-5-tuple the attacker may obtain xor((e111[],e112[]),mB11[]).
+attacker(xor((e111[],e112[]),mB11[])).
+
+11. The attacker initially knows base1[].
+attacker(base1[]).
+
+12. The attacker initially knows kdc1[].
+attacker(kdc1[]).
+
+13. By 12, the attacker may know kdc1[].
+By 5, the attacker may know b[].
+Using the function tapeid the attacker may obtain tapeid(kdc1[],b[]).
+attacker(tapeid(kdc1[],b[])).
+
+14. By 12, the attacker may know kdc1[].
+By 13, the attacker may know tapeid(kdc1[],b[]).
+By 11, the attacker may know base1[].
+By 10, the attacker may know xor((e111[],e112[]),mB11[]).
+By 9, the attacker may know macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]).
+Using the function 5-tuple the attacker may obtain (kdc1[],tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[]),macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[])).
+attacker((kdc1[],tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[]),macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]))).
+
+15. The message dB21[] may be sent to the attacker at output {38}.
+attacker(dB21[]).
+
+16. The message mB21[] may be sent to the attacker at output {39}.
+attacker(mB21[]).
+
+17. We assume as hypothesis that
+attacker(b212_1).
+
+18. We assume as hypothesis that
+attacker(b211_1).
+
+19. By 18, the attacker may know b211_1.
+By 17, the attacker may know b212_1.
+Using the function 2-tuple the attacker may obtain (b211_1,b212_1).
+attacker((b211_1,b212_1)).
+
+20. By 19, the attacker may know (b211_1,b212_1).
+By 16, the attacker may know mB21[].
+Using the function xor the attacker may obtain xor((b211_1,b212_1),mB21[]).
+attacker(xor((b211_1,b212_1),mB21[])).
+
+21. We assume as hypothesis that
+attacker(db2_2).
+
+22. The attacker initially knows kdc2[].
+attacker(kdc2[]).
+
+23. By 22, the attacker may know kdc2[].
+By 5, the attacker may know b[].
+Using the function tapeid the attacker may obtain tapeid(kdc2[],b[]).
+attacker(tapeid(kdc2[],b[])).
+
+24. By 23, the attacker may know tapeid(kdc2[],b[]).
+By 21, the attacker may know db2_2.
+By 20, the attacker may know xor((b211_1,b212_1),mB21[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[])).
+attacker((tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[]))).
+
+25. The message kB2[] may be sent to the attacker at output {37}.
+attacker(kB2[]).
+
+26. By 25, the attacker may know kB2[].
+By 24, the attacker may know (tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[])).
+By 15, the attacker may know dB21[].
+Using the function macT the attacker may obtain macT(kB2[],(tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[])),dB21[]).
+attacker(macT(kB2[],(tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[])),dB21[])).
+
+27. By 22, the attacker may know kdc2[].
+By 23, the attacker may know tapeid(kdc2[],b[]).
+By 21, the attacker may know db2_2.
+By 20, the attacker may know xor((b211_1,b212_1),mB21[]).
+By 26, the attacker may know macT(kB2[],(tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[])),dB21[]).
+Using the function 5-tuple the attacker may obtain (kdc2[],tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[]),macT(kB2[],(tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[])),dB21[])).
+attacker((kdc2[],tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[]),macT(kB2[],(tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[])),dB21[]))).
+
+28. The message dB31[] may be sent to the attacker at output {79}.
+attacker(dB31[]).
+
+29. The message mB31[] may be sent to the attacker at output {80}.
+attacker(mB31[]).
+
+30. We assume as hypothesis that
+attacker(b312_1).
+
+31. We assume as hypothesis that
+attacker(b311_1).
+
+32. By 31, the attacker may know b311_1.
+By 30, the attacker may know b312_1.
+Using the function 2-tuple the attacker may obtain (b311_1,b312_1).
+attacker((b311_1,b312_1)).
+
+33. By 32, the attacker may know (b311_1,b312_1).
+By 29, the attacker may know mB31[].
+Using the function xor the attacker may obtain xor((b311_1,b312_1),mB31[]).
+attacker(xor((b311_1,b312_1),mB31[])).
+
+34. We assume as hypothesis that
+attacker(db3_2).
+
+35. The attacker initially knows kdc3[].
+attacker(kdc3[]).
+
+36. By 35, the attacker may know kdc3[].
+By 5, the attacker may know b[].
+Using the function tapeid the attacker may obtain tapeid(kdc3[],b[]).
+attacker(tapeid(kdc3[],b[])).
+
+37. By 36, the attacker may know tapeid(kdc3[],b[]).
+By 34, the attacker may know db3_2.
+By 33, the attacker may know xor((b311_1,b312_1),mB31[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[])).
+attacker((tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[]))).
+
+38. The message kB3[] may be sent to the attacker at output {78}.
+attacker(kB3[]).
+
+39. By 38, the attacker may know kB3[].
+By 37, the attacker may know (tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[])).
+By 28, the attacker may know dB31[].
+Using the function macT the attacker may obtain macT(kB3[],(tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[])),dB31[]).
+attacker(macT(kB3[],(tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[])),dB31[])).
+
+40. By 35, the attacker may know kdc3[].
+By 36, the attacker may know tapeid(kdc3[],b[]).
+By 34, the attacker may know db3_2.
+By 33, the attacker may know xor((b311_1,b312_1),mB31[]).
+By 39, the attacker may know macT(kB3[],(tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[])),dB31[]).
+Using the function 5-tuple the attacker may obtain (kdc3[],tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[]),macT(kB3[],(tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[])),dB31[])).
+attacker((kdc3[],tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[]),macT(kB3[],(tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[])),dB31[]))).
+
+41. The message (a[],b[],s1_1[],caps[],macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[])) that the attacker may have by 7 may be received at input {1}.
+The event kdcDelivered(kdc1[],a[],base1[]) (with occurrence name @occ10_1) may be executed at {10}.
+So the message (a[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[])) may be sent to the attacker at output {11}.
+attacker((a[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]))).
+
+42. By 41, the attacker may know (a[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[])).
+Using the function 5-proj-5-tuple the attacker may obtain macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]).
+attacker(macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[])).
+
+43. By 41, the attacker may know (a[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[])).
+Using the function 4-proj-5-tuple the attacker may obtain xor((e111[],e112[]),mA11[]).
+attacker(xor((e111[],e112[]),mA11[])).
+
+44. By 12, the attacker may know kdc1[].
+By 6, the attacker may know a[].
+Using the function tapeid the attacker may obtain tapeid(kdc1[],a[]).
+attacker(tapeid(kdc1[],a[])).
+
+45. By 12, the attacker may know kdc1[].
+By 44, the attacker may know tapeid(kdc1[],a[]).
+By 11, the attacker may know base1[].
+By 43, the attacker may know xor((e111[],e112[]),mA11[]).
+By 42, the attacker may know macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]).
+Using the function 5-tuple the attacker may obtain (kdc1[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[])).
+attacker((kdc1[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]))).
+
+46. The message dA21[] may be sent to the attacker at output {33}.
+attacker(dA21[]).
+
+47. The message mA21[] may be sent to the attacker at output {34}.
+attacker(mA21[]).
+
+48. By 19, the attacker may know (b211_1,b212_1).
+By 47, the attacker may know mA21[].
+Using the function xor the attacker may obtain xor((b211_1,b212_1),mA21[]).
+attacker(xor((b211_1,b212_1),mA21[])).
+
+49. The attacker has some term db2_4.
+attacker(db2_4).
+
+50. By 22, the attacker may know kdc2[].
+By 6, the attacker may know a[].
+Using the function tapeid the attacker may obtain tapeid(kdc2[],a[]).
+attacker(tapeid(kdc2[],a[])).
+
+51. By 50, the attacker may know tapeid(kdc2[],a[]).
+By 49, the attacker may know db2_4.
+By 48, the attacker may know xor((b211_1,b212_1),mA21[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[])).
+attacker((tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[]))).
+
+52. The message kA2[] may be sent to the attacker at output {32}.
+attacker(kA2[]).
+
+53. By 52, the attacker may know kA2[].
+By 51, the attacker may know (tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[])).
+By 46, the attacker may know dA21[].
+Using the function macT the attacker may obtain macT(kA2[],(tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[])),dA21[]).
+attacker(macT(kA2[],(tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[])),dA21[])).
+
+54. By 22, the attacker may know kdc2[].
+By 50, the attacker may know tapeid(kdc2[],a[]).
+By 49, the attacker may know db2_4.
+By 48, the attacker may know xor((b211_1,b212_1),mA21[]).
+By 53, the attacker may know macT(kA2[],(tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[])),dA21[]).
+Using the function 5-tuple the attacker may obtain (kdc2[],tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[])),dA21[])).
+attacker((kdc2[],tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[])),dA21[]))).
+
+55. The message dA31[] may be sent to the attacker at output {74}.
+attacker(dA31[]).
+
+56. The message mA31[] may be sent to the attacker at output {75}.
+attacker(mA31[]).
+
+57. By 32, the attacker may know (b311_1,b312_1).
+By 56, the attacker may know mA31[].
+Using the function xor the attacker may obtain xor((b311_1,b312_1),mA31[]).
+attacker(xor((b311_1,b312_1),mA31[])).
+
+58. The attacker has some term db3_4.
+attacker(db3_4).
+
+59. By 35, the attacker may know kdc3[].
+By 6, the attacker may know a[].
+Using the function tapeid the attacker may obtain tapeid(kdc3[],a[]).
+attacker(tapeid(kdc3[],a[])).
+
+60. By 59, the attacker may know tapeid(kdc3[],a[]).
+By 58, the attacker may know db3_4.
+By 57, the attacker may know xor((b311_1,b312_1),mA31[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[])).
+attacker((tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[]))).
+
+61. The message kA3[] may be sent to the attacker at output {73}.
+attacker(kA3[]).
+
+62. By 61, the attacker may know kA3[].
+By 60, the attacker may know (tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[])).
+By 55, the attacker may know dA31[].
+Using the function macT the attacker may obtain macT(kA3[],(tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[])),dA31[]).
+attacker(macT(kA3[],(tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[])),dA31[])).
+
+63. By 35, the attacker may know kdc3[].
+By 59, the attacker may know tapeid(kdc3[],a[]).
+By 58, the attacker may know db3_4.
+By 57, the attacker may know xor((b311_1,b312_1),mA31[]).
+By 62, the attacker may know macT(kA3[],(tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[])),dA31[]).
+Using the function 5-tuple the attacker may obtain (kdc3[],tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[])),dA31[])).
+attacker((kdc3[],tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[])),dA31[]))).
+
+64. The message (kdc1[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[])) that the attacker may have by 45 may be received at input {114}.
+The message (kdc2[],tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),db2_4,xor((b211_1,b212_1),mA21[])),dA21[])) that the attacker may have by 54 may be received at input {120}.
+The message (kdc3[],tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),db3_4,xor((b311_1,b312_1),mA31[])),dA31[])) that the attacker may have by 63 may be received at input {126}.
+So the message (a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)))) may be sent to the attacker at output {138}.
+attacker((a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))))).
+
+65. By 64, the attacker may know (a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)))).
+Using the function 7-proj-7-tuple the attacker may obtain macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))).
+attacker(macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)))).
+
+66. The attacker initially knows mpe[].
+attacker(mpe[]).
+
+67. The attacker initially knows e0[].
+attacker(e0[]).
+
+68. The attacker initially knows nonce1[].
+attacker(nonce1[]).
+
+69. By 6, the attacker may know a[].
+By 5, the attacker may know b[].
+By 68, the attacker may know nonce1[].
+By 4, the attacker may know s1_1[].
+By 67, the attacker may know e0[].
+By 66, the attacker may know mpe[].
+By 65, the attacker may know macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))).
+Using the function 7-tuple the attacker may obtain (a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)))).
+attacker((a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))))).
+
+70. We assume as hypothesis that
+attacker(a212_1).
+
+71. We assume as hypothesis that
+attacker(a211_1).
+
+72. By 71, the attacker may know a211_1.
+By 70, the attacker may know a212_1.
+Using the function 2-tuple the attacker may obtain (a211_1,a212_1).
+attacker((a211_1,a212_1)).
+
+73. By 72, the attacker may know (a211_1,a212_1).
+By 47, the attacker may know mA21[].
+Using the function xor the attacker may obtain xor((a211_1,a212_1),mA21[]).
+attacker(xor((a211_1,a212_1),mA21[])).
+
+74. We assume as hypothesis that
+attacker(db2_3).
+
+75. By 50, the attacker may know tapeid(kdc2[],a[]).
+By 74, the attacker may know db2_3.
+By 73, the attacker may know xor((a211_1,a212_1),mA21[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[])).
+attacker((tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[]))).
+
+76. By 52, the attacker may know kA2[].
+By 75, the attacker may know (tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[])).
+By 46, the attacker may know dA21[].
+Using the function macT the attacker may obtain macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[])),dA21[]).
+attacker(macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[])),dA21[])).
+
+77. By 22, the attacker may know kdc2[].
+By 50, the attacker may know tapeid(kdc2[],a[]).
+By 74, the attacker may know db2_3.
+By 73, the attacker may know xor((a211_1,a212_1),mA21[]).
+By 76, the attacker may know macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[])),dA21[]).
+Using the function 5-tuple the attacker may obtain (kdc2[],tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[])),dA21[])).
+attacker((kdc2[],tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[])),dA21[]))).
+
+78. We assume as hypothesis that
+attacker(a312_1).
+
+79. We assume as hypothesis that
+attacker(a311_1).
+
+80. By 79, the attacker may know a311_1.
+By 78, the attacker may know a312_1.
+Using the function 2-tuple the attacker may obtain (a311_1,a312_1).
+attacker((a311_1,a312_1)).
+
+81. By 80, the attacker may know (a311_1,a312_1).
+By 56, the attacker may know mA31[].
+Using the function xor the attacker may obtain xor((a311_1,a312_1),mA31[]).
+attacker(xor((a311_1,a312_1),mA31[])).
+
+82. We assume as hypothesis that
+attacker(db3_3).
+
+83. By 59, the attacker may know tapeid(kdc3[],a[]).
+By 82, the attacker may know db3_3.
+By 81, the attacker may know xor((a311_1,a312_1),mA31[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[])).
+attacker((tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[]))).
+
+84. By 61, the attacker may know kA3[].
+By 83, the attacker may know (tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[])).
+By 55, the attacker may know dA31[].
+Using the function macT the attacker may obtain macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[])),dA31[]).
+attacker(macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[])),dA31[])).
+
+85. By 35, the attacker may know kdc3[].
+By 59, the attacker may know tapeid(kdc3[],a[]).
+By 82, the attacker may know db3_3.
+By 81, the attacker may know xor((a311_1,a312_1),mA31[]).
+By 84, the attacker may know macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[])),dA31[]).
+Using the function 5-tuple the attacker may obtain (kdc3[],tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[])),dA31[])).
+attacker((kdc3[],tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[])),dA31[]))).
+
+86. By 72, the attacker may know (a211_1,a212_1).
+By 16, the attacker may know mB21[].
+Using the function xor the attacker may obtain xor((a211_1,a212_1),mB21[]).
+attacker(xor((a211_1,a212_1),mB21[])).
+
+87. The attacker has some term db2_5.
+attacker(db2_5).
+
+88. By 23, the attacker may know tapeid(kdc2[],b[]).
+By 87, the attacker may know db2_5.
+By 86, the attacker may know xor((a211_1,a212_1),mB21[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[])).
+attacker((tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[]))).
+
+89. By 25, the attacker may know kB2[].
+By 88, the attacker may know (tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[])).
+By 15, the attacker may know dB21[].
+Using the function macT the attacker may obtain macT(kB2[],(tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[])),dB21[]).
+attacker(macT(kB2[],(tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[])),dB21[])).
+
+90. By 22, the attacker may know kdc2[].
+By 23, the attacker may know tapeid(kdc2[],b[]).
+By 87, the attacker may know db2_5.
+By 86, the attacker may know xor((a211_1,a212_1),mB21[]).
+By 89, the attacker may know macT(kB2[],(tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[])),dB21[]).
+Using the function 5-tuple the attacker may obtain (kdc2[],tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[]),macT(kB2[],(tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[])),dB21[])).
+attacker((kdc2[],tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[]),macT(kB2[],(tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[])),dB21[]))).
+
+91. By 80, the attacker may know (a311_1,a312_1).
+By 29, the attacker may know mB31[].
+Using the function xor the attacker may obtain xor((a311_1,a312_1),mB31[]).
+attacker(xor((a311_1,a312_1),mB31[])).
+
+92. The attacker has some term db3_5.
+attacker(db3_5).
+
+93. By 36, the attacker may know tapeid(kdc3[],b[]).
+By 92, the attacker may know db3_5.
+By 91, the attacker may know xor((a311_1,a312_1),mB31[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[])).
+attacker((tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[]))).
+
+94. By 38, the attacker may know kB3[].
+By 93, the attacker may know (tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[])).
+By 28, the attacker may know dB31[].
+Using the function macT the attacker may obtain macT(kB3[],(tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[])),dB31[]).
+attacker(macT(kB3[],(tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[])),dB31[])).
+
+95. By 35, the attacker may know kdc3[].
+By 36, the attacker may know tapeid(kdc3[],b[]).
+By 92, the attacker may know db3_5.
+By 91, the attacker may know xor((a311_1,a312_1),mB31[]).
+By 94, the attacker may know macT(kB3[],(tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[])),dB31[]).
+Using the function 5-tuple the attacker may obtain (kdc3[],tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[]),macT(kB3[],(tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[])),dB31[])).
+attacker((kdc3[],tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[]),macT(kB3[],(tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[])),dB31[]))).
+
+96. The attacker has some term db2_6.
+attacker(db2_6).
+
+97. By 50, the attacker may know tapeid(kdc2[],a[]).
+By 96, the attacker may know db2_6.
+By 73, the attacker may know xor((a211_1,a212_1),mA21[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[])).
+attacker((tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[]))).
+
+98. By 52, the attacker may know kA2[].
+By 97, the attacker may know (tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[])).
+By 46, the attacker may know dA21[].
+Using the function macT the attacker may obtain macT(kA2[],(tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[])),dA21[]).
+attacker(macT(kA2[],(tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[])),dA21[])).
+
+99. By 22, the attacker may know kdc2[].
+By 50, the attacker may know tapeid(kdc2[],a[]).
+By 96, the attacker may know db2_6.
+By 73, the attacker may know xor((a211_1,a212_1),mA21[]).
+By 98, the attacker may know macT(kA2[],(tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[])),dA21[]).
+Using the function 5-tuple the attacker may obtain (kdc2[],tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[])),dA21[])).
+attacker((kdc2[],tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[])),dA21[]))).
+
+100. The attacker has some term db3_6.
+attacker(db3_6).
+
+101. By 59, the attacker may know tapeid(kdc3[],a[]).
+By 100, the attacker may know db3_6.
+By 81, the attacker may know xor((a311_1,a312_1),mA31[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[])).
+attacker((tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[]))).
+
+102. By 61, the attacker may know kA3[].
+By 101, the attacker may know (tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[])).
+By 55, the attacker may know dA31[].
+Using the function macT the attacker may obtain macT(kA3[],(tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[])),dA31[]).
+attacker(macT(kA3[],(tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[])),dA31[])).
+
+103. By 35, the attacker may know kdc3[].
+By 59, the attacker may know tapeid(kdc3[],a[]).
+By 100, the attacker may know db3_6.
+By 81, the attacker may know xor((a311_1,a312_1),mA31[]).
+By 102, the attacker may know macT(kA3[],(tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[])),dA31[]).
+Using the function 5-tuple the attacker may obtain (kdc3[],tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[])),dA31[])).
+attacker((kdc3[],tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[])),dA31[]))).
+
+104. The message (kdc1[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[])) that the attacker may have by 45 may be received at input {114}.
+The message (kdc2[],tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),db2_6,xor((a211_1,a212_1),mA21[])),dA21[])) that the attacker may have by 99 may be received at input {120}.
+The message (kdc3[],tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),db3_6,xor((a311_1,a312_1),mA31[])),dA31[])) that the attacker may have by 103 may be received at input {126}.
+So the message (a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))) may be sent to the attacker at output {138}.
+attacker((a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))))).
+
+105. By 104, the attacker may know (a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))).
+Using the function 7-proj-7-tuple the attacker may obtain macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))).
+attacker(macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))).
+
+106. By 6, the attacker may know a[].
+By 5, the attacker may know b[].
+By 68, the attacker may know nonce1[].
+By 4, the attacker may know s1_1[].
+By 67, the attacker may know e0[].
+By 66, the attacker may know mpe[].
+By 105, the attacker may know macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))).
+Using the function 7-tuple the attacker may obtain (a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))).
+attacker((a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))))).
+
+107. The message (kdc1[],tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[]),macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[])) that the attacker may have by 14 may be received at input {181}.
+The message (kdc2[],tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[]),macT(kB2[],(tapeid(kdc2[],b[]),db2_5,xor((a211_1,a212_1),mB21[])),dB21[])) that the attacker may have by 90 may be received at input {187}.
+The message (kdc3[],tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[]),macT(kB3[],(tapeid(kdc3[],b[]),db3_5,xor((a311_1,a312_1),mB31[])),dB31[])) that the attacker may have by 95 may be received at input {193}.
+The message (a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))) that the attacker may have by 106 may be received at input {204}.
+So the message (a[],b[],nonce1b[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))) may be sent to the attacker at output {210}.
+attacker((a[],b[],nonce1b[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))))).
+
+108. By 107, the attacker may know (a[],b[],nonce1b[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))).
+Using the function 7-proj-7-tuple the attacker may obtain macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))).
+attacker(macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))).
+
+109. The attacker initially knows nonce1b[].
+attacker(nonce1b[]).
+
+110. By 6, the attacker may know a[].
+By 5, the attacker may know b[].
+By 109, the attacker may know nonce1b[].
+By 4, the attacker may know s1_1[].
+By 67, the attacker may know e0[].
+By 66, the attacker may know mpe[].
+By 108, the attacker may know macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))).
+Using the function 7-tuple the attacker may obtain (a[],b[],nonce1b[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))).
+attacker((a[],b[],nonce1b[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))))).
+
+111. The message (kdc1[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[])) that the attacker may have by 45 may be received at input {114}.
+The message (kdc2[],tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((a211_1,a212_1),mA21[])),dA21[])) that the attacker may have by 77 may be received at input {120}.
+The message (kdc3[],tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((a311_1,a312_1),mA31[])),dA31[])) that the attacker may have by 85 may be received at input {126}.
+The message (a[],b[],nonce1b[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))) that the attacker may have by 110 may be received at input {139}.
+So the message (a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])) may be sent to the attacker at output {148}.
+attacker((a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]))).
+
+112. By 111, the attacker may know (a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])).
+Using the function 5-proj-5-tuple the attacker may obtain macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]).
+attacker(macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])).
+
+113. By 111, the attacker may know (a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])).
+Using the function 3-proj-5-tuple the attacker may obtain s2_2.
+attacker(s2_2).
+
+114. By 6, the attacker may know a[].
+By 5, the attacker may know b[].
+By 113, the attacker may know s2_2.
+By 3, the attacker may know caps[].
+By 112, the attacker may know macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]).
+Using the function 5-tuple the attacker may obtain (a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])).
+attacker((a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]))).
+
+115. The message (a[],b[],s1_1[],caps[],macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[])) that the attacker may have by 7 may be received at input {1}.
+The event kdcDelivered(kdc1[],a[],base1[]) (with occurrence name @occ10_1) may be executed at {10}.
+The event kdcDelivered(kdc1[],b[],base1[]) (with occurrence name @occ13_1) may be executed at {13}.
+The event @p_act(@occ15[],(a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]))) records how variables are instantiated at {15}.
+The message (a[],b[],s2_2,caps[],macT(kA1[],(a[],b[],s2_2,caps[]),rA2[])) that the attacker may have by 114 may be received at input {15}.
+The event kdcDelivered(kdc1[],a[],base2[]) (with occurrence name @occ24_1) may be executed at {24}.
+The event kdcDelivered(kdc1[],b[],base2[]) (with occurrence name @occ27_1) may be executed at {27}.
+So the message (b[],tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[]),macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[])) may be sent to the attacker at output {28}.
+attacker((b[],tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[]),macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[]))).
+
+116. By 115, the attacker may know (b[],tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[]),macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[])).
+Using the function 5-proj-5-tuple the attacker may obtain macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[]).
+attacker(macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[])).
+
+117. By 115, the attacker may know (b[],tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[]),macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[])).
+Using the function 4-proj-5-tuple the attacker may obtain xor((e121[],e122[]),mB12[]).
+attacker(xor((e121[],e122[]),mB12[])).
+
+118. The attacker initially knows base2[].
+attacker(base2[]).
+
+119. By 12, the attacker may know kdc1[].
+By 13, the attacker may know tapeid(kdc1[],b[]).
+By 118, the attacker may know base2[].
+By 117, the attacker may know xor((e121[],e122[]),mB12[]).
+By 116, the attacker may know macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[]).
+Using the function 5-tuple the attacker may obtain (kdc1[],tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[]),macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[])).
+attacker((kdc1[],tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[]),macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[]))).
+
+120. The message dB22[] may be sent to the attacker at output {40}.
+attacker(dB22[]).
+
+121. The message mB22[] may be sent to the attacker at output {41}.
+attacker(mB22[]).
+
+122. We assume as hypothesis that
+attacker(b222_1).
+
+123. We assume as hypothesis that
+attacker(b221_1).
+
+124. By 123, the attacker may know b221_1.
+By 122, the attacker may know b222_1.
+Using the function 2-tuple the attacker may obtain (b221_1,b222_1).
+attacker((b221_1,b222_1)).
+
+125. By 124, the attacker may know (b221_1,b222_1).
+By 121, the attacker may know mB22[].
+Using the function xor the attacker may obtain xor((b221_1,b222_1),mB22[]).
+attacker(xor((b221_1,b222_1),mB22[])).
+
+126. We assume as hypothesis that
+attacker(db5_2).
+
+127. By 23, the attacker may know tapeid(kdc2[],b[]).
+By 126, the attacker may know db5_2.
+By 125, the attacker may know xor((b221_1,b222_1),mB22[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])).
+attacker((tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[]))).
+
+128. By 25, the attacker may know kB2[].
+By 127, the attacker may know (tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])).
+By 120, the attacker may know dB22[].
+Using the function macT the attacker may obtain macT(kB2[],(tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])),dB22[]).
+attacker(macT(kB2[],(tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])),dB22[])).
+
+129. By 22, the attacker may know kdc2[].
+By 23, the attacker may know tapeid(kdc2[],b[]).
+By 126, the attacker may know db5_2.
+By 125, the attacker may know xor((b221_1,b222_1),mB22[]).
+By 128, the attacker may know macT(kB2[],(tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])),dB22[]).
+Using the function 5-tuple the attacker may obtain (kdc2[],tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[]),macT(kB2[],(tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])),dB22[])).
+attacker((kdc2[],tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[]),macT(kB2[],(tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])),dB22[]))).
+
+130. The message dB32[] may be sent to the attacker at output {81}.
+attacker(dB32[]).
+
+131. The message mB32[] may be sent to the attacker at output {82}.
+attacker(mB32[]).
+
+132. We assume as hypothesis that
+attacker(b322_1).
+
+133. We assume as hypothesis that
+attacker(b321_1).
+
+134. By 133, the attacker may know b321_1.
+By 132, the attacker may know b322_1.
+Using the function 2-tuple the attacker may obtain (b321_1,b322_1).
+attacker((b321_1,b322_1)).
+
+135. By 134, the attacker may know (b321_1,b322_1).
+By 131, the attacker may know mB32[].
+Using the function xor the attacker may obtain xor((b321_1,b322_1),mB32[]).
+attacker(xor((b321_1,b322_1),mB32[])).
+
+136. We assume as hypothesis that
+attacker(bs).
+
+137. By 36, the attacker may know tapeid(kdc3[],b[]).
+By 136, the attacker may know bs.
+By 135, the attacker may know xor((b321_1,b322_1),mB32[]).
+Using the function 3-tuple the attacker may obtain (tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])).
+attacker((tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[]))).
+
+138. By 38, the attacker may know kB3[].
+By 137, the attacker may know (tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])).
+By 130, the attacker may know dB32[].
+Using the function macT the attacker may obtain macT(kB3[],(tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])),dB32[]).
+attacker(macT(kB3[],(tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])),dB32[])).
+
+139. By 35, the attacker may know kdc3[].
+By 36, the attacker may know tapeid(kdc3[],b[]).
+By 136, the attacker may know bs.
+By 135, the attacker may know xor((b321_1,b322_1),mB32[]).
+By 138, the attacker may know macT(kB3[],(tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])),dB32[]).
+Using the function 5-tuple the attacker may obtain (kdc3[],tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[]),macT(kB3[],(tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])),dB32[])).
+attacker((kdc3[],tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[]),macT(kB3[],(tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])),dB32[]))).
+
+140. The message (kdc1[],tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[]),macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[])) that the attacker may have by 14 may be received at input {181}.
+The message (kdc2[],tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[]),macT(kB2[],(tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[])),dB21[])) that the attacker may have by 27 may be received at input {187}.
+The message (kdc3[],tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[]),macT(kB3[],(tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[])),dB31[])) that the attacker may have by 40 may be received at input {193}.
+The message (a[],b[],nonce1[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)))) that the attacker may have by 69 may be received at input {204}.
+The message (kdc1[],tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[]),macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[])) that the attacker may have by 119 may be received at input {211}.
+The message (kdc2[],tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[]),macT(kB2[],(tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])),dB22[])) that the attacker may have by 129 may be received at input {217}.
+The message (kdc3[],tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[]),macT(kB3[],(tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])),dB32[])) that the attacker may have by 139 may be received at input {223}.
+So event shareAccepted(b[],kdc3[],bs) may be executed at {228}.
+inj-event(shareAccepted(b[],kdc3[],bs),@occ228_1).
+
+141. By 140, inj-event(shareAccepted(b[],kdc3[],bs),@occ228_1).
+The goal is reached, represented in the following fact:
+inj-event(shareAccepted(b[],kdc3[],bs),@occ228_1).
+
+
+Unified db3_4 with db3_3
+Unified db2_4 with db2_3
+Unified db3_6 with db3_3
+Unified db2_6 with db2_3
+Unified a312_1 with b312_1
+Unified a311_1 with b311_1
+Unified db3_5 with db3_2
+Unified a212_1 with b212_1
+Unified a211_1 with b211_1
+Unified db2_5 with db2_2
+The clause after UnifyDerivationPrecise is
+b-inj-event(kdcDelivered(kdc1[],a[],base1[]),@occ10[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]) && b-inj-event(kdcDelivered(kdc1[],b[],base1[]),@occ13[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]) && attacker(db2_2) && attacker(db3_2) && b-event(@p_act(@occ15[],(a[],b[],s2_1[tb1 = macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((b311_1,b312_1),mA31[])),dA31[]),dm3 = xor((b311_1,b312_1),mA31[]),db3 = db3_3,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((b211_1,b212_1),mA21[])),dA21[]),dm2 = xor((b211_1,b212_1),mA21[]),db2 = db2_3,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]],caps[],macT(kA1[],(a[],b[],s2_1[tb1 = macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((b311_1,b312_1),mA31[])),dA31[]),dm3 = xor((b311_1,b312_1),mA31[]),db3 = db3_3,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((b211_1,b212_1),mA21[])),dA21[]),dm2 = xor((b211_1,b212_1),mA21[]),db2 = db2_3,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]],caps[]),rA2[])))) && attacker(b212_1) && attacker(b211_1) && attacker(db2_3) && attacker(b312_1) && attacker(b311_1) && attacker(db3_3) && b-inj-event(kdcDelivered(kdc1[],a[],base2[]),@occ24[t2 = macT(kA1[],(a[],b[],s2_1[tb1 = macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((b311_1,b312_1),mA31[])),dA31[]),dm3 = xor((b311_1,b312_1),mA31[]),db3 = db3_3,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((b211_1,b212_1),mA21[])),dA21[]),dm2 = xor((b211_1,b212_1),mA21[]),db2 = db2_3,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]],caps[]),rA2[]),cc2 = caps[],s2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((b311_1,b312_1),mA31[])),dA31[]),dm3 = xor((b311_1,b312_1),mA31[]),db3 = db3_3,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((b211_1,b212_1),mA21[])),dA21[]),dm2 = xor((b211_1,b212_1),mA21[]),db2 = db2_3,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]],py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]) && b-inj-event(kdcDelivered(kdc1[],b[],base2[]),@occ27[t2 = macT(kA1[],(a[],b[],s2_1[tb1 = macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((b311_1,b312_1),mA31[])),dA31[]),dm3 = xor((b311_1,b312_1),mA31[]),db3 = db3_3,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((b211_1,b212_1),mA21[])),dA21[]),dm2 = xor((b211_1,b212_1),mA21[]),db2 = db2_3,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]],caps[]),rA2[]),cc2 = caps[],s2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_3,xor((b311_1,b312_1),mA31[])),dA31[]),dm3 = xor((b311_1,b312_1),mA31[]),db3 = db3_3,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_3,xor((b211_1,b212_1),mA21[])),dA21[]),dm2 = xor((b211_1,b212_1),mA21[]),db2 = db2_3,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]],py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]) && attacker(b222_1) && attacker(b221_1) && attacker(db5_2) && attacker(b322_1) && attacker(b321_1) && attacker(bs) -> inj-event(shareAccepted(b[],kdc3[],bs),@occ228[tg6_1 = macT(kB3[],(tapeid(kdc3[],b[]),bs,xor((b321_1,b322_1),mB32[])),dB32[]),dm6_1 = xor((b321_1,b322_1),mB32[]),db6_1 = bs,dt6_1 = tapeid(kdc3[],b[]),d6_1 = kdc3[],tg5_1 = macT(kB2[],(tapeid(kdc2[],b[]),db5_2,xor((b221_1,b222_1),mB22[])),dB22[]),dm5_1 = xor((b221_1,b222_1),mB22[]),db5_1 = db5_2,dt5_1 = tapeid(kdc2[],b[]),d5_1 = kdc2[],tg4_1 = macT(kB1[],(tapeid(kdc1[],b[]),base2[],xor((e121[],e122[]),mB12[])),dB12[]),dm4_1 = xor((e121[],e122[]),mB12[]),db4_1 = base2[],dt4_1 = tapeid(kdc1[],b[]),d4_1 = kdc1[],ta1 = macS(lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1)),(dirab[],a[],b[],nonce1[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],b211_1,b311_1),comb3(e112[],b212_1,b312_1))),lma1 = mpe[],lea1 = e0[],la1 = s1_1[],na1 = nonce1[],ra2 = b[],ra1 = a[],tg3_1 = macT(kB3[],(tapeid(kdc3[],b[]),db3_2,xor((b311_1,b312_1),mB31[])),dB31[]),dm3_1 = xor((b311_1,b312_1),mB31[]),db3_1 = db3_2,dt3_1 = tapeid(kdc3[],b[]),d3_1 = kdc3[],tg2_1 = macT(kB2[],(tapeid(kdc2[],b[]),db2_2,xor((b211_1,b212_1),mB21[])),dB21[]),dm2_1 = xor((b211_1,b212_1),mB21[]),db2_1 = db2_2,dt2_1 = tapeid(kdc2[],b[]),d2_1 = kdc2[],tg1_1 = macT(kB1[],(tapeid(kdc1[],b[]),base1[],xor((e111[],e112[]),mB11[])),dB11[]),dm1_1 = xor((e111[],e112[]),mB11[]),db1_1 = base1[],dt1_1 = tapeid(kdc1[],b[]),d1_1 = kdc1[]])
+This clause still contradicts the query.
+A more detailed output of the traces is available with
+  set traceDisplay = long.
+
+new s1_1: stid creating s1_2 at {111}
+
+event reqSent(a,s1_2) at {112}
+
+out(c, (~M,~M_1,~M_2,~M_3,~M_4)) with ~M = a, ~M_1 = b, ~M_2 = s1_2, ~M_3 = caps, ~M_4 = macT(kA1,(a,b,s1_2,caps),rA1) at {113}
+
+out(c, ~M_5) with ~M_5 = k13 at {70}
+
+out(c, ~M_6) with ~M_6 = bp131 at {71}
+
+out(c, ~M_7) with ~M_7 = bp132 at {72}
+
+out(c, ~M_8) with ~M_8 = kA3 at {73}
+
+out(c, ~M_9) with ~M_9 = dA31 at {74}
+
+out(c, ~M_10) with ~M_10 = mA31 at {75}
+
+out(c, ~M_11) with ~M_11 = dA32 at {76}
+
+out(c, ~M_12) with ~M_12 = mA32 at {77}
+
+out(c, ~M_13) with ~M_13 = kB3 at {78}
+
+out(c, ~M_14) with ~M_14 = dB31 at {79}
+
+out(c, ~M_15) with ~M_15 = mB31 at {80}
+
+out(c, ~M_16) with ~M_16 = dB32 at {81}
+
+out(c, ~M_17) with ~M_17 = mB32 at {82}
+
+out(c, ~M_18) with ~M_18 = e311 at {83}
+
+out(c, ~M_19) with ~M_19 = e312 at {84}
+
+out(c, ~M_20) with ~M_20 = e321 at {85}
+
+out(c, ~M_21) with ~M_21 = e322 at {86}
+
+out(c, ~M_22) with ~M_22 = k12 at {29}
+
+out(c, ~M_23) with ~M_23 = bp121 at {30}
+
+out(c, ~M_24) with ~M_24 = bp122 at {31}
+
+out(c, ~M_25) with ~M_25 = kA2 at {32}
+
+out(c, ~M_26) with ~M_26 = dA21 at {33}
+
+out(c, ~M_27) with ~M_27 = mA21 at {34}
+
+out(c, ~M_28) with ~M_28 = dA22 at {35}
+
+out(c, ~M_29) with ~M_29 = mA22 at {36}
+
+out(c, ~M_30) with ~M_30 = kB2 at {37}
+
+out(c, ~M_31) with ~M_31 = dB21 at {38}
+
+out(c, ~M_32) with ~M_32 = mB21 at {39}
+
+out(c, ~M_33) with ~M_33 = dB22 at {40}
+
+out(c, ~M_34) with ~M_34 = mB22 at {41}
+
+out(c, ~M_35) with ~M_35 = e211 at {42}
+
+out(c, ~M_36) with ~M_36 = e212 at {43}
+
+out(c, ~M_37) with ~M_37 = e221 at {44}
+
+out(c, ~M_38) with ~M_38 = e222 at {45}
+
+in(c, (a,b,~M_2,caps,~M_4)) with ~M_2 = s1_2, ~M_4 = macT(kA1,(a,b,s1_2,caps),rA1) at {1}
+
+event reqAccepted(kdc1,a,b,s1_2) at {3}
+
+event bridged(kdc1,kdc2,a,b,s1_2) at {4}
+
+out(c, (~M_39,~M_40,~M_41,~M_42,~M_43,~M_44)) with ~M_39 = kdc1, ~M_40 = kdc2, ~M_41 = a, ~M_42 = b, ~M_43 = s1_2, ~M_44 = macT(k12,(a,b,s1_2),bp121) at {5}
+
+event bridged(kdc1,kdc3,a,b,s1_2) at {6}
+
+out(c, (~M_45,~M_46,~M_47,~M_48,~M_49,~M_50)) with ~M_45 = kdc1, ~M_46 = kdc3, ~M_47 = a, ~M_48 = b, ~M_49 = s1_2, ~M_50 = macT(k13,(a,b,s1_2),bp131) at {7}
+
+event kdcDelivered(kdc1,a,base1) at {10}
+
+out(c, (~M_51,~M_52,~M_53,~M_54,~M_55)) with ~M_51 = a, ~M_52 = tapeid(kdc1,a), ~M_53 = base1, ~M_54 = xor((e111,e112),mA11), ~M_55 = macT(kA1,(tapeid(kdc1,a),base1,xor((e111,e112),mA11)),dA11) at {11}
+
+event kdcDelivered(kdc1,b,base1) at {13}
+
+out(c, (~M_56,~M_57,~M_58,~M_59,~M_60)) with ~M_56 = b, ~M_57 = tapeid(kdc1,b), ~M_58 = base1, ~M_59 = xor((e111,e112),mB11), ~M_60 = macT(kB1,(tapeid(kdc1,b),base1,xor((e111,e112),mB11)),dB11) at {14}
+
+in(c, (kdc1,tapeid(kdc1,a),base1,~M_54,~M_55)) with ~M_54 = xor((e111,e112),mA11), ~M_55 = macT(kA1,(tapeid(kdc1,a),base1,xor((e111,e112),mA11)),dA11) at {114}
+
+event shareAccepted(a,kdc1,base1) at {119}
+
+in(c, (kdc2,tapeid(kdc2,a),a_1,xor((a_2,a_3),~M_27),macT(~M_25,(tapeid(kdc2,a),a_1,xor((a_2,a_3),~M_27)),~M_26))) with xor((a_2,a_3),~M_27) = xor((a_2,a_3),mA21), macT(~M_25,(tapeid(kdc2,a),a_1,xor((a_2,a_3),~M_27)),~M_26) = macT(kA2,(tapeid(kdc2,a),a_1,xor((a_2,a_3),mA21)),dA21) at {120}
+
+event shareAccepted(a,kdc2,a_1) at {125}
+
+in(c, (kdc3,tapeid(kdc3,a),a_4,xor((a_5,a_6),~M_10),macT(~M_8,(tapeid(kdc3,a),a_4,xor((a_5,a_6),~M_10)),~M_9))) with xor((a_5,a_6),~M_10) = xor((a_5,a_6),mA31), macT(~M_8,(tapeid(kdc3,a),a_4,xor((a_5,a_6),~M_10)),~M_9) = macT(kA3,(tapeid(kdc3,a),a_4,xor((a_5,a_6),mA31)),dA31) at {126}
+
+event shareAccepted(a,kdc3,a_4) at {131}
+
+out(c, ~M_61) with ~M_61 = ksv(ak,lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6))) at {135}
+
+out(c, ~M_62) with ~M_62 = sealotp(otpmsg1,lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6))) at {136}
+
+event estRunning(a,b,s1_2) at {137}
+
+out(c, (~M_63,~M_64,~M_65,~M_66,~M_67,~M_68,~M_69)) with ~M_63 = a, ~M_64 = b, ~M_65 = nonce1, ~M_66 = s1_2, ~M_67 = e0, ~M_68 = mpe, ~M_69 = macS(lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6)),(dirab,a,b,nonce1,s1_2,e0,mpe),lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6))) at {138}
+
+in(c, (kdc1,tapeid(kdc1,b),base1,~M_59,~M_60)) with ~M_59 = xor((e111,e112),mB11), ~M_60 = macT(kB1,(tapeid(kdc1,b),base1,xor((e111,e112),mB11)),dB11) at {181}
+
+event shareAccepted(b,kdc1,base1) at {186}
+
+in(c, (kdc2,tapeid(kdc2,b),a_7,xor((a_2,a_3),~M_32),macT(~M_30,(tapeid(kdc2,b),a_7,xor((a_2,a_3),~M_32)),~M_31))) with xor((a_2,a_3),~M_32) = xor((a_2,a_3),mB21), macT(~M_30,(tapeid(kdc2,b),a_7,xor((a_2,a_3),~M_32)),~M_31) = macT(kB2,(tapeid(kdc2,b),a_7,xor((a_2,a_3),mB21)),dB21) at {187}
+
+event shareAccepted(b,kdc2,a_7) at {192}
+
+in(c, (kdc3,tapeid(kdc3,b),a_8,xor((a_5,a_6),~M_15),macT(~M_13,(tapeid(kdc3,b),a_8,xor((a_5,a_6),~M_15)),~M_14))) with xor((a_5,a_6),~M_15) = xor((a_5,a_6),mB31), macT(~M_13,(tapeid(kdc3,b),a_8,xor((a_5,a_6),~M_15)),~M_14) = macT(kB3,(tapeid(kdc3,b),a_8,xor((a_5,a_6),mB31)),dB31) at {193}
+
+event shareAccepted(b,kdc3,a_8) at {198}
+
+out(c, ~M_70) with ~M_70 = ksv(ak,lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6))) at {202}
+
+out(c, ~M_71) with ~M_71 = sealotp(otpmsg1,lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6))) at {203}
+
+in(c, (a,b,nonce1,~M_2,e0,mpe,~M_69)) with ~M_2 = s1_2, ~M_69 = macS(lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6)),(dirab,a,b,nonce1,s1_2,e0,mpe),lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6))) at {204}
+
+event established_resp(a,b,s1_2) at {209}
+
+out(c, (~M_72,~M_73,~M_74,~M_75,~M_76,~M_77,~M_78)) with ~M_72 = a, ~M_73 = b, ~M_74 = nonce1b, ~M_75 = s1_2, ~M_76 = e0, ~M_77 = mpe, ~M_78 = macS(lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6)),(dirba,a,b,nonce1b,s1_2,e0,mpe),lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6))) at {210}
+
+in(c, (a,b,nonce1b,~M_2,e0,mpe,~M_78)) with ~M_2 = s1_2, ~M_78 = macS(lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6)),(dirba,a,b,nonce1b,s1_2,e0,mpe),lagrange2(comb3(e111,a_2,a_5),comb3(e112,a_3,a_6))) at {139}
+
+event established_init(a,b,s1_2) at {145}
+
+new s2_1: stid creating s2_3 at {146}
+
+event reqSent(a,s2_3) at {147}
+
+out(c, (~M_79,~M_80,~M_81,~M_82,~M_83)) with ~M_79 = a, ~M_80 = b, ~M_81 = s2_3, ~M_82 = caps, ~M_83 = macT(kA1,(a,b,s2_3,caps),rA2) at {148}
+
+in(c, (a,b,~M_81,caps,~M_83)) with ~M_81 = s2_3, ~M_83 = macT(kA1,(a,b,s2_3,caps),rA2) at {15}
+
+event reqAccepted(kdc1,a,b,s2_3) at {17}
+
+event bridged(kdc1,kdc2,a,b,s2_3) at {18}
+
+out(c, (~M_84,~M_85,~M_86,~M_87,~M_88,~M_89)) with ~M_84 = kdc1, ~M_85 = kdc2, ~M_86 = a, ~M_87 = b, ~M_88 = s2_3, ~M_89 = macT(k12,(a,b,s2_3),bp122) at {19}
+
+event bridged(kdc1,kdc3,a,b,s2_3) at {20}
+
+out(c, (~M_90,~M_91,~M_92,~M_93,~M_94,~M_95)) with ~M_90 = kdc1, ~M_91 = kdc3, ~M_92 = a, ~M_93 = b, ~M_94 = s2_3, ~M_95 = macT(k13,(a,b,s2_3),bp132) at {21}
+
+event kdcDelivered(kdc1,a,base2) at {24}
+
+out(c, (~M_96,~M_97,~M_98,~M_99,~M_100)) with ~M_96 = a, ~M_97 = tapeid(kdc1,a), ~M_98 = base2, ~M_99 = xor((e121,e122),mA12), ~M_100 = macT(kA1,(tapeid(kdc1,a),base2,xor((e121,e122),mA12)),dA12) at {25}
+
+event kdcDelivered(kdc1,b,base2) at {27}
+
+out(c, (~M_101,~M_102,~M_103,~M_104,~M_105)) with ~M_101 = b, ~M_102 = tapeid(kdc1,b), ~M_103 = base2, ~M_104 = xor((e121,e122),mB12), ~M_105 = macT(kB1,(tapeid(kdc1,b),base2,xor((e121,e122),mB12)),dB12) at {28}
+
+in(c, (kdc1,tapeid(kdc1,b),base2,~M_104,~M_105)) with ~M_104 = xor((e121,e122),mB12), ~M_105 = macT(kB1,(tapeid(kdc1,b),base2,xor((e121,e122),mB12)),dB12) at {211}
+
+event shareAccepted(b,kdc1,base2) at {216}
+
+in(c, (kdc2,tapeid(kdc2,b),a_9,xor((a_10,a_11),~M_34),macT(~M_30,(tapeid(kdc2,b),a_9,xor((a_10,a_11),~M_34)),~M_33))) with xor((a_10,a_11),~M_34) = xor((a_10,a_11),mB22), macT(~M_30,(tapeid(kdc2,b),a_9,xor((a_10,a_11),~M_34)),~M_33) = macT(kB2,(tapeid(kdc2,b),a_9,xor((a_10,a_11),mB22)),dB22) at {217}
+
+event shareAccepted(b,kdc2,a_9) at {222}
+
+in(c, (kdc3,tapeid(kdc3,b),a_12,xor((a_13,a_14),~M_17),macT(~M_13,(tapeid(kdc3,b),a_12,xor((a_13,a_14),~M_17)),~M_16))) with xor((a_13,a_14),~M_17) = xor((a_13,a_14),mB32), macT(~M_13,(tapeid(kdc3,b),a_12,xor((a_13,a_14),~M_17)),~M_16) = macT(kB3,(tapeid(kdc3,b),a_12,xor((a_13,a_14),mB32)),dB32) at {223}
+
+event shareAccepted(b,kdc3,a_12) at {228} (goal)
+
+The event shareAccepted(b,kdc3,a_12) is executed at {228}.
+A trace has been found.
+RESULT inj-event(shareAccepted(x,i,bs)) ==> inj-event(kdcDelivered(i,x,bs)) is false.
+RESULT (even event(shareAccepted(x,i,bs)) ==> event(kdcDelivered(i,x,bs)) is false.)
+-- Query inj-event(reqAccepted(i,x,y,s)) ==> inj-event(reqSent(x,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 185 rules (73 with conclusion selected). Queue: 51 rules.
+400 rules inserted. Base: 272 rules (78 with conclusion selected). Queue: 20 rules.
+600 rules inserted. Base: 360 rules (84 with conclusion selected). Queue: 10 rules.
+Starting query inj-event(reqAccepted(i,x,y,s)) ==> inj-event(reqSent(x,s))
+goal reachable: b-inj-event(reqSent(a[],s2_2),@occ147_1) && b-event(@p_act(@occ139_1[],(a[],b[],nonce1b[],s1_1[],e0[],mpe[],macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)))))) && attacker(db3_2) && attacker(a311_1) && attacker(a312_1) && b-event(@p_act(@occ126[],(kdc3[],tapeid(kdc3[],a[]),db3_2,xor((a311_1,a312_1),mA31[]),macT(kA3[],(tapeid(kdc3[],a[]),db3_2,xor((a311_1,a312_1),mA31[])),dA31[])))) && attacker(db2_2) && attacker(a211_1) && attacker(a212_1) && b-event(@p_act(@occ120[],(kdc2[],tapeid(kdc2[],a[]),db2_2,xor((a211_1,a212_1),mA21[]),macT(kA2[],(tapeid(kdc2[],a[]),db2_2,xor((a211_1,a212_1),mA21[])),dA21[])))) && b-event(@p_act(@occ114[],(kdc1[],tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[]),macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[])))) && b-inj-event(reqSent(a[],s1_1[]),@occ112[]) -> inj-event(reqAccepted(kdc1[],a[],b[],s2_2),@occ17_1)
+The 1st, 2nd, 6th, 10th, 11th, 12th hypotheses occur strictly before the conclusion.
+The 3rd, 4th, 5th, 7th, 8th, 9th hypotheses occur before the conclusion.
+Abbreviations:
+s2_2 = s2_1[tb1 = macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_2,xor((a311_1,a312_1),mA31[])),dA31[]),dm3 = xor((a311_1,a312_1),mA31[]),db3 = db3_2,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_2,xor((a211_1,a212_1),mA21[])),dA21[]),dm2 = xor((a211_1,a212_1),mA21[]),db2 = db2_2,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+@occ17_1 = @occ17[t2 = macT(kA1[],(a[],b[],s2_2,caps[]),rA2[]),cc2 = caps[],s2 = s2_2,py2 = b[],px2 = a[],t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+@occ147_1 = @occ147[tb1 = macS(lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1)),(dirba[],a[],b[],nonce1b[],s1_1[],e0[],mpe[]),lagrange2(comb3(e111[],a211_1,a311_1),comb3(e112[],a212_1,a312_1))),lmb1 = mpe[],leb1 = e0[],lb1 = s1_1[],nb1 = nonce1b[],rb2 = b[],rb1 = a[],tg3 = macT(kA3[],(tapeid(kdc3[],a[]),db3_2,xor((a311_1,a312_1),mA31[])),dA31[]),dm3 = xor((a311_1,a312_1),mA31[]),db3 = db3_2,dt3 = tapeid(kdc3[],a[]),d3 = kdc3[],tg2 = macT(kA2[],(tapeid(kdc2[],a[]),db2_2,xor((a211_1,a212_1),mA21[])),dA21[]),dm2 = xor((a211_1,a212_1),mA21[]),db2 = db2_2,dt2 = tapeid(kdc2[],a[]),d2 = kdc2[],tg1 = macT(kA1[],(tapeid(kdc1[],a[]),base1[],xor((e111[],e112[]),mA11[])),dA11[]),dm1 = xor((e111[],e112[]),mA11[]),db1 = base1[],dt1 = tapeid(kdc1[],a[]),d1 = kdc1[]]
+goal reachable: b-inj-event(reqSent(a[],s1_1[]),@occ112[]) -> inj-event(reqAccepted(kdc1[],a[],b[],s1_1[]),@occ3_1)
+The hypothesis occurs strictly before the conclusion.
+Abbreviations:
+@occ3_1 = @occ3[t1 = macT(kA1[],(a[],b[],s1_1[],caps[]),rA1[]),cc1 = caps[],s1 = s1_1[],py1 = b[],px1 = a[]]
+RESULT inj-event(reqAccepted(i,x,y,s)) ==> inj-event(reqSent(x,s)) is true.
+-- Query inj-event(bridgeAccepted(i,x,y,s)) ==> inj-event(bridged(kdc1[],i,x,y,s)) in process 1.
+Translating the process into Horn clauses...
+Completing...
+200 rules inserted. Base: 184 rules (73 with conclusion selected). Queue: 52 rules.
+400 rules inserted. Base: 269 rules (81 with conclusion selected). Queue: 17 rules.
+600 rules inserted. Base: 379 rules (85 with conclusion selected). Queue: 8 rules.
+800 rules inserted. Base: 463 rules (91 with conclusion selected). Queue: 17 rules.
+Starting query inj-event(bridgeAccepted(i,x,y,s)) ==> inj-event(bridged(kdc1[],i,x,y,s))
+goal reachable: attacker(x) && attacker(y) && attacker(s) && attacker(gx1_2) && attacker(gy1_2) && attacker(gs1_2) -> inj-event(bridgeAccepted(kdc3[],x,y,s),@occ103_1)
+Abbreviations:
+@occ103_1 = @occ103[gt2_1 = macT(k13[],(x,y,s),bp132[]),gs2_1 = s,gy3_1 = y,gy2_1 = x,fy2_1 = kdc3[],fy1_1 = kdc1[],gt1_1 = macT(k13[],(gx1_2,gy1_2,gs1_2),bp131[]),gs1_1 = gs1_2,gy1_1 = gy1_2,gx1_1 = gx1_2,fx2_1 = kdc3[],fx1_1 = kdc1[]]
+
+Derivation:
+Abbreviations:
+@occ103_1 = @occ103[gt2_1 = macT(k13[],(x,y,s),bp132[]),gs2_1 = s,gy3_1 = y,gy2_1 = x,fy2_1 = kdc3[],fy1_1 = kdc1[],gt1_1 = macT(k13[],(gx1_2,gy1_2,gs1_2),bp131[]),gs1_1 = gs1_2,gy1_1 = gy1_2,gx1_1 = gx1_2,fx2_1 = kdc3[],fx1_1 = kdc1[]]
+
+1. The message bp131[] may be sent to the attacker at output {71}.
+attacker(bp131[]).
+
+2. We assume as hypothesis that
+attacker(gs1_2).
+
+3. We assume as hypothesis that
+attacker(gy1_2).
+
+4. We assume as hypothesis that
+attacker(gx1_2).
+
+5. By 4, the attacker may know gx1_2.
+By 3, the attacker may know gy1_2.
+By 2, the attacker may know gs1_2.
+Using the function 3-tuple the attacker may obtain (gx1_2,gy1_2,gs1_2).
+attacker((gx1_2,gy1_2,gs1_2)).
+
+6. The message k13[] may be sent to the attacker at output {70}.
+attacker(k13[]).
+
+7. By 6, the attacker may know k13[].
+By 5, the attacker may know (gx1_2,gy1_2,gs1_2).
+By 1, the attacker may know bp131[].
+Using the function macT the attacker may obtain macT(k13[],(gx1_2,gy1_2,gs1_2),bp131[]).
+attacker(macT(k13[],(gx1_2,gy1_2,gs1_2),bp131[])).
+
+8. The attacker initially knows kdc3[].
+attacker(kdc3[]).
+
+9. The attacker initially knows kdc1[].
+attacker(kdc1[]).
+
+10. By 9, the attacker may know kdc1[].
+By 8, the attacker may know kdc3[].
+By 4, the attacker may know gx1_2.
+By 3, the attacker may know gy1_2.
+By 2, the attacker may know gs1_2.
+By 7, the attacker may know macT(k13[],(gx1_2,gy1_2,gs1_2),bp131[]).
+Using the function 6-tuple the attacker may obtain (kdc1[],kdc3[],gx1_2,gy1_2,gs1_2,macT(k13[],(gx1_2,gy1_2,gs1_2),bp131[])).
+attacker((kdc1[],kdc3[],gx1_2,gy1_2,gs1_2,macT(k13[],(gx1_2,gy1_2,gs1_2),bp131[]))).
+
+11. The message bp132[] may be sent to the attacker at output {72}.
+attacker(bp132[]).
+
+12. We assume as hypothesis that
+attacker(s).
+
+13. We assume as hypothesis that
+attacker(y).
+
+14. We assume as hypothesis that
+attacker(x).
+
+15. By 14, the attacker may know x.
+By 13, the attacker may know y.
+By 12, the attacker may know s.
+Using the function 3-tuple the attacker may obtain (x,y,s).
+attacker((x,y,s)).
+
+16. By 6, the attacker may know k13[].
+By 15, the attacker may know (x,y,s).
+By 11, the attacker may know bp132[].
+Using the function macT the attacker may obtain macT(k13[],(x,y,s),bp132[]).
+attacker(macT(k13[],(x,y,s),bp132[])).
+
+17. By 9, the attacker may know kdc1[].
+By 8, the attacker may know kdc3[].
+By 14, the attacker may know x.
+By 13, the attacker may know y.
+By 12, the attacker may know s.
+By 16, the attacker may know macT(k13[],(x,y,s),bp132[]).
+Using the function 6-tuple the attacker may obtain (kdc1[],kdc3[],x,y,s,macT(k13[],(x,y,s),bp132[])).
+attacker((kdc1[],kdc3[],x,y,s,macT(k13[],(x,y,s),bp132[]))).
+
+18. The message (kdc1[],kdc3[],gx1_2,gy1_2,gs1_2,macT(k13[],(gx1_2,gy1_2,gs1_2),bp131[])) that the attacker may have by 10 may be received at input {87}.
+The message (kdc1[],kdc3[],x,y,s,macT(k13[],(x,y,s),bp132[])) that the attacker may have by 17 may be received at input {99}.
+So event bridgeAccepted(kdc3[],x,y,s) may be executed at {103}.
+inj-event(bridgeAccepted(kdc3[],x,y,s),@occ103_1).
+
+19. By 18, inj-event(bridgeAccepted(kdc3[],x,y,s),@occ103_1).
+The goal is reached, represented in the following fact:
+inj-event(bridgeAccepted(kdc3[],x,y,s),@occ103_1).
+
+
+A more detailed output of the traces is available with
+  set traceDisplay = long.
+
+new s1_1: stid creating s1_2 at {111}
+
+event reqSent(a,s1_2) at {112}
+
+out(c, (~M,~M_1,~M_2,~M_3,~M_4)) with ~M = a, ~M_1 = b, ~M_2 = s1_2, ~M_3 = caps, ~M_4 = macT(kA1,(a,b,s1_2,caps),rA1) at {113}
+
+out(c, ~M_5) with ~M_5 = k13 at {70}
+
+out(c, ~M_6) with ~M_6 = bp131 at {71}
+
+out(c, ~M_7) with ~M_7 = bp132 at {72}
+
+out(c, ~M_8) with ~M_8 = kA3 at {73}
+
+out(c, ~M_9) with ~M_9 = dA31 at {74}
+
+out(c, ~M_10) with ~M_10 = mA31 at {75}
+
+out(c, ~M_11) with ~M_11 = dA32 at {76}
+
+out(c, ~M_12) with ~M_12 = mA32 at {77}
+
+out(c, ~M_13) with ~M_13 = kB3 at {78}
+
+out(c, ~M_14) with ~M_14 = dB31 at {79}
+
+out(c, ~M_15) with ~M_15 = mB31 at {80}
+
+out(c, ~M_16) with ~M_16 = dB32 at {81}
+
+out(c, ~M_17) with ~M_17 = mB32 at {82}
+
+out(c, ~M_18) with ~M_18 = e311 at {83}
+
+out(c, ~M_19) with ~M_19 = e312 at {84}
+
+out(c, ~M_20) with ~M_20 = e321 at {85}
+
+out(c, ~M_21) with ~M_21 = e322 at {86}
+
+out(c, ~M_22) with ~M_22 = k12 at {29}
+
+out(c, ~M_23) with ~M_23 = bp121 at {30}
+
+out(c, ~M_24) with ~M_24 = bp122 at {31}
+
+out(c, ~M_25) with ~M_25 = kA2 at {32}
+
+out(c, ~M_26) with ~M_26 = dA21 at {33}
+
+out(c, ~M_27) with ~M_27 = mA21 at {34}
+
+out(c, ~M_28) with ~M_28 = dA22 at {35}
+
+out(c, ~M_29) with ~M_29 = mA22 at {36}
+
+out(c, ~M_30) with ~M_30 = kB2 at {37}
+
+out(c, ~M_31) with ~M_31 = dB21 at {38}
+
+out(c, ~M_32) with ~M_32 = mB21 at {39}
+
+out(c, ~M_33) with ~M_33 = dB22 at {40}
+
+out(c, ~M_34) with ~M_34 = mB22 at {41}
+
+out(c, ~M_35) with ~M_35 = e211 at {42}
+
+out(c, ~M_36) with ~M_36 = e212 at {43}
+
+out(c, ~M_37) with ~M_37 = e221 at {44}
+
+out(c, ~M_38) with ~M_38 = e222 at {45}
+
+in(c, (kdc1,kdc3,a_1,a_2,a_3,macT(~M_5,(a_1,a_2,a_3),~M_6))) with macT(~M_5,(a_1,a_2,a_3),~M_6) = macT(k13,(a_1,a_2,a_3),bp131) at {87}
+
+event bridgeAccepted(kdc3,a_1,a_2,a_3) at {91}
+
+event kdcDelivered(kdc3,a,base1) at {94}
+
+out(c, (~M_39,~M_40,~M_41,~M_42,~M_43)) with ~M_39 = a, ~M_40 = tapeid(kdc3,a), ~M_41 = base1, ~M_42 = xor((e311,e312),mA31), ~M_43 = macT(kA3,(tapeid(kdc3,a),base1,xor((e311,e312),mA31)),dA31) at {95}
+
+event kdcDelivered(kdc3,b,base1) at {97}
+
+out(c, (~M_44,~M_45,~M_46,~M_47,~M_48)) with ~M_44 = b, ~M_45 = tapeid(kdc3,b), ~M_46 = base1, ~M_47 = xor((e311,e312),mB31), ~M_48 = macT(kB3,(tapeid(kdc3,b),base1,xor((e311,e312),mB31)),dB31) at {98}
+
+in(c, (kdc1,kdc3,a_4,a_5,a_6,macT(~M_5,(a_4,a_5,a_6),~M_7))) with macT(~M_5,(a_4,a_5,a_6),~M_7) = macT(k13,(a_4,a_5,a_6),bp132) at {99}
+
+event bridgeAccepted(kdc3,a_4,a_5,a_6) at {103} (goal)
+
+The event bridgeAccepted(kdc3,a_4,a_5,a_6) is executed at {103}.
+A trace has been found.
+RESULT inj-event(bridgeAccepted(i,x,y,s)) ==> inj-event(bridged(kdc1[],i,x,y,s)) is false.
+RESULT (even event(bridgeAccepted(i,x,y,s)) ==> event(bridged(kdc1[],i,x,y,s)) is false.)
+
+--------------------------------------------------------------
+Verification summary:
+
+Query not attacker(otpmsg1[]) is true.
+
+Query not attacker(otpmsg2[]) is true.
+
+Query inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s)) is true.
+
+Query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) is true.
+
+Query inj-event(shareAccepted(x,i,bs)) ==> inj-event(kdcDelivered(i,x,bs)) is false.
+
+Query inj-event(reqAccepted(i,x,y,s)) ==> inj-event(reqSent(x,s)) is true.
+
+Query inj-event(bridgeAccepted(i,x,y,s)) ==> inj-event(bridged(kdc1[],i,x,y,s)) is false.
+
+--------------------------------------------------------------
+
+exit: 0

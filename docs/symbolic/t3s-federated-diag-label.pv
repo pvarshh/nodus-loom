@@ -1,0 +1,72 @@
+(* =========================================================================
+   DIAGNOSTIC — expected violation (the TLA+ diagnostics convention).
+   Finding F-2: the v0 FINISH tag covers ONLY the nonce (kdc.rs make_finish
+   signs exactly one block), and the epoch label rides the FINISH wire form
+   in clear. In the in-process span both endpoints hold the label from the
+   span object, so the receiver's equality check anchors it — but in the
+   NETWORK cut the responder has no independent label expectation (the
+   delivery MAC binds tape/base/bytes, not the session id), so the label
+   must be taken from the wire. This model is that reading: B accepts the
+   label it receives after verifying the nonce-only tag.
+
+   The on-path adversary rewrites the label in A's FINISH in flight:
+   B accepts session material K under label e0x while A established e0.
+   Injective agreement on the epoch label FAILS — the run below is the
+   expected counterexample, mirroring GroupEpochsDiag*/CommitteeFinalityDiag*
+   in proofs/tla-protocol.
+
+   Fix (one line at the implementation level): make the FINISH tag cover
+   the label — mac over (nonce, sid, epoch0, msgs_per_epoch[, endpoints]).
+   t3s-federated.pv's hardened FINISH does exactly this and passes.
+   ========================================================================= *)
+
+type skey.   (* recombined session pad *)
+type esec.   (* KDC contribution *)
+type ep.
+type stid.
+
+fun macS(skey, bitstring, skey): bitstring.
+fun comb3(esec, esec, esec): skey [private].
+
+free a: ep. free b: ep.
+free nonce1: bitstring.                       (* public establishment counter *)
+free e0: stid. free mpe: bitstring.           (* A's genuine epoch label *)
+free e0x: stid.                               (* the label the adversary substitutes *)
+free nonce1b: bitstring.   (* the BA direction's counter *)
+free c: channel.
+free cerA: channel [private].
+free cerB: channel [private].
+
+event established_init(ep, ep, stid).
+event established_resp(ep, ep, stid).
+
+query x: ep, y: ep, s: stid;
+  event(established_resp(x, y, s)) ==> inj-event(established_init(x, y, s)).
+
+(* The three contributions reach both endpoints (the split-delivery
+   discipline is t3s-federated.pv's subject; here the shares arrive
+   authentically to isolate the FINISH weakness). *)
+let aproc =
+  in(cerA, (e1: esec, e2: esec, e3: esec));
+  let K = comb3(e1, e2, e3) in
+  (* v0 FINISH: the tag covers the nonce ONLY; the label rides in clear. *)
+  out(c, (a, b, nonce1, e0, mpe, macS(K, nonce1, K)));
+  in(c, (nb: bitstring, tb: bitstring));
+  if tb = macS(K, nb, K) then
+    event established_init(a, b, e0).   (* A commits under its own label *)
+
+let bproc =
+  in(cerB, (e1: esec, e2: esec, e3: esec));
+  let K = comb3(e1, e2, e3) in
+  in(c, (ra1: ep, ra2: ep, na: bitstring, lea: stid, lma: bitstring, ta: bitstring));
+  if ra1 = a then
+  if ra2 = b then
+  if ta = macS(K, na, K) then
+    event established_resp(a, b, lea);  (* B accepts the RECEIVED label — no local anchor *)
+    out(c, (nonce1b, macS(K, nonce1b, K))).
+
+process
+  new e1: esec; new e2: esec; new e3: esec;
+  out(cerA, (e1, e2, e3));
+  out(cerB, (e1, e2, e3));
+  ( aproc | bproc )

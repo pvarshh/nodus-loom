@@ -1,0 +1,124 @@
+Process 0 (that is, the initial process):
+(
+    {1}event estRunning(a,b,sid1);
+    {2}out(c, (nonce1,sid1,mac(ksA1,nonce1,kpA1)));
+    {3}in(c, (nb1: bitstring,lb1: stid,tb1: bitstring));
+    {4}if (lb1 = sid1) then
+    {5}if (tb1 = mac(ksB1,nb1,kpB1)) then
+    {6}event established_init(a,b,sid1);
+    {7}event estRunning(a,b,sid2);
+    {8}out(c, (nonce2,sid2,mac(ksA2,nonce2,kpA2)));
+    {9}in(c, (nb2: bitstring,lb2: stid,tb2: bitstring));
+    {10}if (lb2 = sid2) then
+    {11}if (tb2 = mac(ksB2,nb2,kpB2)) then
+    {12}event established_init(a,b,sid2)
+) | (
+    {13}in(c, (na1: bitstring,la1: stid,ta1: bitstring));
+    {14}if (la1 = sid1) then
+    {15}if (ta1 = mac(ksA1,na1,kpA1)) then
+    {16}event established_resp(a,b,sid1);
+    {17}out(c, (nonce1b,sid1,mac(ksB1,nonce1b,kpB1)));
+    {18}in(c, (na2: bitstring,la2: stid,ta2: bitstring));
+    {19}if (la2 = sid2) then
+    {20}if (ta2 = mac(ksA2,na2,kpA2)) then
+    {21}event established_resp(a,b,sid2);
+    {22}out(c, (nonce2b,sid2,mac(ksB2,nonce2b,kpB2)))
+)
+
+-- Query not attacker(ksA1[]) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(ksA1[])
+RESULT not attacker(ksA1[]) is true.
+-- Query not attacker(kpA1[]) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(kpA1[])
+RESULT not attacker(kpA1[]) is true.
+-- Query not attacker(ksB1[]) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(ksB1[])
+RESULT not attacker(ksB1[]) is true.
+-- Query not attacker(kpB1[]) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(kpB1[])
+RESULT not attacker(kpB1[]) is true.
+-- Query not attacker(ksA2[]) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(ksA2[])
+RESULT not attacker(ksA2[]) is true.
+-- Query not attacker(kpA2[]) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(kpA2[])
+RESULT not attacker(kpA2[]) is true.
+-- Query not attacker(ksB2[]) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(ksB2[])
+RESULT not attacker(ksB2[]) is true.
+-- Query not attacker(kpB2[]) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query not attacker(kpB2[])
+RESULT not attacker(kpB2[]) is true.
+-- Query inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s)) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s))
+goal reachable: b-inj-event(estRunning(a[],b[],sid2[]),@occ7_1) && b-event(@p_act(@occ3[],(nonce1b[],sid1[],mac(ksB1[],nonce1b[],kpB1[])))) && b-inj-event(estRunning(a[],b[],sid1[]),@occ1[]) -> inj-event(established_resp(a[],b[],sid2[]),@occ21_1)
+The 1st, 2nd, 3rd hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ21_1 = @occ21[ta2 = mac(ksA2[],nonce2[],kpA2[]),la2 = sid2[],na2 = nonce2[],ta1 = mac(ksA1[],nonce1[],kpA1[]),la1 = sid1[],na1 = nonce1[]]
+@occ7_1 = @occ7[tb1 = mac(ksB1[],nonce1b[],kpB1[]),lb1 = sid1[],nb1 = nonce1b[]]
+goal reachable: b-inj-event(estRunning(a[],b[],sid1[]),@occ1[]) -> inj-event(established_resp(a[],b[],sid1[]),@occ16_1)
+The hypothesis occurs strictly before the conclusion.
+Abbreviations:
+@occ16_1 = @occ16[ta1 = mac(ksA1[],nonce1[],kpA1[]),la1 = sid1[],na1 = nonce1[]]
+RESULT inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s)) is true.
+-- Query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) in process 0.
+Translating the process into Horn clauses...
+Completing...
+Starting query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s))
+goal reachable: b-inj-event(established_resp(a[],b[],sid2[]),@occ21_2) && b-event(@p_act(@occ18[],(nonce2[],sid2[],mac(ksA2[],nonce2[],kpA2[])))) && b-inj-event(established_resp(a[],b[],sid1[]),@occ16_2) -> inj-event(established_init(a[],b[],sid2[]),@occ12_1)
+The 1st, 2nd, 3rd hypotheses occur strictly before the conclusion.
+Abbreviations:
+@occ12_1 = @occ12[tb2 = mac(ksB2[],nonce2b[],kpB2[]),lb2 = sid2[],nb2 = nonce2b[],tb1 = mac(ksB1[],nonce1b[],kpB1[]),lb1 = sid1[],nb1 = nonce1b[]]
+@occ21_2 = @occ21_1[ta2 = mac(ksA2[],nonce2[],kpA2[]),la2 = sid2[],na2 = nonce2[],ta1 = mac(ksA1[],nonce1[],kpA1[]),la1 = sid1[],na1 = nonce1[]]
+@occ16_2 = @occ16_1[ta1 = mac(ksA1[],nonce1[],kpA1[]),la1 = sid1[],na1 = nonce1[]]
+goal reachable: b-inj-event(established_resp(a[],b[],sid1[]),@occ16_2) -> inj-event(established_init(a[],b[],sid1[]),@occ6_1)
+The hypothesis occurs strictly before the conclusion.
+Abbreviations:
+@occ6_1 = @occ6[tb1 = mac(ksB1[],nonce1b[],kpB1[]),lb1 = sid1[],nb1 = nonce1b[]]
+@occ16_2 = @occ16_1[ta1 = mac(ksA1[],nonce1[],kpA1[]),la1 = sid1[],na1 = nonce1[]]
+RESULT inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) is true.
+
+--------------------------------------------------------------
+Verification summary:
+
+Query not attacker(ksA1[]) is true.
+
+Query not attacker(kpA1[]) is true.
+
+Query not attacker(ksB1[]) is true.
+
+Query not attacker(kpB1[]) is true.
+
+Query not attacker(ksA2[]) is true.
+
+Query not attacker(kpA2[]) is true.
+
+Query not attacker(ksB2[]) is true.
+
+Query not attacker(kpB2[]) is true.
+
+Query inj-event(established_resp(x,y,s)) ==> inj-event(estRunning(x,y,s)) is true.
+
+Query inj-event(established_init(x,y,s)) ==> inj-event(established_resp(x,y,s)) is true.
+
+--------------------------------------------------------------
+
+exit: 0
