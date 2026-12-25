@@ -236,3 +236,22 @@ repository may soften any row of that table.
    QKD/SKG sources behind the existing `KeySource` seam, the SP 800-90B
    certification battery from 31, and the multi-source independence
    testing that F-11's premise demands.
+
+## 11. Open-items register (documented inherent risks & protocol-change candidates)
+
+Entries here are ACCEPTED risks or deferred design decisions, each with its
+source and its disposition. Nothing in this register is silently dropped.
+
+* **R-11 (RESE-33 review-systems; LOW, ACCEPTED as inherent):** the resync
+  exchange trusts the peer's MAC-valid claimed counters — one ResyncReq can
+  burn the receiver's remaining pad forward and kill the link
+  (`resync_to_peer_counts` burns `(peer.send_total − expected)·16` tagpad
+  bytes + the OTP gap on a single valid frame; the resync-count budget
+  bounds attempts, not per-attempt damage). Inherent to the forward-only
+  "counters are the ledger" semantics: a receiver cannot distinguish a
+  huge-tape peer from a liar without a second channel. Damage is bounded to
+  "link dead" (burns are checked before allocation), never a runaway
+  allocation. **Disposition: documented inherent risk; a cap would be a
+  protocol change — registered as a protocol-change candidate for a future
+  design wave (e.g. a counters-envelope negotiated at establishment, or a
+  per-resync burn cap parameterized in the carve). NOT patched.**
