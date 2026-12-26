@@ -82,13 +82,12 @@ fn issuer_semantics_op(lg: &mut IssuerLedger, op: u8, base: u64, len: u64, tag: 
 }
 
 /// Proof 2a (brief item 2, DEPTH): issuer conservation over k=3 adversarial
-/// ops on a bounded domain. Unwind 24: the hottest set-iteration head runs
-/// <= 3 entries x ~5 calls x 3 ops ~= 45... the 5-call total() head dominates
-/// at 45, so 24 would under-bound — the harness holds at most 3 entries per
-/// set and conservation is checked once per op: worst head is total() with
-/// 3 sets-of-<=3 x 3 ops = 27 trips; 32 covers it.
+/// ops on a bounded domain. Unwind 8 — the bound applies PER LOOP INVOCATION
+/// (measured: pad proofs pass with per-call trip counts under the bound
+/// while cumulative totals exceed it), and every set-iteration call here
+/// walks at most 3 entries; 8 gives margin.
 #[kani::proof]
-#[kani::unwind(24)]
+#[kani::unwind(8)]
 fn issuer_ledger_conserves_semantics() {
     let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
     for _ in 0..3 {
@@ -119,7 +118,7 @@ fn issuer_ledger_conserves_semantics() {
 /// overflow-freedom under hostile FULL-u64 geometry and seqs, k=2 ops.
 /// Unwind 16: set-iteration heads hold <= 2 entries over 2 ops (<= 12 trips).
 #[kani::proof]
-#[kani::unwind(16)]
+#[kani::unwind(8)]
 fn issuer_ledger_never_overflows() {
     let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
     for _ in 0..2 {
@@ -173,13 +172,10 @@ fn holder_op(lg: &mut HolderLedger, op: u8, base: u64, len: u64, tag: u8, seq: u
 }
 
 /// Proof 2c (brief item 2, holder DEPTH): conservation + pointer monotone
-/// over k=4 adversarial ops on a bounded domain. Unwind 32: hottest head is
-/// the set-iteration in check_conservation: 3 sets x <=4 entries x 4 ops = 48
-/// — hmm, that exceeds 32; the received/consumed/destroyed sets hold at most
-/// 4 entries total across the log, and total() is called 3x per op: worst
-/// head = 3 calls x 4 entries x 4 ops = 48 → bound 56.
+/// over k=4 adversarial ops on a bounded domain. Unwind 8 (per-invocation
+/// bound; set walks are at most 4 entries per call).
 #[kani::proof]
-#[kani::unwind(24)]
+#[kani::unwind(8)]
 fn holder_ledger_conserves_semantics() {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
     for _ in 0..4 {
@@ -210,7 +206,7 @@ fn holder_ledger_conserves_semantics() {
 /// overflow-freedom under hostile FULL-u64 geometry and seqs, k=2 ops.
 /// Unwind 16: set-iteration heads hold <= 2 entries over 2 ops.
 #[kani::proof]
-#[kani::unwind(16)]
+#[kani::unwind(8)]
 fn holder_ledger_never_overflows() {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
     for _ in 0..2 {
