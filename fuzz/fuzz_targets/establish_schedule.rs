@@ -496,9 +496,17 @@ impl Ctx {
 
     fn prep_revoke(&mut self) {
         if let Some(window) = &mut self.window {
-            let sealed = window.sealed_count();
+            // revoke returns the burned-HALF count (each sealed half is
+            // one revocation unit); sealed_count counts slots. They agree
+            // only on a fully-fresh window — count halves exactly.
+            let halves: usize = (0..window.depth)
+                .map(|i| {
+                    window.is_sealed(PrepSide::A, i) as usize
+                        + window.is_sealed(PrepSide::B, i) as usize
+                })
+                .sum();
             let burned = window.revoke();
-            assert_eq!(burned, 2 * sealed, "revoke burns every still-sealed half");
+            assert_eq!(burned, halves, "revoke burns every still-sealed half");
             assert_eq!(window.sealed_count(), 0, "revoke leaves nothing sealed");
             for i in 0..130 {
                 assert!(
