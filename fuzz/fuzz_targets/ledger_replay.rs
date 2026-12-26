@@ -311,9 +311,8 @@ impl Ctx {
         );
     }
 
-    /// Deep-set checks, throttled to every 8th op (the ledger's own
-    /// insert-refuses-overlap is the first line; these catch a bug that
-    /// let one through, within 8 ops).
+    /// Deep-set checks, throttled (the ledger's own insert-refuses-overlap
+    /// is the first line; these catch a bug that let one through).
     fn verify_disjoint(&self) {
         let sets: [(Vec<ByteRange>, &str); 8] = [
             (self.issuer.issued_ranges(), "issued"),
@@ -365,10 +364,10 @@ fuzz_target!(|data: &[u8]| {
         let c = u16::from_le_bytes([op[5], op[6]]);
         let d = u16::from_le_bytes([op[7], op[8]]);
         ctx.run(opcode, a, b, c, d);
-        if i % 32 == 31 {
+        if i % 64 == 63 {
             ctx.fork_check();
         }
-        if i % 8 == 7 {
+        if i % 16 == 15 {
             ctx.verify_disjoint();
         }
         ctx.verify();

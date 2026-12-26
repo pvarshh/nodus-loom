@@ -73,6 +73,10 @@ struct Ctx {
     mpe_fed: u32,
     mpe_ring: u32,
     mpe_physics: u32,
+    /// The epoch policy of the span that DELIVERED the current prep
+    /// window: the label rides the delivering span, not the current one
+    /// (a federation rebuild does not invalidate delivered prep stock).
+    window_mpe: u32,
     /// Set when a synthetic share desynced an endpoint's delivery pads
     /// from the KDC's (the payload-equality oracle needs lockstep).
     desynced: [bool; 2],
@@ -115,6 +119,7 @@ impl Ctx {
             mpe_fed: 16,
             mpe_ring: 16,
             mpe_physics: 16,
+            window_mpe: 16,
             desynced: [false, false],
             finish_counter: 0,
         }
@@ -452,6 +457,7 @@ impl Ctx {
                 assert_eq!(window.depth, depth, "the window's depth is the requested depth");
                 assert_eq!(window.sealed_count(), depth, "a fresh window is fully sealed");
                 self.slot_ids = vec![None; depth];
+                self.window_mpe = self.mpe_fed;
                 self.window = Some(window);
             }
             Err(_) => {}
@@ -469,8 +475,8 @@ impl Ctx {
             );
             assert_eq!(label.epoch0, 0, "prep opens at epoch 0 of its own session");
             assert_eq!(
-                label.msgs_per_epoch, self.mpe_fed,
-                "prep label carries the span's epoch policy"
+                label.msgs_per_epoch, self.window_mpe,
+                "prep label carries the DELIVERING span's epoch policy"
             );
             assert!(
                 window.open(side, idx).is_err(),
