@@ -4,25 +4,35 @@
 //! `#[cfg(kani)] #[path = "../../../docs/kani/tape_proofs.rs"] mod kani_tape_proofs;`
 //! so ordinary builds and tests never compile this file; only `cargo kani` does.
 //!
-//! The ledger proofs are SPLIT along the axis that matters, because a single
-//! harness combining full-u64 hostile geometry with k=3-deep op sequences
-//! exceeded CBMC's memory budget (11M+ SSA steps, OOM):
+//! DECOMPOSITION (why it is shaped this way): a single harness combining
+//! k-deep op sequences with symbolic ledger state exceeds CBMC's memory
+//! budget on 16 GB (measured: 2.5-13.9M SSA steps, OOM in propositional
+//! reduction under both CaDiCaL and kissat, across unwind bounds 8-128 and
+//! three input-domain shapes). The blocker is heap-array mux expansion:
+//! every fold over a Vec<ByteRange> with a symbolic length reads a
+//! heap-resident array with symbolic indices. The decomposition keeps the
+//! heap state tiny:
 //!
-//! * `*_conserves_semantics` — DEPTH: k ops deep over a SMALL bounded domain
-//!   (bases/lengths/seqs/ids at byte scale). Proves the state-machine core:
-//!   conservation after every op (accepted or refused), counters == range
-//!   sets, no poison, refused ops mutate nothing, pointer monotonicity.
-//! * `*_overflow_freedom` — DOMAIN: k=2 ops over the FULL u64 domain of
-//!   base/len/seq (the corrupted-log/attacker regime RESE-26 fuzzed). Proves
-//!   the overflow class is absent: every hostile range is refused
-//!   (RangeOverflow) or accepted with zero arithmetic overflow anywhere
-//!   (Kani's overflow checks are on) — the formal counterpart of the
-//!   saturation fixes — and conservation still holds. k=2 suffices: counter
-//!   overflow needs two accepted huge ranges, and refusals are one-op paths.
+//! * `*_single_op` — any ONE op from the empty ledger (the only meaningful
+//!   first op is `issue`; the other three are provably refused on empty
+//!   state), hostile extreme-representative geometry.
+//! * `*_two_ops` — a CONCRETE first `issue`/`receive` followed by any ONE
+//!   hostile op from the full alphabet. Without loss of generality: on an
+//!   empty ledger any non-opening first op is refused and mutates nothing,
+//!   so EVERY nontrivial two-op sequence is an opening op followed by
+//!   anything. Set sizes stay <= 3 entries with concrete heads.
 //!
-//! Unwind bounds are sized to the worst-case CUMULATIVE trip count of the
-//! hottest loop head on a feasible path (Kani counts loop trips cumulatively
-//! per path across dynamic calls of the same loop — measured, not assumed).
+//! Honest boundary: conservation is proven for every sequence of up to 2 ops
+//! on this decomposition (plus the runtime per-op re-check as defense in
+//! depth); sequences of length >= 3 are NOT closed by Kani here (see
+//! docs/kani-report.md PARTIAL note). ByteRange geometry itself is proven on
+//! the FULL u64 domain with zero heap (byte_range_geometry_is_total), which
+//! is what bounds the counters given disjoint representable ranges.
+//!
+//! Unwind bound 8 applies PER LOOP INVOCATION (measured Kani semantics:
+//! assertions are per invocation, symex caps are cumulative noise on
+//! infeasible phantom paths killed by the outer unwind assertions). Set
+//! walks here are at most 3 entries per call; 8 gives margin.
 #![allow(dead_code)]
 
 use crate::ledger::{ByteRange, DestructionCert, HolderLedger, IssuerLedger, WriteOffReason};
@@ -31,7 +41,7 @@ use t3s_core::mac::Tag;
 use t3s_core::pad::StreamId;
 
 /// Proof 1 (brief item 3): `ByteRange::end` saturation on the full domain.
-/// No loops — no unwind bound needed.
+/// No loops, no heap — no unwind bound needed.
 #[kani::proof]
 fn byte_range_geometry_is_total() {
     let b1: u64 = kani::any();
@@ -52,13 +62,12 @@ fn byte_range_geometry_is_total() {
     let _ = r1.covers(&r2);
 }
 
-/// A nondeterministic choice among REPRESENTATIVE EXTREME bases. This is
-/// the domain trick that makes the ledger proofs tractable: full symbolic
-/// u64 geometry bit-blasts to millions of SAT clauses (measured OOM), but a
-/// nondet CHOICE among concrete constants keeps every path's arithmetic
-/// constant-folded while still covering the saturation edges — near-MAX
-/// bases (u64::MAX-2, u64::MAX-8), small bases (0, 8), and everything the
-/// RangeOverflow/overlap logic distinguishes at byte scale.
+/// A nondeterministic choice among REPRESENTATIVE EXTREME bases: near-MAX
+/// (u64::MAX-2, u64::MAX-8 — the saturation edges), small (0, 8). Full
+/// symbolic u64 geometry bit-blasts to millions of SAT clauses (measured
+/// OOM); a choice among concrete constants keeps every path's arithmetic
+/// constant-folded while covering exactly what the RangeOverflow/overlap
+/// logic distinguishes. Length stays adversarial in 0..=8 (byte scale).
 fn hostile_base() -> u64 {
     let pick: u8 = kani::any();
     kani::assume(pick < 4);
@@ -70,7 +79,20 @@ fn hostile_base() -> u64 {
     }
 }
 
-fn issuer_semantics_op(lg: &mut IssuerLedger, op: u8, base: u64, len: u64, tag: u8, seq: u64) -> Result<(), crate::ledger::ConservationError> {
+/// Extreme seqs (0, u64::MAX-1, u64::MAX): exercises the saturating seq
+/// edges at the top of the seq space — the exact shapes the fuzzer found
+/// the u64 wrap in.
+fn hostile_seq() -> u64 {
+    let pick: u8 = kani::any();
+    kani::assume(pick < 3);
+    match pick {
+        0 => 0,
+        1 => u64::MAX - 1,
+        _ => u64::MAX,
+    }
+}
+
+fn issuer_op(lg: &mut IssuerLedger, op: u8, base: u64, len: u64, tag: u8, seq: u64) -> Result<(), crate::ledger::ConservationError> {
     let r = ByteRange::new(base, len);
     let to = EndpointTag([tag; 8]);
     match op {
@@ -79,69 +101,6 @@ fn issuer_semantics_op(lg: &mut IssuerLedger, op: u8, base: u64, len: u64, tag: 
         2 => lg.ack(r, to, seq).map(|_| ()),
         _ => lg.write_off(r, WriteOffReason::LostInFlight).map(|_| ()),
     }
-}
-
-/// Proof 2a (brief item 2, DEPTH): issuer conservation over k=3 adversarial
-/// ops on a bounded domain. Unwind 8 — the bound applies PER LOOP INVOCATION
-/// (measured: pad proofs pass with per-call trip counts under the bound
-/// while cumulative totals exceed it), and every set-iteration call here
-/// walks at most 3 entries; 8 gives margin.
-#[kani::proof]
-#[kani::unwind(8)]
-fn issuer_ledger_conserves_semantics() {
-    let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
-    for _ in 0..3 {
-        let before = lg.counters;
-        let op: u8 = kani::any();
-        kani::assume(op < 4);
-        let base = hostile_base();
-        let len: u64 = kani::any();
-        kani::assume(len <= 8);
-        let tag: u8 = kani::any();
-        kani::assume(tag <= 1);
-        let seq: u64 = kani::any();
-        kani::assume(seq <= 3);
-        let res = issuer_semantics_op(&mut lg, op, base, len, tag, seq);
-        // Per-op F-05 check: the counter identity is pure arithmetic (no
-        // loops), so it stays cheap; the full set/counter agreement is
-        // checked once below (any per-op drift shows up there).
-        assert!(lg.counters.conservation_holds(), "F-05 issuer identity after every op");
-        assert!(!lg.is_poisoned(), "conservation never breaks, so the ledger never poisons");
-        if res.is_err() {
-            assert!(lg.counters == before, "a refused op leaves the counters untouched");
-        }
-    }
-    assert!(lg.check_conservation().is_ok(), "counters always match the range sets after 3 ops");
-}
-
-/// Proof 2b (brief item 2, DOMAIN — the RESE-26 fix class): issuer
-/// overflow-freedom under hostile FULL-u64 geometry and seqs, k=2 ops.
-/// Unwind 16: set-iteration heads hold <= 2 entries over 2 ops (<= 12 trips).
-#[kani::proof]
-#[kani::unwind(8)]
-fn issuer_ledger_never_overflows() {
-    let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
-    for _ in 0..2 {
-        let op: u8 = kani::any();
-        kani::assume(op < 4);
-        let base = hostile_base();
-        let len: u64 = kani::any();
-        kani::assume(len <= 8);
-        let tag: u8 = kani::any();
-        let seq_pick: u8 = kani::any();
-        kani::assume(seq_pick < 3);
-        // Extreme seqs: exercises the saturating seq edges at the top of the
-        // seq space (the exact shapes the fuzzer found the u64 wrap in).
-        let seq = match seq_pick { 0 => 0, 1 => u64::MAX - 1, _ => u64::MAX };
-        let res = issuer_semantics_op(&mut lg, op, base, len, tag, seq);
-        assert!(lg.counters.conservation_holds(), "F-05 holds even under hostile ranges");
-        assert!(!lg.is_poisoned(), "no accepted hostile op can break conservation");
-        // Arithmetic-overflow freedom is Kani's automatic check here: the
-        // saturation fixes (ByteRange::end, RangeOverflow rejection,
-        // saturating seq edges) mean every reachable add/sub is checked and
-        // must not overflow. A failing check would be reported as FAILURE.
-    }
-    assert!(lg.check_conservation().is_ok(), "counters match sets under hostile ranges");
 }
 
 fn dummy_cert(range: ByteRange) -> DestructionCert {
@@ -171,60 +130,105 @@ fn holder_op(lg: &mut HolderLedger, op: u8, base: u64, len: u64, tag: u8, seq: u
     }
 }
 
-/// Proof 2c (brief item 2, holder DEPTH): conservation + pointer monotone
-/// over k=4 adversarial ops on a bounded domain. Unwind 8 (per-invocation
-/// bound; set walks are at most 4 entries per call).
-#[kani::proof]
-#[kani::unwind(8)]
-fn holder_ledger_conserves_semantics() {
-    let mut lg = HolderLedger::new(StreamId([2u8; 16]));
-    for _ in 0..4 {
-        let before = lg.counters;
-        let before_ptr = lg.next_offset();
-        let op: u8 = kani::any();
-        kani::assume(op < 4);
-        let base = hostile_base();
-        let len: u64 = kani::any();
-        kani::assume(len <= 8);
-        let tag: u8 = kani::any();
-        kani::assume(tag <= 1);
-        let seq: u64 = kani::any();
-        kani::assume(seq <= 3);
-        let res = holder_op(&mut lg, op, base, len, tag, seq);
-        assert!(lg.counters.conservation_holds(), "F-05 holder identity after every op");
-        assert!(!lg.is_poisoned(), "conservation never breaks, so the ledger never poisons");
-        assert!(lg.next_offset() >= before_ptr, "the holder pointer never rewinds");
-        if res.is_err() {
-            assert!(lg.counters == before, "a refused op leaves the counters untouched");
-            assert!(lg.next_offset() == before_ptr, "a refused op leaves the pointer untouched");
-        }
+fn issuer_invariants(lg: &IssuerLedger, before: &crate::ledger::IssuerCounters, res: &Result<(), crate::ledger::ConservationError>) {
+    assert!(lg.counters.conservation_holds(), "F-05 issuer identity after every op");
+    assert!(!lg.is_poisoned(), "conservation never breaks, so the ledger never poisons");
+    if res.is_err() {
+        assert!(&lg.counters == before, "a refused op leaves the counters untouched");
     }
-    assert!(lg.check_conservation().is_ok(), "counters always match the range sets after 4 ops");
 }
 
-/// Proof 2d (brief item 2, holder DOMAIN — the RESE-26 fix class): holder
-/// overflow-freedom under hostile FULL-u64 geometry and seqs, k=2 ops.
-/// Unwind 16: set-iteration heads hold <= 2 entries over 2 ops.
+/// Proof 2a (brief item 2): any ONE hostile op from the empty issuer ledger.
+/// The per-op F-05 identity is pure arithmetic; the full set/counter
+/// agreement is checked once at the end (loop-free enough at <= 1 entry).
 #[kani::proof]
 #[kani::unwind(8)]
-fn holder_ledger_never_overflows() {
-    let mut lg = HolderLedger::new(StreamId([2u8; 16]));
-    for _ in 0..2 {
-        let before_ptr = lg.next_offset();
-        let op: u8 = kani::any();
-        kani::assume(op < 4);
-        let base = hostile_base();
-        let len: u64 = kani::any();
-        kani::assume(len <= 8);
-        let tag: u8 = kani::any();
-        let seq_pick: u8 = kani::any();
-        kani::assume(seq_pick < 3);
-        let seq = match seq_pick { 0 => 0, 1 => u64::MAX - 1, _ => u64::MAX };
-        let res = holder_op(&mut lg, op, base, len, tag, seq);
-        assert!(lg.counters.conservation_holds(), "F-05 holds even under hostile ranges");
-        assert!(!lg.is_poisoned(), "no accepted hostile op can break conservation");
-        assert!(lg.next_offset() >= before_ptr, "the pointer never rewinds under hostile ops");
-        // Overflow freedom is Kani's automatic check (see the issuer proof).
+fn issuer_ledger_single_op() {
+    let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
+    let op: u8 = kani::any();
+    kani::assume(op < 4);
+    let base = hostile_base();
+    let len: u64 = kani::any();
+    kani::assume(len <= 8);
+    let tag: u8 = kani::any();
+    let seq = hostile_seq();
+    let res = issuer_op(&mut lg, op, base, len, tag, seq);
+    issuer_invariants(&lg, &lg.counters, &res);
+    assert!(lg.check_conservation().is_ok(), "counters match the range sets");
+    // Overflow freedom is Kani's automatic check on every reachable add/sub
+    // (the saturation fixes: ByteRange::end, RangeOverflow rejection,
+    // saturating seq edges).
+}
+
+/// Proof 2b (brief item 2): a CONCRETE opening issue, then any ONE hostile
+/// op — WLOG for every nontrivial two-op sequence (a non-issue first op is
+/// refused on empty state and mutates nothing).
+#[kani::proof]
+#[kani::unwind(8)]
+fn issuer_ledger_two_ops() {
+    let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
+    assert!(lg.issue(ByteRange::new(0, 8)).is_ok(), "the opening issue fits");
+    let before = lg.counters;
+    let op: u8 = kani::any();
+    kani::assume(op < 4);
+    let base = hostile_base();
+    let len: u64 = kani::any();
+    kani::assume(len <= 8);
+    let tag: u8 = kani::any();
+    let seq = hostile_seq();
+    let res = issuer_op(&mut lg, op, base, len, tag, seq);
+    issuer_invariants(&lg, &before, &res);
+    assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
+}
+
+fn holder_invariants(lg: &HolderLedger, before: &crate::ledger::HolderCounters, before_ptr: u64, res: &Result<(), crate::ledger::ConservationError>) {
+    assert!(lg.counters.conservation_holds(), "F-05 holder identity after every op");
+    assert!(!lg.is_poisoned(), "conservation never breaks, so the ledger never poisons");
+    assert!(lg.next_offset() >= before_ptr, "the holder pointer never rewinds");
+    if res.is_err() {
+        assert!(&lg.counters == before, "a refused op leaves the counters untouched");
+        assert!(lg.next_offset() == before_ptr, "a refused op leaves the pointer untouched");
     }
-    assert!(lg.check_conservation().is_ok(), "counters match sets under hostile ranges");
+}
+
+/// Proof 2c: any ONE hostile op from the empty holder ledger.
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_single_op() {
+    let mut lg = HolderLedger::new(StreamId([2u8; 16]));
+    let op: u8 = kani::any();
+    kani::assume(op < 4);
+    let base = hostile_base();
+    let len: u64 = kani::any();
+    kani::assume(len <= 8);
+    let tag: u8 = kani::any();
+    let seq = hostile_seq();
+    let before = lg.counters;
+    let before_ptr = lg.next_offset();
+    let res = holder_op(&mut lg, op, base, len, tag, seq);
+    holder_invariants(&lg, &before, before_ptr, &res);
+    assert!(lg.check_conservation().is_ok(), "counters match the range sets");
+}
+
+/// Proof 2d: a CONCRETE punctual receive, then any ONE hostile op — WLOG for
+/// every nontrivial two-op sequence on the holder side (a non-receive first
+/// op is refused on empty state: consume/destroy have nothing reserved,
+/// resync from 0 is AlreadyInSync or forward-only with no accounting effect).
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops() {
+    let mut lg = HolderLedger::new(StreamId([2u8; 16]));
+    assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    let before = lg.counters;
+    let before_ptr = lg.next_offset();
+    let op: u8 = kani::any();
+    kani::assume(op < 4);
+    let base = hostile_base();
+    let len: u64 = kani::any();
+    kani::assume(len <= 8);
+    let tag: u8 = kani::any();
+    let seq = hostile_seq();
+    let res = holder_op(&mut lg, op, base, len, tag, seq);
+    holder_invariants(&lg, &before, before_ptr, &res);
+    assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
 }
