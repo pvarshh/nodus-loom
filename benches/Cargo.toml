@@ -35,3 +35,8 @@ harness = false
 [[bench]]
 name = "groups"
 harness = false
+
+[[bench]]
+name = "compare_e2e"
+path = "compare/t3s_e2e.rs"
+harness = false
