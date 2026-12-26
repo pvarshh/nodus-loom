@@ -112,20 +112,18 @@ fn pad_xor_into_is_monotone_and_refuses_short() {
     }
 }
 
-/// Proof 3 (brief item 4, carve side): carve/layout slicing and the
-/// positional MAC-key carve are total (no panic, exact remainders, positional
-/// byte-equality) for arbitrary layouts and pad contents up to the bounds.
-/// SIZED DOWN once after an out-of-memory at unwind 160 (CBMC 11.1M SSA
-/// steps): src 32 bytes, slice maxima 32/1/1/1/1 (sum ≤ 36 > 32 keeps
-/// PadTooSmall reachable; send == 32 keeps the 32-byte key-carve Ok path
-/// reachable). Bound 112: take's copy loop is the only symbolic-guard loop
-/// (≤ 32 trips); the erase loops are stubbed (see `no_erase`) and the rest
-/// have concrete trip counts.
+/// Proof 3a (brief item 4, carve side — LAYOUT): carve slicing over
+/// arbitrary layouts and pad contents is total: exact remainders, positional
+/// byte-equality with the source window, and the PadTooSmall/Ok split.
+/// SIZED DOWN after two out-of-memory runs (unwind 160 then 112, 11.1M SSA
+/// steps): no session_mac here (that path has its own harness below), src
+/// 24, slice maxima 12/8/2/2/4 (sum <= 28 > 24 keeps PadTooSmall reachable).
+/// Bound 40: take's copy loop is the only symbolic-guard loop (<= 28 trips).
 #[kani::proof]
-#[kani::unwind(112)]
+#[kani::unwind(40)]
 #[kani::stub(crate::pad::erase_bytes, no_erase)]
-fn carve_indexing_is_total() {
-    const SRC: usize = 32;
+fn carve_layout_is_total() {
+    const SRC: usize = 24;
     let mut src = [0u8; SRC];
     any_pad(&mut src);
     let layout = CarveLayout {
@@ -135,14 +133,14 @@ fn carve_indexing_is_total() {
         prep: kani::any(),
         audit_pad: kani::any(),
     };
-    kani::assume(layout.tagpad_send <= 32);
-    kani::assume(layout.tagpad_recv <= 1);
-    kani::assume(layout.otp_allowance <= 1);
-    kani::assume(layout.prep <= 1);
-    kani::assume(layout.audit_pad <= 1);
+    kani::assume(layout.tagpad_send <= 12);
+    kani::assume(layout.tagpad_recv <= 8);
+    kani::assume(layout.otp_allowance <= 2);
+    kani::assume(layout.prep <= 2);
+    kani::assume(layout.audit_pad <= 4);
     let pad = PadStream::new(StreamId([9u8; 16]), Box::new(src));
     match SessionCarve::carve(pad, layout) {
-        Err(_) => {}
+        Err(_) => {} // PadTooSmall: refused up front, nothing carved.
         Ok(mut c) => {
             assert!(c.tagpad_send.remaining() == layout.tagpad_send as u64);
             assert!(c.tagpad_recv.remaining() == layout.tagpad_recv as u64);
@@ -151,30 +149,54 @@ fn carve_indexing_is_total() {
             // Positional carving is observable: each slice's bytes equal its
             // source window (no shift, no overlap).
             let n: usize = kani::any();
-            kani::assume(n <= 4);
+            kani::assume(n <= 4 && n as u64 <= layout.tagpad_send as u64);
             if let Some(sl) = c.tagpad_send.take(n) {
                 for (i, b) in sl.bytes.iter().enumerate() {
                     assert!(*b == src[i], "send slice is the source prefix");
                 }
             }
             let m: usize = kani::any();
-            kani::assume(m as u64 <= layout.tagpad_recv as u64);
+            kani::assume(m <= 4 && m as u64 <= layout.tagpad_recv as u64);
             if let Some(sl) = c.tagpad_recv.take(m) {
                 for (i, b) in sl.bytes.iter().enumerate() {
                     assert!(*b == src[layout.tagpad_send + i], "recv slice follows the send slice positionally");
                 }
             }
-            // The MAC key carve: the only error is a tagpad too short for the
-            // 32-byte positional key; on success the 16-byte indexings are
-            // in-bounds (Kani's bounds checks prove it on this path).
-            match c.session_mac(Direction::Send) {
-                Err(_) => {
-                    assert!(c.tagpad_send.remaining() < 32, "KeyCarveTooShort iff the tagpad cannot hold the key");
-                }
-                Ok(_) => {
-                    assert!(layout.tagpad_send >= 32, "session_mac succeeds only when the key fits");
-                }
-            }
+        }
+    }
+}
+
+/// Proof 3b (brief item 4, carve side — MAC KEY CARVE): the real 32-byte
+/// positional key carve, both branches, with fully adversarial pad bytes:
+/// the 16-byte indexings are in-bounds on success (Kani bounds checks) and
+/// the refusal is exact (KeyCarveTooShort iff the tagpad cannot hold the
+/// key). Fixed 32-byte layout — no symbolic layout explosion; no loops
+/// beyond concrete trip counts; erasure stubbed (see `no_erase`); bound 40.
+#[kani::proof]
+#[kani::unwind(40)]
+#[kani::stub(crate::pad::erase_bytes, no_erase)]
+fn session_mac_key_carve_is_total() {
+    // One harness drives both branches via a nondeterministic pad length:
+    // 32 bytes remaining (the key fits) or 31 (it does not).
+    let full: bool = kani::any();
+    let mut src = [0u8; 33];
+    any_pad(&mut src);
+    let usable = if full { 32 } else { 31 };
+    let layout = CarveLayout {
+        tagpad_send: usable,
+        tagpad_recv: 0,
+        otp_allowance: 0,
+        prep: 0,
+        audit_pad: 0,
+    };
+    let pad = PadStream::new(StreamId([9u8; 16]), Box::from(&src[..usable]));
+    let mut c = SessionCarve::carve(pad, layout).unwrap(); // fits by construction
+    match c.session_mac(Direction::Send) {
+        Err(_) => {
+            assert!(!full, "KeyCarveTooShort iff the tagpad cannot hold the 32-byte key");
+        }
+        Ok(_) => {
+            assert!(full, "session_mac succeeds only when the key fits");
         }
     }
 }
