@@ -141,12 +141,34 @@ raw TCP bytes in the harnesses, not derived.
 
 | Metric | measured | label |
 |---|---|---|
-| t3s-groups epoch delivery-open, 100 members | criterion 43.5–44.7 µs; cold-run band 49–105 µs | PROVEN |
-| t3s-groups epoch delivery-open, 1000 members | criterion 203–214 µs; cold-run band 2.59–6.11 ms | PROVEN |
-| membership-MAC tag per member message, 1000 | 8.8–23.5 µs (band across runs) | PROVEN |
-| n² attribution grid (opt-in row), 1000 | 1.06–1.65 ms | PROVEN |
+| t3s-groups epoch delivery-open, 100 members | criterion 43.5–44.7 µs; std-time cold 49.2–52.0 µs (3 runs; wave-1 53.5/105.1) | PROVEN |
+| t3s-groups epoch delivery-open, 1000 members | criterion 203–214 µs; std-time cold 3000–3076 µs (3 runs; wave-1 217.5/2587.7) | PROVEN |
+| removal + fresh epoch, 1000 members | 5962.6–6119.7 µs (4 runs, 2 sessions) | PROVEN |
+| membership-MAC tag per member message, 1000 | 10.2–23.5 µs (band across sessions; 1.7–1.8 µs @100) | PROVEN |
+| n² attribution grid (opt-in row), 1000 | 1642.4–1651.5 µs (20.0–61.8 µs @100 across sessions) | PROVEN |
 | TLS 1.3 equivalent | **does not exist** — TLS is point-to-point; group messaging on top of TLS is MLS territory | PROVEN (protocol scope) |
-| MLS (OpenMLS) comparator | see §6 status line | — |
+| **MLS (OpenMLS 0.10) key packages, 100/1000 members, PQ suite 0x0010** | 12.6 ms / 126.9–127.3 ms (~127 µs/member) | PROVEN |
+| **MLS group create (1 member), PQ** | ~220 µs | PROVEN |
+| **MLS add-members commit + merge, 100 members** | 24.6–24.8 ms (PQ), 15.2–15.4 ms (classical 0x0001) | PROVEN |
+| **MLS add-members commit + merge, 1000 members** | **316.9–321.9 ms (PQ), 217.0–221.4 ms (classical)** | PROVEN |
+
+The MLS row uses the draft-ietf-mls-pq-ciphersuites suite 0x0010
+(MLKEM768+X25519 / AES-128-GCM / SHA-256 / Ed25519) — **the same hybrid KEM
+family the TLS baseline negotiates** — plus the widely-deployed classical
+suite 0x0001 for context. Measured with the libcrux crypto provider
+(ML-KEM in libcrux), in-memory storage, per-member provisioning measured
+separately from the commit. The commit cost is the structural MLS price:
+every member's tree path is encrypted under HPKE, so the epoch cost scales
+~n × (hybrid-KEM encapsulation + AEAD) — 217–322 µs/member at 1000.
+t3s-groups' delivery epoch moves material instead of re-encrypting paths:
+criterion 203–214 µs at 1000 members (~0.2–0.3 µs/member bookkeeping; the
+std-time cold pass at 3.0–3.1 ms includes full per-member possession state
+init), and the priced opt-in is the n² attribution grid (1.64 ms @1000). The
+honest statement: t3s's group cost is material-and-bookkeeping (pads must be
+DELIVERED to members — the tree-plan and logistics rows are the real
+bottleneck, outside any single-machine benchmark), while MLS's group cost is
+compute (asymmetric per-member re-encryption). Neither number models
+transport; they are the in-process protocol costs.
 
 The honest comparator for group messaging is MLS, not TLS; TLS's row is
 structurally absent. t3s-groups' possession bookkeeping is ns/member; the
@@ -240,11 +262,13 @@ Do NOT claim:
 
 ## 6. Honest gaps and skipped legs
 
-- **MLS comparator (OpenMLS): not measured at this commit.** The attempt was
-  time-boxed behind the df gate on a volume that sat at 2–8 GiB free during
-  the session; if a later thread completes it, this section gets the row.
-  Until then row 5 carries t3s-groups only, with the MLS absence flagged —
-  not silently omitted.
+- **MLS comparator (OpenMLS): MEASURED.** OpenMLS 0.10.0 + draft PQ
+  ciphersuites, libcrux provider, both suites reported (§5 row). The PQ suite
+  0x0010 shares the TLS baseline's hybrid KEM family, so the fan-out
+  comparison is apples-to-apples at the KEM layer. Not measured: MLS welcome
+  processing per joiner and MLS message round-trip delivery — the commit +
+  key-package rows carry the establishment comparison; flag before quoting
+  beyond that scope.
 - Cross-process federated span (3 KDC processes over TCP): the demo
   (`scripts/demo-federated.sh`) exercises the topology for correctness; the
   514–844 µs row is the in-process delivery-side compute. A networked
@@ -273,6 +297,7 @@ cargo bench -p t3s-benches --bench handshake       -- --noplot
 cargo bench -p t3s-groups  --bench fanout -- --test --nocapture
 cargo bench -p t3s-benches --bench compare_e2e -- --bulk --size 65486 --total 256
 cargo bench -p t3s-benches --bench compare_e2e -- --wire --size 1500
+cargo bench -p t3s-benches --bench mls_fanout            # OpenMLS comparator
 go run benches/compare/tls_bench.go -mode handshake -group X25519MLKEM768 -n 1500
 go run benches/compare/tls_bench.go -mode bulk -suite aes128gcm -size 65536 -total 256
 go run benches/compare/tls_bench.go -mode wire -group X25519MLKEM768 -size 65536

@@ -15,6 +15,11 @@ t3s-transport = { workspace = true }
 
 [dev-dependencies]
 criterion = { workspace = true }
+openmls = { version = "0.10.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_basic_credential = "0.7.0"
+openmls_libcrux_crypto = { version = "0.5.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_memory_storage = { version = "0.7.0", features = ["draft-ietf-mls-pq-ciphersuites"] }
+openmls_traits = "0.7.0"
 
 [[bench]]
 name = "pad_throughput"
@@ -39,4 +44,9 @@ harness = false
 [[bench]]
 name = "compare_e2e"
 path = "compare/t3s_e2e.rs"
+harness = false
+
+[[bench]]
+name = "mls_fanout"
+path = "compare/mls_fanout.rs"
 harness = false

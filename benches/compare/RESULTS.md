@@ -117,20 +117,36 @@ in `docs/benchmarks.md`); report the band, not a point.
   241 B (X25519-only). t3s establishment wire: |K| = 5 KiB delivered per
   endpoint per session (default CarveLayout, 15 §3.1/§5; D-3 correction).
 
-## 5. Group fan-out (t3s-groups; TLS has no equivalent row — MLS attempt status below)
+## 5. Group fan-out (t3s-groups + the OpenMLS comparator; TLS has no equivalent row)
 
 criterion (2 passes, medians): epoch-delivery-open 10 members 1.42–1.50 µs,
 100 members 43.5–44.7 µs, 1000 members 203–214 µs.
 
-std-time cold passes (6 runs across sessions): epoch-delivery-open-100
-49.2–105.1 µs; open-1000 2.59–6.11 ms; membership-mac-tag-1000 8.8–23.5 µs;
-attribution-layout-1000 (n² opt-in grid) 1.06–1.65 ms; delivery-tree-plan-1000
-22.8–26.2 µs (fanout 4/16/64). The cold-pass spread (up to ~2.3× on the 1000
-row) is the same-machine session variance documented in `docs/benchmarks.md`
-— report bands, not points.
+std-time cold passes (5 runs across two sessions 30 min apart): epoch-delivery-open-100
+49.2–52.0 µs; open-1000 3000.2–3076.2 µs; removal+fresh-epoch-100 91.7–93.8 µs,
+removal-1000 5962.6–6119.7 µs; membership-mac-tag-1000 10.2–23.5 µs (a 2.3×
+swing across sessions — the same-machine variance documented in
+`docs/benchmarks.md` — report bands, not points); attribution-layout-1000
+(n² opt-in grid) 1642.4–1651.5 µs (attribution-100 swung 20.0–61.8 µs across
+sessions); delivery-tree-plan-1000 22.8–26.2 µs (fanout 4/16/64), 1.4–1.5 µs
+at 100. Prior wave-1 reference points: open-1000 2587.7 µs, membership-mac
+8.8 µs, attribution 1061.0 µs — same shapes, session-scaled digits.
 
-MLS comparator (OpenMLS): **attempted separately; see the comparison doc's
-fan-out section for the honest status at commit time.**
+MLS comparator (OpenMLS 0.10.0 + draft-ietf-mls-pq-ciphersuites, libcrux
+provider, per-member provisioning + group create + add-members commit/merge;
+measured with `benches/compare/mls_fanout.rs`, 5 reps @100, 3 reps @1000):
+
+| MLS metric | classical (0x0001) | PQ hybrid (0x0010 = MLKEM768X25519, same family as the TLS baseline) |
+|---|---|---|
+| key packages, 100 members | 25.7 ms (257 µs/member) | 12.6 ms (126 µs/member) |
+| key packages, 1000 members | 88.7–88.9 ms (~89 µs/member) | 126.9–127.3 ms (~127 µs/member) |
+| group create (1 member) | 146.8–152.9 µs | 217.2–220.7 µs |
+| add-members commit + merge, 100 | 15.2–15.4 ms | 24.6–24.8 ms |
+| add-members commit + merge, 1000 | 217.0–221.4 ms | 316.9–321.9 ms |
+
+Scope note: welcome processing per joiner and MLS message delivery are NOT
+measured; the rows above cover group establishment (the analog of
+t3s-groups' epoch-delivery-open).
 
 ## Methodology + caveats (read before quoting any number here)
 

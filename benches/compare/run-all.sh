@@ -87,7 +87,10 @@ for b in pad_throughput mac_rate handshake; do
 done
 
 # ---- 8. t3s-groups std-time table ----
-cargo bench -p t3s-groups --bench fanout -- --test --nocapture
+cargo bench -p t3s-groups --bench fanout -- --test --nocapture 2>&1 | grep -E "epoch-|membership-mac|attribution|delivery-tree"
+
+# ---- 9. MLS comparator (OpenMLS 0.10, classical + PQ-hybrid suites) ----
+cargo bench -p t3s-benches --bench mls_fanout
 
 # NOT RUN HERE (disk-gated): the 1 GiB file-based dispersal bench needs 2.5 GiB
 # of temp shares on the data volume. When the volume has > 6 GiB free:
