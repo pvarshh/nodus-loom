@@ -58,7 +58,7 @@ fn byte_range_geometry_is_total() {
 /// sets and dispatch_seq each hold at most 3 entries here; replay loops are
 /// not on this path).
 #[kani::proof]
-#[kani::unwind(128)]
+#[kani::unwind(64)]
 fn issuer_ledger_conserves_and_never_overflows() {
     let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
     for _ in 0..3 {
@@ -108,7 +108,7 @@ fn dummy_cert(range: ByteRange) -> DestructionCert {
 /// monotonicity under adversarial op sequences. Unwind bound 10 covers the
 /// 4-op loop and every Vec iteration reachable from it.
 #[kani::proof]
-#[kani::unwind(128)]
+#[kani::unwind(64)]
 fn holder_ledger_conserves_and_never_overflows() {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
     for _ in 0..4 {

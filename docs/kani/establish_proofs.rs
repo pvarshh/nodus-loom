@@ -23,10 +23,20 @@
 
 use super::{check_finish, finish_blocks, make_finish};
 use crate::span::EpochLabel;
-use t3s_core::carve::{CarveLayout, SessionCarve};
+use alloc::boxed::Box;
 use t3s_core::field::FieldElem;
-use t3s_core::mac::Direction;
+use t3s_core::mac::{AffineKey, Direction, SessionMac};
 use t3s_core::pad::{PadStream, StreamId};
+
+/// Stub replacement for `erase_bytes`: a no-op. Used ONLY on harnesses whose
+/// assertions are independent of erasure (they read copied bytes and pointer
+/// arithmetic, never erased regions). This removes the zeroing stores' loops
+/// from the symbolic execution — which kept CBMC's SSA formula at ~11M steps
+/// and out-of-memory — without touching any proven property. The erasure
+/// loops themselves are bounded and exercised in the non-stubbed pad/carve
+/// proofs; the optimizer-side dead-store question stays with the CT audit's
+/// disassembly check, as documented in docs/constant-time-audit.md.
+fn no_erase(_buf: &mut [u8]) {}
 
 /// Encoding injectivity + byte-exact roundtrip. No field multiply on this
 /// path; the fills are <=16 bytes x 4 = 64 cumulative trips, so unwind 96 suffices.
@@ -81,27 +91,34 @@ fn finish_encoding_is_injective_and_byte_exact() {
 
 /// The real FINISH roundtrip: make_finish then check_finish under the same
 /// label accepts, for arbitrary key material, pads, nonces, and labels.
-/// Unwind bound 140 covers the 128-iteration field multiply (three muls per
-/// sign, three per verify) and the <=64-byte fill/carve/erase loops.
+/// Built on the direct public constructor (`SessionMac::new`) — the carve
+/// path is separately proven by `carve_indexing_is_total` — with erasure
+/// stubbed (see the `no_erase` note; the roundtrip reads no erased region).
+/// Unwind bound 832 covers six field multiplies (3 sign + 3 verify) × 128
+/// steps = 768 cumulative trips on the multiply loop head; every other loop
+/// here has a concrete trip count and prunes early.
 #[kani::proof]
 #[kani::unwind(832)]
+#[kani::stub(t3s_core::pad::erase_bytes, no_erase)]
 fn finish_sign_then_verify_roundtrips() {
-    // 64-byte tagpad: 32-byte positional key carve + 32 bytes of one-time pad.
-    let mut src = [0u8; 64];
-    for b in src.iter_mut() {
-        *b = kani::any();
+    let a: u128 = kani::any();
+    let b: u128 = kani::any();
+    let mut src = [0u8; 32];
+    for byte in src.iter_mut() {
+        *byte = kani::any();
     }
-    let layout = CarveLayout { tagpad_send: 64, tagpad_recv: 0, otp_allowance: 0, prep: 0, audit_pad: 0 };
-    let pad = PadStream::new(StreamId([5u8; 16]), Box::new(src));
-    let mut c = SessionCarve::carve(pad, layout).unwrap(); // 64 == total: fits
-    let mut mac = c.session_mac(Direction::Send).unwrap(); // 64 >= 32: key fits
+    let mut mac = SessionMac::new(
+        AffineKey { a: FieldElem(a), b: FieldElem(b) },
+        PadStream::new(StreamId([5u8; 16]), Box::new(src)),
+        Direction::Send,
+    );
     let mut nonce = [0u8; 16];
-    for b in nonce.iter_mut() {
-        *b = kani::any();
+    for byte in nonce.iter_mut() {
+        *byte = kani::any();
     }
     let mut sid_b = [0u8; 16];
-    for b in sid_b.iter_mut() {
-        *b = kani::any();
+    for byte in sid_b.iter_mut() {
+        *byte = kani::any();
     }
     let sid = StreamId(sid_b);
     let label = EpochLabel { stream_id: sid, epoch0: kani::any(), msgs_per_epoch: kani::any() };
