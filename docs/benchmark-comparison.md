@@ -25,7 +25,8 @@ is:
    F-01..F-18 machine-checked, ProVerif-verified at the protocol level;
 2. its costs are **quantified and bounded** — this document is the quantified
    half: connection establishment is single-digit µs of compute, the bulk path
-   is authenticator-bound (~31 MB/s for 64 KiB-class frames on one core), and
+   is authenticator-bound (~31–37 MB/s across sessions for 64 KiB-class frames
+   on one core), and
    the key-supply cost is exactly 1:1 pad-to-payload;
 3. where the baseline wins (hardware AES-NI bulk, per-record wire overhead at
    small payloads, zero-provisioning per-connection establishment), that is the
@@ -77,7 +78,7 @@ in `docs/benchmarks.md` and reproduced here at the 1 MiB pad-XOR row: 14.2 →
 | Go TLS 1.3 ChaCha20-Poly1305 | 85.3 MiB/s | 808 MiB/s | PROVEN |
 | Go TLS 1.3 AES-256-GCM | 80.4 MiB/s | 796 MiB/s | PROVEN |
 | OpenSSL 4.1.1 TLS 1.3 AES-128-GCM | 50.2 MiB/s | 625 MiB/s | PROVEN |
-| **t3s wire v0 (OTP + WC-MAC, real record path over TCP)** | 16.7 MB/s (16.6–16.8, 3 passes) | **31.2 MB/s** (30.0–31.9, 3 passes) | PROVEN |
+| **t3s wire v0 (OTP + WC-MAC, real record path over TCP)** | 16.7 MB/s (16.6–16.8, 3 passes) | **31.2–36.9 MB/s** (30.0–36.9 across 6 passes, 2 sessions — the post-commit validation session measured 35–37 on a freer machine) | PROVEN |
 
 Raw primitives (single core), for the honest decomposition:
 
@@ -94,7 +95,7 @@ parity-or-faster than hardware AES-GCM on this silicon (29 §2's parity claim,
 confirmed with margin). The bottleneck is the **authenticator**: the WC-MAC's
 key-carried GF(2^128) fold costs ~30–70× more per byte than AES-GCM's
 hardware-integrated Poly1305-class tag, and a 64 KiB-class round trip pays two
-full MAC passes (~0.9 ms) ⇒ the measured ~31 MB/s is exactly the MAC-bound
+full MAC passes (~0.9 ms) ⇒ the measured ~31–37 MB/s (two sessions) is exactly the MAC-bound
 rate. Nothing is hidden: at the record level the deployed stack out-bulk-runs
 t3s by ~25×, and that is the price of t3s's unconditional authenticator today.
 
@@ -211,8 +212,9 @@ different questions and both rows are labeled.
 every record — 10.6 GB/s raw, ~833 MiB/s end-to-end echo on loopback. t3s
 cannot amortize: every payload byte consumes pad (one-time by definition), and
 every frame pays a full universal-hash MAC. So t3s's end-to-end rate is
-MAC-bound at ~31 MB/s (the arithmetic and the measurement agree: 2 × 65486 B
-of WC-MAC per round trip at ~136 MiB/s ⇒ ~0.9 ms ⇒ 31 MB/s). Two things are
+MAC-bound at ~31–37 MB/s across sessions (the arithmetic and the measurement
+agree: 2 × 65486 B
+of WC-MAC per round trip at ~136 MiB/s ⇒ ~0.9 ms ⇒ 31–37 MB/s). Two things are
 NOT the bottleneck and should not be conflated in the paper: the XOR encryptor
 (15.7–24.3 GiB/s — parity-or-faster vs AES-NI, exactly 29 §2's corrected
 parity claim) and pad I/O (in-memory here; disk-backed tape supply is a
@@ -243,7 +245,7 @@ Claim, with these numbers attached:
   establishment is a ledger open, not a negotiation; the asymmetric cost is
   moved to provisioning (quantified: 514–844 µs in-process split delivery per
   3-KDC pair; tape logistics = EXTERNAL-REQUIRED, not measurable by software).
-- The bulk path is **MAC-bound at ~31 MB/s per core for 64 KiB-class frames**
+- The bulk path is **MAC-bound at ~31–37 MB/s per core for 64 KiB-class frames**
   and pays a strict **1:1 pad-to-payload supply ratio** — the unconditional
   floor's price, quantified, with the encryptor itself at parity-or-faster vs
   AES-NI (15.7–24.3 vs 10.6 GiB/s).

@@ -64,7 +64,7 @@ cross-process federation would add transport RTTs on top).
 | Go TLS ChaCha20-Poly1305 | 85.3 MiB/s | 808 MiB/s |
 | Go TLS AES-256-GCM | 80.4 MiB/s | 796 MiB/s |
 | OpenSSL TLS AES-128-GCM | 50.2 MiB/s | **625 MiB/s** |
-| t3s wire v0 (OTP + WC-MAC, link framing) | 16.6–16.8 MB/s (3 passes) | 30.0–31.9 MB/s (3 passes; median 31.2) |
+| t3s wire v0 (OTP + WC-MAC, link framing) | 16.6–16.8 MB/s (3 passes) | 30.0–36.9 MB/s (6 passes, 2 sessions; median 31.2-35) |
 
 Echo pattern: client writes N×payload, server echoes back through its own
 TLS/session layer; throughput counts payload bytes echoed once.
@@ -74,7 +74,7 @@ the WC-MAC authenticator runs at 133–149 MiB/s per direction
 (`wc-mac/affine-folded-1500B` 9.99 µs, `poly-sign-1500B` 9.69 µs,
 `session-mac-1500B` 9.90 µs; 8 KiB ≈ 136 MiB/s). A 64 KiB-class round trip
 authenticates 2 × 65486 B ⇒ ~0.9 ms of MAC alone ⇒ ~31 MB/s — the measured
-31.2 MB/s IS the MAC-bound rate. The OTP XOR itself is NOT the bottleneck
+31.2–36.9 MB/s (across two sessions) IS the MAC-bound rate. The OTP XOR itself is NOT the bottleneck
 (pad-XOR primitive: 15.7–24.3 GiB/s — parity-or-faster vs hardware AES).
 
 ## 3. Raw primitive throughput (single core, `openssl speed` vs criterion)
