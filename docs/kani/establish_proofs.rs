@@ -89,29 +89,35 @@ fn finish_encoding_is_injective_and_byte_exact() {
     }
 }
 
-/// The real FINISH roundtrip: make_finish then check_finish under the same
-/// label accepts, for arbitrary key material, pads, nonces, and labels.
-/// Built on the direct public constructor (`SessionMac::new`) — the carve
-/// path is separately proven by `carve_indexing_is_total` — with erasure
-/// stubbed (see the `no_erase` note; the roundtrip reads no erased region).
-/// Unwind bound 832 covers six field multiplies (3 sign + 3 verify) × 128
-/// steps = 768 cumulative trips on the multiply loop head; every other loop
-/// here has a concrete trip count and prunes early.
+/// The real FINISH roundtrip, mirroring the actual cross-endpoint pairing in
+/// `span::mutual_finish`: the signer and the verifier each hold their own
+/// `SessionMac` built from IDENTICAL delivered material (both endpoints carve
+/// the same `K`), and the verifier uses the SIGNER's direction (`Send`) —
+/// "the verifier holds the identical slice bytes and verifies under the
+/// signer's direction key" (span.rs direction-discipline note). A single
+/// shared SessionMac can NEVER roundtrip (sign and verify would consume two
+/// different one-time pad slices) — the first draft of this harness did
+/// exactly that and Kani correctly rejected it (1 counterexample), matching
+/// the skeleton bug the implementation's tests already caught once.
+/// Erasure is stubbed (see the `no_erase` note; the roundtrip reads no
+/// erased region). Unwind bound 832 covers six field multiplies (3 sign + 3
+/// verify) × 128 steps = 768 cumulative trips on the multiply loop head;
+/// every other loop here has a concrete trip count and prunes early.
 #[kani::proof]
 #[kani::unwind(832)]
 #[kani::stub(t3s_core::pad::erase_bytes, no_erase)]
 fn finish_sign_then_verify_roundtrips() {
+    // The delivered material both endpoints hold: one nondeterministic key,
+    // one nondeterministic 32-byte tagpad (32 = one sign + one verify).
     let a: u128 = kani::any();
     let b: u128 = kani::any();
+    let key = AffineKey { a: FieldElem(a), b: FieldElem(b) };
     let mut src = [0u8; 32];
     for byte in src.iter_mut() {
         *byte = kani::any();
     }
-    let mut mac = SessionMac::new(
-        AffineKey { a: FieldElem(a), b: FieldElem(b) },
-        PadStream::new(StreamId([5u8; 16]), Box::new(src)),
-        Direction::Send,
-    );
+    let mut mac_signer = SessionMac::new(key, PadStream::new(StreamId([5u8; 16]), Box::new(src)), Direction::Send);
+    let mut mac_verifier = SessionMac::new(key, PadStream::new(StreamId([5u8; 16]), Box::new(src)), Direction::Send);
     let mut nonce = [0u8; 16];
     for byte in nonce.iter_mut() {
         *byte = kani::any();
@@ -122,7 +128,7 @@ fn finish_sign_then_verify_roundtrips() {
     }
     let sid = StreamId(sid_b);
     let label = EpochLabel { stream_id: sid, epoch0: kani::any(), msgs_per_epoch: kani::any() };
-    let proof = make_finish(&mut mac, nonce, &label).unwrap(); // 32 >= 16: pad fits
-    let verdict = check_finish(&mut mac, &proof, &label).unwrap(); // 16 >= 16
-    assert!(verdict, "sign→verify roundtrips through the real MAC path");
+    let proof = make_finish(&mut mac_signer, nonce, &label).unwrap(); // 32 >= 16: pad fits
+    let verdict = check_finish(&mut mac_verifier, &proof, &label).unwrap(); // 16 >= 16
+    assert!(verdict, "sign→verify roundtrips across two endpoints under the signer's direction");
 }
