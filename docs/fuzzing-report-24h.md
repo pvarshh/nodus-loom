@@ -110,7 +110,27 @@ delivery op).
 
 ## Batch log
 
-(appended live as batches land)
+Batch shape: `run_batch.sh <target> <batch>` = `-jobs=4 -workers=2
+-max_total_time=1350` → 45 min wall per batch (4 jobs × 22.5 min, 2 at a
+time), `-max_len` capped per target, LSan off, RSS cap 4 GB. Per-target
+accounting below in banked job-hours (each job = one real fuzzer process).
+
+| Batch | Target | Wall | Result |
+|---|---|---|---|
+| 01 | ledger_replay | 92 min | 4/6 jobs complete before a device drop killed the session; ~10.7 M runs, no new crash (the chain-overlap crash was the pre-batch smoke). Corpus 3,259 → 8,062. Slow-unit artifacts (measured 186–221 s) proved machine-load noise — same units replay in 0.07 s warm; check cadence relaxed + `-max_len=2048` capped after this batch. |
+| 02 | ledger_replay | 45 min | clean, 8.97 M runs, slowest unit 0 s |
+| 03 | pad_lifecycle | 45 min | clean, 15.38 M runs |
+| 04 | establish_schedule | 81 s | device offline (7 drops in 24 h) — killed |
+| 04b | establish_schedule | 44 s | **harness-oracle bug 1 fixed**: the prep label carries the DELIVERING span's epoch policy; after a federation rebuild the oracle compared it to the CURRENT policy. Library is right; oracle now tracks `window_mpe` at delivery. |
+| 04c | establish_schedule | 2 min | **harness-oracle bug 2 fixed**: `revoke()` returns burned HALVES, `sealed_count()` counts slots — they agree only on a fully fresh window. Oracle counts halves via `is_sealed`. |
+| 04d | establish_schedule | 45 min | clean, 1.42 M runs |
+| 05 | establish_schedule | 45 min | clean, 0.72 M runs |
+| 06 | pad_lifecycle | 45 min | clean, 19.39 M runs |
+| 07 | ledger_replay | 45 min | clean, 11.56 M runs; corpus merged 14,491 → 2,146 units (57 MB → 8.4 MB, all 1,502 edges kept) and committed with seeds + regression repro re-pinned |
+
+Banked after batch 07: ledger_replay ≈ 6.0 job-h, pad_lifecycle ≈ 3.0
+job-h, establish_schedule ≈ 3.0 job-h — 12 job-h ≈ 6 h wall at 2 workers.
+Device-gated: the laptop was offline 21:10Z → 10:14Z (13 h, overnight).
 
 ## Honest scope
 
