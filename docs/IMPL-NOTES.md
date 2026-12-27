@@ -300,3 +300,12 @@ cargo bench --package t3s-benches --bench pad_throughput   # etc.
   `E0599: no variant found` against freshly merged variants was the
   shared-`CARGO_TARGET_DIR` incremental corruption again (RESE-19's
   lesson); `cargo clean -p <pkg>` cleared it.
+- **Manifest ruling (Captain, 2026-12-26): the OpenMLS dev-dependencies in
+  `benches/Cargo.toml` (five crates, PQ-ciphersuite draft features) are
+  KEPT.** DD-1's no-crypto-crates rule governs the shipped implementation's
+  data path — untouched, verified by diff (only benches/Cargo.toml +
+  Cargo.lock changed in the compare wave) — while the comparison harness is
+  the evaluation instrument: an MLS comparator cannot exist without the
+  competitor's crate, and its measured fan-out numbers (t3s 203–214 µs vs
+  MLS 217–322 ms) back the paper's Figure 6. Bench-only dev-dep footprint;
+  disclosed 12-26 by integration, ruled same day.
