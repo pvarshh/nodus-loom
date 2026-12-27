@@ -609,16 +609,28 @@ fn fold_combine_equals_sequential_over_random_splits() {
         let mac = PolyMac { k: key };
         let expect = mac.sign(&blocks, Tag([0u8; 16]));
         let got = t3s_core::mac::fold_combine(key, &partials, n);
-        assert_eq!(got.to_be_bytes(), expect.0, "fold_combine diverged at n={n}");
+        assert_eq!(
+            got.to_be_bytes(),
+            expect.0,
+            "fold_combine diverged at n={n}"
+        );
         // And the materialized parts path: message_blocks_of must equal the
         // concat-based encoding, fold for fold.
         let total: usize = blocks.len() * 16;
-        let bytes: Vec<u8> = blocks.iter().flat_map(|b| b.to_be_bytes()).take(total.min(700)).collect();
+        let bytes: Vec<u8> = blocks
+            .iter()
+            .flat_map(|b| b.to_be_bytes())
+            .take(total.min(700))
+            .collect();
         let (cut_a, cut_b) = ((total.min(700) / 2).min(34), total.min(700));
         let parts = [&bytes[..cut_a], &bytes[cut_a..cut_b]];
         let virt = t3s_core::mac::fold_message(key, &parts);
         let mat = t3s_core::mac::message_blocks_of(&parts);
-        assert_eq!(virt.to_be_bytes(), mac.sign(&mat, Tag([0u8; 16])).0, "message_blocks_of diverged");
+        assert_eq!(
+            virt.to_be_bytes(),
+            mac.sign(&mat, Tag([0u8; 16])).0,
+            "message_blocks_of diverged"
+        );
     }
 }
 

@@ -58,7 +58,7 @@ payloads; t3s wins above it.
 
 Even the most aggressive v1 (29 B) does not reach TLS's 22 B: the 16-byte
 tag is the authentication (TLS's tag is also 16) and the 4+4 epoch/seq are
-what makes replay structurally rejectable without an anti-replay service  - 
+what makes replay structurally rejectable without an anti-replay service:
 TLS re-derives equivalent discipline from its stateful record counter plus
 mandatory single-stream connections. The crossover payload size moves from
 ~33 KiB (v0) to ~15 KiB (v1-streamless), both are documented honestly in

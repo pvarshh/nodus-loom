@@ -1,19 +1,19 @@
 (* =========================================================================
-   t3s-transport — the wire-level resync exchange, at the message level.
+   t3s-transport - the wire-level resync exchange, at the message level.
    ProVerif model. Ground truth: docs/implementation-spec.md §5 (resync);
    crates/t3s-transport/src/resync.rs, session.rs (audit-pad split).
 
    What this model covers: the resync exchange rides material OUTSIDE the
-   slot discipline — the carve's audit pad. Both endpoints hold identical
+   slot discipline - the carve's audit pad. Both endpoints hold identical
    audit-pad bytes, split positionally per side (session.rs from_carve:
    the initiator signs from the first half, the responder from the second;
    each verifies the peer from the peer's own half). Every resync frame is
    WC-MAC'd over its FULL frame (header + req_id + the sender's complete
    two-direction ledger state) under the audit pad's key, consuming the
-   emitter's next 16-byte slice — consumed on failed verifies too.
+   emitter's next 16-byte slice - consumed on failed verifies too.
 
    Claims verified here (the message-level half; the forward-only
-   alignment arithmetic itself is PadTapeRatchet.Resync / ResyncConverges —
+   alignment arithmetic itself is PadTapeRatchet.Resync / ResyncConverges -
    TLC):
    * authentication of ledger states: a side never aligns to a state the
      peer did not emit (a forged resync cannot move or burn a pointer);
@@ -22,7 +22,7 @@
      consumed audit slice and fails at any later position (two rounds per
      direction are modeled, so round-1 replays land in round-2 positions);
    * an attacker can spend one audit slice per forgery attempt (the
-     failed-verify burn) — modeled by the process consuming its slice on
+     failed-verify burn) - modeled by the process consuming its slice on
      any round-2 arrival; a burned round forces the genuine peer to resend
      with a fresh slice (availability note in README, F-6).
 
@@ -70,7 +70,7 @@ event ackAccepted(ep, reqid, bitstring).
 (* ---- Queries ----------------------------------------------------------- *)
 
 (* No forged resync: every state B aligned to was EMITTED BY A (the sender
-   role is the peer by construction of the exchange), injectively — a
+   role is the peer by construction of the exchange), injectively - a
    replayed frame cannot produce a second alignment. *)
 query r: reqid, s: bitstring;
   event(alignApplied(b, r, s)) ==> inj-event(resyncSent(a, r, s)).
@@ -103,7 +103,7 @@ let aproc =
   if reqA1 = req1 then
   if tA1 = mac(aks, (sidA1, reqA1, stA1), bu1) then
     event ackAccepted(a, req1, stA1);
-    (* round 2: Req under au2 — a round-1 replay must fail here *)
+    (* round 2: Req under au2 - a round-1 replay must fail here *)
     event resyncSent(a, req2, st2);
     out(c, (sidT, req2, st2, mac(aks, (sidT, req2, st2), au2)));
     in(c, (sidA2: tid, reqA2: reqid, stA2: bitstring, tA2: bitstring));

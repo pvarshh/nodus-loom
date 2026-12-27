@@ -121,7 +121,10 @@ impl FoldPool {
 pub fn fold_pool() -> &'static FoldPool {
     static POOL: OnceLock<FoldPool> = OnceLock::new();
     POOL.get_or_init(|| {
-        let w = std::env::var("T3S_FOLD_WORKERS").ok().and_then(|v| v.parse::<usize>().ok()).unwrap_or(1);
+        let w = std::env::var("T3S_FOLD_WORKERS")
+            .ok()
+            .and_then(|v| v.parse::<usize>().ok())
+            .unwrap_or(1);
         FoldPool::new(w)
     })
 }

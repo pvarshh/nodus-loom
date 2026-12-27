@@ -250,7 +250,12 @@ fn main() {
         // send per step), then drain. Measures the record path's pipelined
         // throughput instead of the RTT-bound strict ping-pong. Same
         // methodology switch as the Go and OpenSSL harnesses (-window).
-        send_only(&mut session, &mut sock, size, pump_window.min(measured_iters));
+        send_only(
+            &mut session,
+            &mut sock,
+            size,
+            pump_window.min(measured_iters),
+        );
         for _ in pump_window..measured_iters {
             recv_one(&mut session, &mut sock, size);
             send_only(&mut session, &mut sock, size, 1);
@@ -290,7 +295,9 @@ fn tcp_pair(
 fn send_only(session: &mut Session, sock: &mut CountingTcp, size: usize, n: usize) {
     let payload = vec![0x5au8; size];
     for _ in 0..n {
-        let wire = session.send_record(&payload, Protection::Otp).expect("seal");
+        let wire = session
+            .send_record(&payload, Protection::Otp)
+            .expect("seal");
         link::send_session_frame(sock, &wire).expect("send");
     }
 }

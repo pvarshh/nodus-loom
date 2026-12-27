@@ -1,5 +1,5 @@
 (* =========================================================================
-   t3s-establish — Span B: federated split delivery (3 KDCs, DD-24
+   t3s-establish - Span B: federated split delivery (3 KDCs, DD-24
    threshold recombination t=2 of n=3), at the message level. ProVerif.
 
    Ground truth: docs/implementation-spec.md §2, §3.2, §3.5, §4;
@@ -7,7 +7,7 @@
    crates/t3s-tape (double-entry ledgers, punctual receive).
 
    Scope (the crypto level the TLA+ cluster does NOT cover): the Dolev-Yao
-   adversary on the wire for T3S-REQ / T3S-BRIDGE / DELIVERY / T3S-FINISH —
+   adversary on the wire for T3S-REQ / T3S-BRIDGE / DELIVERY / T3S-FINISH -
    adversary knowledge, secrecy of the recombined session pad, per-delivery
    authentication, injective agreement on the epoch label, replay of
    establishment and delivery frames. Ledger arithmetic and pointer guards
@@ -22,21 +22,21 @@
      A ↔ B       T3S-FINISH {nonce, label}          MAC'd under the pad
 
    Abstractions, each conservative for the queries below:
-   * WC-MAC: free constructors macT (tape-keyed) / macS (session-keyed) —
+   * WC-MAC: free constructors macT (tape-keyed) / macS (session-keyed) -
      tags are computable only from (key, message, one-time pad). The
      Lean-proved SU-family bounds (2^-128 affine / ≤ n·2^-128 poly) are the
      computational counterpart.
-   * Masking: xor(value, mask) with the destructor unmask(xor(v,m),m)=v —
+   * Masking: xor(value, mask) with the destructor unmask(xor(v,m),m)=v -
      the tape's delivery-region bytes recover the share; without the mask
      bytes the masked term is opaque. The whole per-session payload (the
      two used column evaluations) rides ONE masked term, exactly like the
      real single contiguous mask region per delivery stride.
-   * Recombination: private constructors — comb3 assembles a column
+   * Recombination: private constructors - comb3 assembles a column
      F(j) = f_1(j) ⊕ f_2(j) ⊕ f_3(j); lagrange2 recovers K = F(0) from the
      t=2 assembled columns. Private is sound here for every corruption
      level the queries claim (≤ n−1 = 2 compromised KDCs): any real
      recombination by the adversary still needs the honest KDC's
-     evaluation in clear, which needs that KDC's tape mask — already
+     evaluation in clear, which needs that KDC's tape mask - already
      queried. With ALL m corrupted the adversary holds every share and
      recombination is public knowledge (plain XOR / Lagrange over GF(2^8)):
      K falls trivially; see README (no symbolic run claimed for m=n).
@@ -50,10 +50,10 @@
      direction per session, so key reuse never arises inside a session and
      freshness rides K's per-session freshness. Replay across sessions
      fails because each session recombines fresh contributions.
-   * The REQ nonce IS the session stream id (span.rs build_req) — modeled
+   * The REQ nonce IS the session stream id (span.rs build_req) - modeled
      as a fresh name chosen by A. B learns the session identity ONLY from
      the authenticated FINISH (the delivery MAC binds tape/base/bytes, not
-     the session id — finding F-3 notes the improvement).
+     the session id - finding F-3 notes the improvement).
    * Two sessions ride each tape (round 1 = live establishment, round 2 =
      the next carve / a prep epoch's split_deliver), so replay of round-1
      frames into round-2 positions is in scope and must fail: every MAC
@@ -63,11 +63,11 @@
      ledger arithmetic are out of scope (demo-only or TLC-covered).
 
    Ceremony channels are [private]: tape commissioning is the institutional
-   act (07 §6) — "no cryptography creates this trust; the ledger records
+   act (07 §6) - "no cryptography creates this trust; the ledger records
    it from birth". The model starts after commissioning.
    ========================================================================= *)
 
-type mkey.   (* tape-head positional affine key (32 B) — also the KSV audit key *)
+type mkey.   (* tape-head positional affine key (32 B) - also the KSV audit key *)
 type pad.    (* one-time 16-byte MAC pad slice of a tape region *)
 type mask.   (* one-time delivery-region mask bytes *)
 type esec.   (* a KDC's contribution material (evaluations), opaque *)
@@ -75,7 +75,7 @@ type skey.   (* recombined session-pad secret (assembled column or K) *)
 type ep.     (* endpoint identity *)
 type kdc.    (* federation member identity *)
 type stid.   (* session stream id (the REQ nonce) *)
-type tid.    (* TAPE stream id — public, derived from (kdc, endpoint) *)
+type tid.    (* TAPE stream id - public, derived from (kdc, endpoint) *)
 type base.   (* delivery-region offset (public positional label) *)
 
 fun macT(mkey, bitstring, pad): bitstring.   (* REQ / BRIDGE / DELIVERY tags *)
@@ -88,7 +88,7 @@ fun tapeid(kdc, ep): tid.                    (* public tape identity, commission
 fun ksv(mkey, skey): bitstring.              (* §3.5 accident detector: audit key × pad *)
 
 (* The session pad's data-plane use: the OTP direction seals payload bytes
-   under the recombined pad directly (positional — DD-1's no-derivation
+   under the recombined pad directly (positional - DD-1's no-derivation
    rule). The model exposes one sealed record per session as the secrecy
    PROBE: the attacker learns the payload iff it can unseal, i.e. iff it
    knows the recombined pad. *)
@@ -135,13 +135,13 @@ free e0: bitstring. free mpe: bitstring.   (* epoch label: epoch0 = 0, msgs_per_
 free nonce1: bitstring. free nonce1b: bitstring.   (* FINISH nonces = establishment counters *)
 free nonce2: bitstring. free nonce2b: bitstring.
 free base1: base. free base2: base.        (* delivery-region offsets, public *)
-free dirab: bitstring. free dirba: bitstring.  (* FINISH direction tags — the real
+free dirab: bitstring. free dirba: bitstring.  (* FINISH direction tags - the real
    code separates the directions by TAGPAD KEY (tagpad_send vs tagpad_recv,
    distinct 32-byte heads of the same carve); the model expresses the same
    separation as a domain prefix, and additionally checks the expected
    nonce per direction (mutual_finish's `fm.nonce != nonce` guards). *)
 
-free ak: mkey [private].   (* KSV audit key — out-of-band commissioned (§3.5) *)
+free ak: mkey [private].   (* KSV audit key - out-of-band commissioned (§3.5) *)
 
 free c: channel.       (* the adversary-controlled network *)
 
@@ -163,8 +163,8 @@ event established_resp(ep, ep, stid).
 (* ---- Queries ----------------------------------------------------------- *)
 
 (* Secrecy, queried per concrete private name (per-type attacker queries
-   are vacuous — ProVerif's attacker coerces public bitstrings to any
-   type). Tape material: one representative per class per party — the
+   are vacuous - ProVerif's attacker coerces public bitstrings to any
+   type). Tape material: one representative per class per party - the
    other names follow the identical discipline. The recombined session
    pad K is queried through its USE: the OTP-sealed record each endpoint
    publishes (the attacker learns the payload iff it can unseal, i.e. iff
@@ -316,7 +316,7 @@ let aproc =
   new s1: stid;
   event reqSent(a, s1);
   out(c, (a, b, s1, caps, macT(kA1, (a, b, s1, caps), rA1)));
-  (* accept the three masked deliveries — one input slot per KDC, in tape
+  (* accept the three masked deliveries - one input slot per KDC, in tape
      order; a wrong or replayed frame fails the positional MAC check *)
   in(c, (d1: kdc, dt1: tid, db1: base, dm1: bitstring, tg1: bitstring));
   if d1 = kdc1 then
@@ -342,7 +342,7 @@ let aproc =
         let K1 = lagrange2(f11, f12) in
         out(c, ksv(ak, K1));
         out(c, sealotp(otpmsg1, K1));   (* the pad's first OTP-sealed record *)
-        (* FINISH — hardened form: the tag binds both endpoints' identities
+        (* FINISH - hardened form: the tag binds both endpoints' identities
            and the full epoch label under the recombined pad *)
         event estRunning(a, b, s1);
         out(c, (a, b, nonce1, s1, e0, mpe, macS(K1, (dirab, a, b, nonce1, s1, e0, mpe), K1)));

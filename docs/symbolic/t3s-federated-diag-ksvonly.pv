@@ -1,11 +1,11 @@
 (* =========================================================================
-   DIAGNOSTIC — expected violation (the TLA+ diagnostics convention).
+   DIAGNOSTIC - expected violation (the TLA+ diagnostics convention).
    Finding F-1: the demo's session confirmation is a KSV comparison
    (implementation-spec §8: "the demo uses KSV comparison"), and the KSV is
    documented as "an accident detector ... not an adversarial verifier"
    (span.rs ksv_tag). This model makes that precise: if establishment
    COMPLETES on a matching KSV pair, the initiator's acceptance can be
-   satisfied by its OWN KSV reflected back — the KSV binds the pad bytes,
+   satisfied by its OWN KSV reflected back - the KSV binds the pad bytes,
    not the peer's participation, and it carries no session identity and no
    direction discipline. A fires established_init without B ever having
    verified anything. Injective agreement fails on the init ⇒ resp side.
@@ -43,14 +43,14 @@ query x: ep, y: ep, s: stid;
   event(established_init(x, y, s)) ==> inj-event(established_resp(x, y, s)).
 
 query attacker(ak).   (* the audit key itself never leaks (per-name form;
-                         per-type attacker queries are vacuous — ProVerif's
+                         per-type attacker queries are vacuous - ProVerif's
                          attacker coerces public bitstrings to any type) *)
 
 let aproc =
   in(cerA, (e1: esec, e2: esec, e3: esec));
   let K = comb3(e1, e2, e3) in
   out(c, ksv(ak, K));
-  (* KSV-only confirmation: A accepts when it holds a matching KSV —
+  (* KSV-only confirmation: A accepts when it holds a matching KSV -
      its own, reflected, satisfies this. *)
   in(c, (kn: ep, kt: bitstring));
   if kt = ksv(ak, K) then

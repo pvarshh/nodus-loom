@@ -1,8 +1,8 @@
 (* =========================================================================
-   t3s-establish — federated split delivery, XorAll style (15 §3.3's
+   t3s-establish - federated split delivery, XorAll style (15 §3.3's
    literal v0 flow: K = ⊕ shares), in Tamarin's MSR language.
 
-   STATUS: UNEXECUTED — written 2026-12-25 without a Tamarin toolchain
+   STATUS: UNEXECUTED - written 2026-12-25 without a Tamarin toolchain
    (Haskell/stack was outside the disk budget; see README). The model is
    the durable artifact: validate syntax, then run the lemmas below.
 
@@ -12,35 +12,35 @@
    express. Here the recombination is real algebra: K = s1 ⊕ s2 ⊕ s3, and
    the secrecy lemma must survive an adversary holding any proper subset
    of shares plus every wire term. With ALL three shares the adversary
-   computes K by public algebra — the model should (and does) lose there,
+   computes K by public algebra - the model should (and does) lose there,
    which ProVerif's [private]-constructor models cannot express; that is
    the division of labor between the two halves.
 
    The t-of-n threshold style (DD-24) is the SAME argument at the IT level
    (each KDC's constant term is uniform; xor with one unknown is uniform)
-   — its recovery algebra is GF(2^8) Lagrange, Lean/property-test
+   - its recovery algebra is GF(2^8) Lagrange, Lean/property-test
    territory, not MSR algebra. The ProVerif models carry the threshold
    flow's delivery discipline.
 
    WHAT IS AND ISN'T MODELED:
-   * The WC-MAC is an uninterpreted function mac(key, msg, pad) — the
+   * The WC-MAC is an uninterpreted function mac(key, msg, pad) - the
      SU-family forgery bounds are Lean's; the symbolic content is that
      tags need both the key and the one-time pad.
    * Tape pads: each consumed slice is a fresh name minted at use and
-     handed to both parties in one step — at-most-once per slice holds by
+     handed to both parties in one step - at-most-once per slice holds by
      freshness. The POSITIONAL order across sessions (slot n strictly
-     before n+1) is the state machine's guarantee (PadTapeRatchet, TLC) —
+     before n+1) is the state machine's guarantee (PadTapeRatchet, TLC) -
      deliberately not re-proven here; the lemmas below are message-level.
    * Two KDC-side corruption rules give the adversary the tape key and the
      shares of any corrupted KDC (semi-honest).
-   * FINISH: hardened form — the tag covers (endpoints, nonce, session id,
+   * FINISH: hardened form - the tag covers (endpoints, nonce, session id,
      epoch0, msgs_per_epoch) under the recombined pad.
 
    EXPECTED LEMMA OUTCOMES (verify when a toolchain lands):
    * secrecy_K: holds (any proper subset of shares + all wire terms).
    * secrecy_K fails if CorruptKdc fires for all of kdc1,kdc2,kdc3.
    * resp_init / init_resp [injective]: hold (label is inside the FINISH
-     tag; the nonce-only v0 form would break resp_init — see the ProVerif
+     tag; the nonce-only v0 form would break resp_init - see the ProVerif
      diag-label model).
    * share_auth: every accepted share was delivered by the named KDC,
      injectively.
@@ -56,13 +56,13 @@ functions: mac/3, tapeid/2, ksv/2
 rule Commission_tape[ i: fid, x: eid ]:
   [ Fr( ~tk ) ]
   --[ Commission( i, x ) ]->
-  [ !TapeI( i, x, ~tk )       (* issuer side (KDC) — persistent: the tape
+  [ !TapeI( i, x, ~tk )       (* issuer side (KDC) - persistent: the tape
                                  head key amortizes over the tape's life *)
   , !TapeH( x, i, ~tk )       (* holder side (endpoint) *)
   ]
 
 (* One REQ pad slice: minted once, split to the endpoint (signer) and the
-   KDC (verifier). Consumed on use — at most one REQ verifies per slice. *)
+   KDC (verifier). Consumed on use - at most one REQ verifies per slice. *)
 rule ReqSlice[ i: fid, x: eid ]:
   [ Fr( ~rp ) ]
   --[ ReqSlice( i, x ) ]->
@@ -79,7 +79,7 @@ rule StrideSlice[ i: fid, x: eid ]:
   , StridePadH( x, i, ~tp, ~mx )
   ]
 
-(* T3S-REQ {A, B, sid, caps} — the requester signs under its tape's REQ
+(* T3S-REQ {A, B, sid, caps} - the requester signs under its tape's REQ
    slice; the nonce IS the session stream id. *)
 rule REQ[ a: eid, b: eid, i1: fid ]:
   [ Fr( ~sid )
@@ -90,7 +90,7 @@ rule REQ[ a: eid, b: eid, i1: fid ]:
   , SessOpen( a, b, ~sid )          (* A's establishment in progress *)
   ]
 
-(* The entry KDC verifies the REQ — pad consumed whether the verify passes
+(* The entry KDC verifies the REQ - pad consumed whether the verify passes
    (the model's failure branch is the absence of the success action). *)
 rule ReqVerify[ i1: fid ]:
   [ !TapeI( i1, x, ~tk )
@@ -99,7 +99,7 @@ rule ReqVerify[ i1: fid ]:
   --[ ReqAccepted( i1, x, y, sid ) ]->
   [ ReqOpen( i1, x, y, sid ) ]
 
-(* T3S-BRIDGE {A, B, sid} — coordinator to peer under the bridge tape. *)
+(* T3S-BRIDGE {A, B, sid} - coordinator to peer under the bridge tape. *)
 rule Bridge[ i1: fid, i2: fid ]:
   [ ReqOpen( i1, x, y, sid )
   , !BridgeKey( i1, i2, ~bk )
@@ -139,7 +139,7 @@ rule Deliver[ i: fid ]:
 
 (* Endpoint x accepts one delivery: the tag must verify under the holder's
    stride slice, and the masked bytes must be the stride's mask applied to
-   the share — the AC matching extracts the share; without the mask bytes
+   the share - the AC matching extracts the share; without the mask bytes
    the adversary cannot produce a term matching this premise. *)
 rule Receive[ x: eid ]:
   [ !TapeH( x, i, ~tk )
@@ -159,7 +159,7 @@ rule Recombine[ x: eid ]:
   , SessOpen2( x )
   ]
 
-(* KSV publication (the accident detector — public by design). *)
+(* KSV publication (the accident detector - public by design). *)
 rule PublishKSV[ x: eid ]:
   [ SessOpen2( x )
   , !AuditKey( ~ak )
@@ -169,7 +169,7 @@ rule PublishKSV[ x: eid ]:
   , SessOpen2( x )
   ]
 
-(* T3S-FINISH — hardened form: the tag binds both endpoints, the nonce,
+(* T3S-FINISH - hardened form: the tag binds both endpoints, the nonce,
    the session id and the full epoch label under the recombined pad. *)
 rule FinishInit[ a: eid, b: eid ]:
   [ SessOpen( a, b, sid )

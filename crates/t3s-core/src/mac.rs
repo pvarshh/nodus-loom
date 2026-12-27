@@ -261,7 +261,7 @@ impl SessionMac {
         Some(tag)
     }
 
-    /// Verify against a PRECOMPUTED fold value — the cross-core twin of
+    /// Verify against a PRECOMPUTED fold value, the cross-core twin of
     /// [`Self::verify_message`]. Same consumption discipline: a failed tag
     /// burns the slice exactly as a successful one does.
     pub fn verify_message_folded(&mut self, fold: FieldElem, tag: &Tag) -> Option<bool> {
@@ -396,7 +396,7 @@ pub fn fold_range(key: FieldElem, blocks: &[FieldElem], start: usize, end: usize
 /// Combine ordered chunk partials into the whole-fold value: each entry is
 /// `(partial_c, end_c)` for a contiguous chunk that ended at block index
 /// `end_c` over an n-block message; the result is exactly
-/// `∑_c partial_c·k^{n−end_c} = ∑_i m_i·k^{n−i}` — the same tag value the
+/// `∑_c partial_c·k^{n−end_c} = ∑_i m_i·k^{n−i}`, the same tag value the
 /// sequential fold produces (pinned by `fold_combine_equals_sequential`).
 pub fn fold_combine(key: FieldElem, partials: &[(FieldElem, usize)], n: usize) -> FieldElem {
     let mut acc = FieldElem::ZERO;
@@ -431,7 +431,7 @@ fn fold_chunks(key: FieldElem, n: usize, block: &impl Fn(usize) -> FieldElem) ->
         .xor(p3)
 }
 
-/// The MATERIALIZED block vector of the parts encoding — exactly the
+/// The MATERIALIZED block vector of the parts encoding, exactly the
 /// blocks [`fold_message`] walks (length block first, then zero-padded
 /// 16-byte windows of the concatenated parts, no concatenation buffer).
 /// This is what a cross-core fold fans on: build the shared block vector
@@ -439,7 +439,10 @@ fn fold_chunks(key: FieldElem, n: usize, block: &impl Fn(usize) -> FieldElem) ->
 /// with [`fold_combine`]. Bit-identical to `message_blocks(&concat(parts))`
 /// (same equivalence tests as [`fold_message`]).
 pub fn message_blocks_of(parts: &[&[u8]]) -> alloc::vec::Vec<FieldElem> {
-    assert!(parts.len() <= 8, "message_blocks_of supports at most 8 parts");
+    assert!(
+        parts.len() <= 8,
+        "message_blocks_of supports at most 8 parts"
+    );
     let total: usize = parts.iter().map(|p| p.len()).sum();
     let n = 1 + total.div_ceil(16);
     let mut ends = [0usize; 9];
@@ -463,7 +466,11 @@ pub fn message_blocks_of(parts: &[&[u8]]) -> alloc::vec::Vec<FieldElem> {
         let part = parts[pi - 1];
         let start = lo - ends[pi - 1];
         if hi <= ends[pi] && hi - lo == 16 {
-            out.push(FieldElem::from_be_bytes(part[start..start + 16].try_into().expect("full 16-byte window")));
+            out.push(FieldElem::from_be_bytes(
+                part[start..start + 16]
+                    .try_into()
+                    .expect("full 16-byte window"),
+            ));
         } else {
             let mut blk = [0u8; 16];
             let mut written = 0;

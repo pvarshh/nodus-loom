@@ -12,7 +12,7 @@ use t3s_core::field::FieldElem;
 use t3s_core::mac::{PolyMac, Tag};
 use t3s_transport::FoldPool;
 
-/// Deterministic xorshift — test inputs only.
+/// Deterministic xorshift, test inputs only.
 struct Xs(u64);
 impl Xs {
     fn next(&mut self) -> u128 {
@@ -44,7 +44,11 @@ fn pool_fold_matches_sequential_at_and_across_the_threshold() {
         for workers in [1usize, 2, 3, 4] {
             let pool = FoldPool::new(workers);
             let got = pool.fold(key, Arc::from(blocks.clone().into_boxed_slice()));
-            assert_eq!(got.to_be_bytes(), expect.0, "pool fold diverged: n={n} workers={workers}");
+            assert_eq!(
+                got.to_be_bytes(),
+                expect.0,
+                "pool fold diverged: n={n} workers={workers}"
+            );
         }
     }
 }
