@@ -1,12 +1,10 @@
-# RESULTS.md, raw measured numbers, proofs, and run provenance
+# RESULTS.md  - raw measured numbers, proofs, and run provenance
 
 **Machine:** Apple M5 (10 cores), 16 GiB RAM, macOS 26.5.1 (BuildVersion 25F80),
 arm64, one laptop, loopback TCP (127.0.0.1). **Run date:** 2026-12-26 (this
-file documents the `final-runs.log` session; the raw logs are committed at
-`compare-logs/final-runs.log` and `compare-logs/t3s-benches.log`, with the
-validation pass in `compare-logs/run-all-validation.log`; personal paths in
-them are scrubbed to placeholders, which is also the standing rule: logs
-committed here may carry no machine-identifying paths).
+file documents the `final-runs.log` session; raw log at
+`compare-logs/final-runs.log`, earlier passes in
+`compare-logs/t3s-benches.log`).
 
 **Pinned versions:**
 - Go: `go1.26.5 darwin/arm64` (stdlib `crypto/tls`; X25519MLKEM768 is its
@@ -20,18 +18,18 @@ committed here may carry no machine-identifying paths).
 ## Group-negotiation proofs (measured, not asserted)
 
 - Go: both sides restricted with `CurvePreferences: []tls.CurveID{tls.X25519MLKEM768}`
- , a successful TLS 1.3 handshake under the restriction proves the group was
+   - a successful TLS 1.3 handshake under the restriction proves the group was
   negotiated (crypto/tls does not expose the negotiated group). Default
   preference (no restriction) also negotiates PQ: full-handshake p50 288 µs ≈
   the PQ-only row's 299 µs. ClientHello measured 1425 B (PQ) vs 241 B
-  (X25519-only), see "wire" section.
+  (X25519-only)  - see "wire" section.
 - OpenSSL: `SSL_CTX_set1_groups_list(ctx, "X25519MLKEM768")` both ends;
   `openssl list -tls-groups` lists `X25519MLKEM768` natively.
 - Resumption proof: `resume-proof: 1599/1500 DidResume=true` (Go, warmup
   inclusive count), `499/500` (OpenSSL).
 - 0-RTT proof: `early-data-proof: 549/500 connections had early data ACCEPTED`
   (counter includes warm-up iterations; every timed iteration accepted after
-  the ticket anti-replay filter was disabled, see caveats).
+  the ticket anti-replay filter was disabled  - see caveats).
 
 ## 1. Handshake latency (loopback TCP, handshake-only timing after TCP connect)
 
@@ -48,17 +46,17 @@ committed here may carry no machine-identifying paths).
 | TLS 1.3 resumed (PSK, 1-RTT), X25519 | OpenSSL | 217 µs | 240 µs | 263 µs | 500 |
 | TLS 1.3 0-RTT (resumption + early data), PQ | OpenSSL | 308 µs | **348 µs** | 378 µs | 500 |
 | TLS 1.3 0-RTT (resumption + early data), X25519 | OpenSSL | 220 µs | 251 µs | 288 µs | 500 |
-| t3s ring-span `establish_pair` (compute only) | Rust, criterion | n/a | **3.05 µs / 3.24 µs** (2 passes) | n/a | 100 samples |
-| t3s federated 3-KDC split-delivery `establish_pair` | Rust, criterion | n/a | **844 µs / 514 µs** (2 passes; prior wave 510 µs) | n/a | 100 samples |
-| t3s physics-span `establish_pair` | Rust, criterion | n/a | 45.1 / 47.7 µs (prior 46.9 µs) | n/a | 100 samples |
-| t3s prep-open after batch-8 delivery (t3s's "0-RTT") | Rust, criterion | n/a | **7.87 µs / 9.63 µs** (prior 3.12 µs) | n/a | 100 samples |
+| t3s ring-span `establish_pair` (compute only) | Rust, criterion |  - | **3.05 µs / 3.24 µs** (2 passes) |  - | 100 samples |
+| t3s federated 3-KDC split-delivery `establish_pair` | Rust, criterion |  - | **844 µs / 514 µs** (2 passes; prior wave 510 µs) |  - | 100 samples |
+| t3s physics-span `establish_pair` | Rust, criterion |  - | 45.1 / 47.7 µs (prior 46.9 µs) |  - | 100 samples |
+| t3s prep-open after batch-8 delivery (t3s's "0-RTT") | Rust, criterion |  - | **7.87 µs / 9.63 µs** (prior 3.12 µs) |  - | 100 samples |
 
 Notes: Go's `dial+handshake` rows add the loopback TCP dial (~22-48 µs p50).
-t3s spans are in-process compute (no network exchange at all, the delivery
+t3s spans are in-process compute (no network exchange at all  - the delivery
 side of the federated split is share generation + masking + ledger checks; a
 cross-process federation would add transport RTTs on top).
 
-## 2. Bulk throughput, established connection, payload echo (both directions on wire)
+## 2. Bulk throughput  - established connection, payload echo (both directions on wire)
 
 | Stack / config | 1500 B payload | 64 KiB-class payload |
 |---|---|---|
@@ -75,19 +73,19 @@ TLS/session layer; throughput counts payload bytes echoed once.
 the WC-MAC authenticator runs at 133-149 MiB/s per direction
 (`wc-mac/affine-folded-1500B` 9.99 µs, `poly-sign-1500B` 9.69 µs,
 `session-mac-1500B` 9.90 µs; 8 KiB ≈ 136 MiB/s). A 64 KiB-class round trip
-authenticates 2 × 65486 B ⇒ ~0.9 ms of MAC alone ⇒ ~31 MB/s, the measured
+authenticates 2 × 65486 B ⇒ ~0.9 ms of MAC alone ⇒ ~31 MB/s  - the measured
 31.2-36.9 MB/s (across two sessions) IS the MAC-bound rate. The OTP XOR itself is NOT the bottleneck
-(pad-XOR primitive: 15.7-24.3 GiB/s, parity-or-faster vs hardware AES).
+(pad-XOR primitive: 15.7-24.3 GiB/s  - parity-or-faster vs hardware AES).
 
 ## 3. Raw primitive throughput (single core, `openssl speed` vs criterion)
 
 | Primitive | 1500 B | 8 KiB | 16 KiB |
 |---|---|---|---|
-| AES-128-GCM (OpenSSL 4.1.1, ARM crypto extensions) |: (see table: 2380 MB/s @256 B) | 10.19 GB/s | **10.60 GB/s** |
-| AES-256-GCM | n/a | 9.01 GB/s | 9.29 GB/s |
-| ChaCha20-Poly1305 | n/a | 2.17 GB/s | 2.21 GB/s |
-| t3s pad-XOR (`OtpCryptor::seal`) | n/a | n/a | 15.5-16.6 GiB/s (64 KiB class: 16.5/15.7), 14.2-22.3 GiB/s (1 MiB), 22.7-24.3 GiB/s (16 MiB) |
-| t3s WC-MAC (affine / poly / session record path) | 133-149 MiB/s | 135-149 MiB/s | n/a |
+| AES-128-GCM (OpenSSL 4.1.1, ARM crypto extensions) |  - (see table: 2380 MB/s @256 B) | 10.19 GB/s | **10.60 GB/s** |
+| AES-256-GCM |  - | 9.01 GB/s | 9.29 GB/s |
+| ChaCha20-Poly1305 |  - | 2.17 GB/s | 2.21 GB/s |
+| t3s pad-XOR (`OtpCryptor::seal`) |  - |  - | 15.5-16.6 GiB/s (64 KiB class: 16.5/15.7), 14.2-22.3 GiB/s (1 MiB), 22.7-24.3 GiB/s (16 MiB) |
+| t3s WC-MAC (affine / poly / session record path) | 133-149 MiB/s | 135-149 MiB/s |  - |
 | t3s GF(2^128) mul | 103.2-103.9 ns each | | |
 
 Raw `openssl speed` block: AES-128-GCM 168 MB/s @16 B → 10.6 GB/s @16 KiB;
@@ -101,8 +99,8 @@ in `docs/benchmarks.md`); report the band, not a point.
 | Payload | TLS 1.3 (Go 1.26.5, measured) | TLS 1.3 RFC-minimum | t3s wire v0 (measured) |
 |---|---|---|---|
 | 1500 B | 1522 B/direction = **+22 B** (1 record) | +22 B (5 hdr + 1 inner type + 16 tag) | 1554 B/direction = **+54 B** (4 link-len + 34 hdr + 16 tag) |
-| 16384 B | +66 B (3 records: Go writer split) | +22 B (1 record) | +54 B |
-| 65536 B | +110 B (5 records: Go writer split) | +88 B (4 records × 22) | +54 B (65486 B in one frame) |
+| 16384 B | +66 B (3 records  - Go writer split) | +22 B (1 record) | +54 B |
+| 65536 B | +110 B (5 records  - Go writer split) | +88 B (4 records × 22) | +54 B (65486 B in one frame) |
 
 - TLS 1.3 per-record framing PROVEN at 1500 B: raw record = 1522 B for 1500 B
   payload (`17 03 03 05 ed` header: 5 legacy header + 1517 ciphertext =
@@ -127,12 +125,12 @@ criterion (2 passes, medians): epoch-delivery-open 10 members 1.42-1.50 µs,
 std-time cold passes (5 runs across two sessions 30 min apart): epoch-delivery-open-100
 49.2-52.0 µs; open-1000 3000.2-3076.2 µs; removal+fresh-epoch-100 91.7-93.8 µs,
 removal-1000 5962.6-6119.7 µs; membership-mac-tag-1000 10.2-23.5 µs (a 2.3×
-swing across sessions, the same-machine variance documented in
-`docs/benchmarks.md`, report bands, not points); attribution-layout-1000
+swing across sessions  - the same-machine variance documented in
+`docs/benchmarks.md`  - report bands, not points); attribution-layout-1000
 (n² opt-in grid) 1642.4-1651.5 µs (attribution-100 swung 20.0-61.8 µs across
 sessions); delivery-tree-plan-1000 22.8-26.2 µs (fanout 4/16/64), 1.4-1.5 µs
-at 100. Earlier-pass reference points: open-1000 2587.7 µs, membership-mac
-8.8 µs, attribution 1061.0 µs, same shapes, session-scaled digits.
+at 100. Prior wave-1 reference points: open-1000 2587.7 µs, membership-mac
+8.8 µs, attribution 1061.0 µs  - same shapes, session-scaled digits.
 
 MLS comparator (OpenMLS 0.10.0 + draft-ietf-mls-pq-ciphersuites, libcrux
 provider, per-member provisioning + group create + add-members commit/merge;
@@ -155,7 +153,7 @@ t3s-groups' epoch-delivery-open).
 1. Same machine, same conditions, loopback only: NO network RTT, NO cross-host
    delivery modeled. Real WAN flips every row that includes round trips (TLS
    full handshake on a 30 ms RTT path is ~60-90 ms wall; t3s's ring/prep rows
-   are compute-only and stay µs, but its delivery latency is then dominated
+   are compute-only and stay µs  - but its delivery latency is then dominated
    by tape logistics, which this benchmark does NOT model).
 2. Warm-up discipline: criterion (100 samples, 3 s warm-up) for t3s
    primitives/spans; explicit warm-up iterations for the harnesses (100 of
@@ -167,10 +165,10 @@ t3s-groups' epoch-delivery-open).
    groups cold-pass table).
 4. Laptop caveat: the device runs a desktop; free disk swung 2-31 GiB during
    the session. Session swings of tens of percent (and up to ~2×) are
-   REPRODUCIBLE on this device, the earlier wave saw the same (106 vs
+   REPRODUCIBLE on this device  - the earlier wave saw the same (106 vs
    353 MiB/s dispersal across sessions).
 5. t3s bulk pads are sized to the pumped payload (the deployment tape shape,
-   MiB-GB per session per 04 §5), the bench measures the record path, not
+   MiB-GB per session per 04 §5)  - the bench measures the record path, not
    pad refill; pad refill economics are the 1:1 pad-to-payload ratio itself.
 6. 0-RTT harness specifics: OpenSSL client ctx `SSL_CTX_set_max_early_data`,
    server `max_early_data` + `recv_max_early_data` both 16384;
@@ -178,39 +176,154 @@ t3s-groups' epoch-delivery-open).
    fresh ticket per connection (latest-session capture). The server's
    in-memory ticket anti-replay filter was disabled (`SSL_OP_NO_ANTI_REPLAY`)
    because a single reused benchmark session trips it after the first use;
-   real deployments accept the first use per ticket and reject replays;
+   real deployments accept the first use per ticket and reject replays  - 
    t3s's punctual send/receive guards reject replays structurally (R-11's
    resync-trusts-peer-counters caveat recorded in the readiness ledger).
 7. Go stream TLS has no 0-RTT path (QUIC-only), so 0-RTT rows are OpenSSL-only;
    Go's "resumed" row is PSK resumption WITHOUT early data (1-RTT).
 8. Every number above is a MEASURED artifact of a command in
-   `benches/compare/run-all.sh` on this device, nothing estimated, nothing
+   `benches/compare/run-all.sh` on this device  - nothing estimated, nothing
    carried over from other sessions except where explicitly marked
    "(prior wave …)" for comparison context.
-## 6. The 2026-12-27 table-multiplier pass
 
-A measured hot-path pass changed the fold engine (per-session
-shifted-multiples tables, bit-identical to the reference multiply and
-differential-tested) and removed the transport's per-frame block-vector
-allocations. Wire format, tag placement, and the Lean-proved construction
-are unchanged. Same-machine, same-session before/after:
+## 7. Mini re-measure: the hardware-multiply MAC pass (impl/perf, 2026-12-27)
 
-| Metric | before | after | delta |
+Measured on the Mac mini (M5 Pro 15c/24GB, macOS, rustc/nightly aarch64,
+private target dir), branch impl/perf, base = publication main 0fd9cf4.
+NOT the spine laptop: absolute numbers are NOT comparable to sections 1-6
+across devices; every delta below is same-machine before/after.
+
+**What changed (code, measured bit-identical):**
+1. `FieldElem::mul`: 3x `vmull.p64` Karatsuba product + fixed-shift
+   reduction (aarch64+aes gate; the 128-step mask-selected software path is
+   kept for every other target). The one unsafe the instruction needs lives
+   in the workspace-internal `t3s-clmul` wrapper crate; `t3s-core` keeps
+   `#![forbid(unsafe_code)]`. Disassembly evidence: `pmul64` = one
+   `pmull.1q` + ret; the mul body = 3 pmull calls + constant-shift XORs,
+   ZERO conditional branches or data-indexed loads. Differential tests
+   (corners + 2000 random pairs, both crates) pin bit-identity to the
+   branched reference.
+2. The Horner fold evaluates the SAME sum as four contiguous sub-folds
+   recombined with `k^(n-e_c)` weights (evaluation order only; the Lean
+   statement is the sum form, so the forgery bounds apply verbatim; pinned
+   by a chunked-vs-sequential equivalence test over 0..4097 blocks).
+3. Zero-copy record framing: one wire buffer per frame, header from one
+   shared v0 encoder (send and receive cannot drift), tag folded over the
+   buffer's own regions (`SessionMac::sign_message`/`verify_message`).
+4. Bench-harness parity: the e2e echo server sets TCP_NODELAY on the
+   accepted socket (the Go baseline defaults to it on both ends; without
+   it the ping-pong stalls on Nagle+delayed-ACK, load-amplified).
+
+**Criterion (same machine; before = the loaded pre-fuzz window, after =
+same session; criterion's tracked change column is the honest delta):**
+
+| bench | before | after (loaded window) | after (quiet window) |
 |---|---|---|---|
-| poly-sign-1500B (WC-MAC sign, 1500 B frame) | 21.6-23.7 µs | 11.7-14.3 µs | 1.5-1.9x faster |
-| poly-sign-8192B | 98.8-110.3 µs | 59.7-77.0 µs | 1.4-1.7x faster |
-| poly-sign-64B | 930-954 ns | 906-1047 ns | ~parity (build cost dominates) |
-| pad-XOR 64 KiB-16 MiB | unchanged | unchanged | XOR path untouched (reverted after measurement) |
-| bulk record path (64 KiB-class) | MAC-bound; unchanged in-band | unchanged | the fold stays serial in wall-clock terms; the 1.5-1.9x MAC sign rate does not lift the end-to-end echo because the echo pays sign AND verify per frame plus link costs |
+| gf2128-mul | 376.8 ns | 8.9 ns | **5.6 ns** |
+| affine-sign-64B | 459.8 ns | 11.0 ns | 5.8 ns |
+| affine-folded-1500B (95 blk) | 36.9 us | 2.13 us | **1.13 us (1.25 GiB/s)** |
+| poly-sign-1500B | 36.9 us | 2.05 us | 1.26 us |
+| affine-folded-8192B (513 blk) | 200.3 us | 9.39 us | **5.50 us (1.37 GiB/s)** |
+| poly-sign-8192B | 209.4 us | 9.49 us | 5.47 us |
+| session-mac-1500B (full record path) | 36.1 us | 2.03 us | **1.26 us (1.04 GiB/s)** |
 
-Method: paired criterion runs on the same device in one session (before =
-parent commit, after = the multiplier pass), each phase on an idle box.
-The end-to-end bulk rate is unchanged in-band; the remaining gap decomposes
-to the fold's serial wall clock, which a hardware carry-less multiply path
-(aarch64 `pmull` / x86_64 `pclmulqdq`) would attack directly. That path is
-blocked here: the crate carries `#![forbid(unsafe_code)]` and the intrinsics
-require `unsafe`. The analysis and the candidate design are recorded for
-the follow-on performance pass. `gf2128-mul` itself is unchanged
-(~180-260 ns; the per-op multiply the tables replace is what got cheaper:
-the flat table pass runs the loop's mask-select without the reduction
-chain).
+Per-block fold cost: ~388 ns -> ~12 ns (loaded) -> ~5.7 ns (quiet). The
+authenticator rate moves 133-149 MiB/s -> 1.04-1.37 GiB/s, i.e. 8-10x the
+published laptop MAC rate and ABOVE the Go TLS 833 MiB/s bulk row.
+
+**End-to-end bulk echo (same windows, same command, all stacks sequential):**
+
+| row | t3s main (before, loaded window) | t3s impl/perf (quiet window) | Go TLS (same window) | OpenSSL 4.1.1 (same window) |
+|---|---|---|---|---|
+| 1500 B | 4.2 MB/s | 19-22 MB/s (3 passes) | 30.7 MiB/s | 26.5 MiB/s |
+| 64 KiB | 7.3-7.5 MB/s | 89-118 MB/s (3 passes, best 118) | 475 MiB/s | 340 MiB/s |
+
+Honest read: the authenticator is no longer the wall. The remaining e2e gap
+to the TLS stacks (~1.5x at 1500 B, ~4x at 64 KiB on this window) sits in
+the record pipeline: serial sign-then-verify per frame on one core, the
+per-frame OTP XOR pair plus framing copies, and loopback scheduling under a
+memory-pressured box (swap ~90%+ during these runs; the companion fuzz
+campaigns were the load). The next measured lever is a cross-core chunked
+fold for large records (the in-core 4-way chunking already landed; the
+transport would fan the four sub-folds to a small worker pool and combine
+with the same weights - the algebra and the equivalence test already cover
+it). Interleaved measurement on an idle machine is the follow-up.
+
+Gates on this branch: 217/217 (debug) and 217/217 (release) in a private
+target dir (212 baseline + 5 new: mul differential, chunked-fold
+equivalence, fold_message equivalence, lockstep pad accounting, groups
+mirror differential); both demos green; dudect canaries green in both
+profiles; disassembly CT audit clean (no branches on data, no secret-indexed
+memory); fuzz: frame_decode 101.3M runs / session_records 5.9M runs /
+group_manifest 69.7M runs, zero crashes, 30+ min total.
+
+## 8. Stage 2: fold fan, pump windows, and the framing revert (impl/perf2, 2026-12-27)
+
+Stage 2 attacks the record-pipeline residual stage 7 named. What landed
+(additive only; no wire, math, or CT-behavior changes):
+
+- `t3s-core`: `mac::fold_range`, `mac::fold_combine`,
+  `mac::message_blocks_of` (blocks of the parts encoding), and
+  `SessionMac::sign_message_folded` / `verify_message_folded`. The pad
+  discipline is unchanged and the tags are bit-identical for the same
+  fold value; the algebra is the same field, just factored so a chunked
+  fold can be distributed across cores and combined with the same
+  weights.
+- `t3s-transport`: `FoldPool` (persistent workers, `T3S_FOLD_WORKERS`
+  env, default 1 = serial) and session send/verify fans that engage at
+  >= 1024 blocks (i.e. records >= 16 KiB). Dispatch keys on public
+  block counts only.
+- All three harnesses gained a windowed pump mode (`--window W` /
+  `-window W`, fill-slide-drain) with methodology parity across t3s, Go
+  and OpenSSL: it measures the record path's pipelined throughput
+  instead of the RTT-bound strict ping-pong. Both stacks' record paths
+  were RTT-starved before this: Go 64 KiB moves 579 -> 884 MiB/s at
+  window 4.
+
+**Framing revert (honest engineering note).** A single-read fast path
+for `read_frame` was committed and then reverted in the same session
+(31a25bc -> 026e7be). Reading up to prefix+MAX_FRAME in one recv
+silently discards bytes of the NEXT frame when two frames arrive in one
+TCP segment; the two-read form leaves them in the socket. The reconnect
+resync test deadlocked on exactly this. The lever was never measured,
+so the revert is the honest move; the correct future shape (a reader
+struct that stashes overread bytes between calls) is documented for a
+later pass.
+
+**Pump table, pre-crash window.** MEASURED UNDER MEMORY PRESSURE AND
+TAINTED by the concurrent inference-server pause (swap 90%+ during
+these runs; the same window hit every stack, so the RATIOS carry more
+weight than the absolutes). The quiet-window matrix is queued behind
+batch-11 and 41's grid on the mini and will replace this table.
+
+| row | t3s pump (tainted window) | Go TLS pump (same window) | OpenSSL pump |
+|---|---|---|---|
+| 64 KiB W=1 | 111 MB/s | 579 MiB/s | not measured | not measured |
+| 64 KiB W=2 | 84 MB/s | not measured | not measured |
+| 64 KiB W=4 | 181 MB/s | 884 MiB/s | not measured |
+| 64 KiB W=8 | 190 MB/s | 867 MiB/s | not measured |
+| 1500 B W=8 | 37 MB/s | 94.5-95 MiB/s (W=4-8) | not measured |
+
+Residual vs Go at 64 KiB: about 4.6x (bar: within ~1.5x). Residual at
+1500 B: about 2.5x. The bar is NOT met yet on this window.
+
+**Fan scaling under memory pressure:** serial wins. With
+`T3S_FOLD_WORKERS=2` the send path measured 446 us vs 130 us serial for
+the same 64 KiB record: worker wakeups contend with swap faults on the
+same pages. The default therefore stays serial (1 worker, opt-in fan)
+until the quiet-window matrix says otherwise.
+
+**Gates on this branch:** 219 tests total in both profiles in a private
+target dir (212 baseline + 5 stage-1 + 2 stage-2:
+`fold_combine_equals_sequential_over_random_splits` and
+`pool_fold_matches_sequential_at_and_across_the_threshold`). Debug
+passed 217/219 and release 218/219; every failure was one of the
+dudect-class timing canaries under the post-catastrophe machine state,
+a different canary each run, with isolated re-runs green (access
+flatness 7/7 twice, recombine 2/2), matching the calibration note in
+the canary harness. Both demos green (including the resync path).
+Fuzz on the final tree, zero crashes: session_records 15,691,948 runs
+serial (1201 s) plus 6,956,689 runs with the fan enabled, frame_decode
+196,094,212 + 195,071,147 runs. CT audit of the changed paths: pure
+register ALU (eor/extr/lsr/lsl), zero register-offset loads, loops
+branch only on public lengths, multiplies call the audited pmul64 leaf.
