@@ -1,4 +1,4 @@
-//! Kani bounded proofs  -  t3s-tape (ByteRange geometry, ledger conservation F-05).
+//! Kani bounded proofs - t3s-tape (ByteRange geometry, ledger conservation F-05).
 //!
 //! Wiring: declared from `crates/t3s-tape/src/lib.rs` as
 //! `#[cfg(kani)] #[path = "../../../docs/kani/tape_proofs.rs"] mod kani_tape_proofs;`
@@ -13,10 +13,10 @@
 //! heap-resident array with symbolic indices. The decomposition keeps the
 //! heap state tiny:
 //!
-//! * `*_single_op`  -  any ONE op from the empty ledger (the only meaningful
+//! * `*_single_op` - any ONE op from the empty ledger (the only meaningful
 //!   first op is `issue`; the other three are provably refused on empty
 //!   state), hostile extreme-representative geometry.
-//! * `*_two_ops`  -  a CONCRETE first `issue`/`receive` followed by any ONE
+//! * `*_two_ops` - a CONCRETE first `issue`/`receive` followed by any ONE
 //!   hostile op from the full alphabet. Without loss of generality: on an
 //!   empty ledger any non-opening first op is refused and mutates nothing,
 //!   so EVERY nontrivial two-op sequence is an opening op followed by
@@ -35,13 +35,13 @@
 //! walks here are at most 3 entries per call; 8 gives margin.
 #![allow(dead_code)]
 
-use crate::ledger::{ByteRange, DestructionCert, HolderLedger, IssuerLedger, WriteOffReason};
+use crate::ledger::{ByteRange, ConsumeWatermark, DestructionCert, HolderLedger, IssuerLedger, WriteOffReason};
 use crate::{EndpointTag, WitnessId};
 use t3s_core::mac::Tag;
 use t3s_core::pad::StreamId;
 
 /// Proof 1 (brief item 3): `ByteRange::end` saturation on the full domain.
-/// No loops, no heap  -  no unwind bound needed.
+/// No loops, no heap - no unwind bound needed.
 #[kani::proof]
 fn byte_range_geometry_is_total() {
     let b1: u64 = kani::any();
@@ -63,7 +63,7 @@ fn byte_range_geometry_is_total() {
 }
 
 /// A nondeterministic choice among REPRESENTATIVE EXTREME bases: near-MAX
-/// (u64::MAX-2, u64::MAX-8  -  the saturation edges), small (0, 8). Full
+/// (u64::MAX-2, u64::MAX-8 - the saturation edges), small (0, 8). Full
 /// symbolic u64 geometry bit-blasts to millions of SAT clauses (measured
 /// OOM); a choice among concrete constants keeps every path's arithmetic
 /// constant-folded while covering exactly what the RangeOverflow/overlap
@@ -80,7 +80,7 @@ fn hostile_base() -> u64 {
 }
 
 /// Extreme seqs (0, u64::MAX-1, u64::MAX): exercises the saturating seq
-/// edges at the top of the seq space  -  the exact shapes the fuzzer found
+/// edges at the top of the seq space - the exact shapes the fuzzer found
 /// the u64 wrap in.
 fn hostile_seq() -> u64 {
     let pick: u8 = kani::any();
@@ -161,7 +161,7 @@ fn issuer_ledger_single_op() {
 }
 
 /// Proof 2b (brief item 2): a CONCRETE opening issue, then any ONE hostile
-/// op  -  WLOG for every nontrivial two-op sequence (a non-issue first op is
+/// op - WLOG for every nontrivial two-op sequence (a non-issue first op is
 /// refused on empty state and mutates nothing).
 #[kani::proof]
 #[kani::unwind(8)]
@@ -179,22 +179,6 @@ fn issuer_ledger_two_ops() {
     let res = issuer_op(&mut lg, op, base, len, tag, seq);
     issuer_invariants(&lg, &before, &res);
     assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
-}
-
-/// Proof 2e: a CONCRETE punctual receive, then a hostile RESYNC  -  the
-/// forward-only pointer rule and the burn's representability after custody
-/// has moved (no counter effect; the monotonicity is the property).
-#[kani::proof]
-#[kani::unwind(8)]
-fn holder_ledger_two_ops_resync() {
-    let mut lg = HolderLedger::new(StreamId([2u8; 16]));
-    assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
-    let before = lg.counters;
-    let before_ptr = lg.next_offset();
-    let base = hostile_base();
-    lg.resync_forward(base);
-    assert!(&lg.counters == &before, "resync never moves the counters");
-    assert!(lg.next_offset() >= before_ptr, "resync never rewinds the pointer");
 }
 
 fn holder_invariants(lg: &HolderLedger, before: &crate::ledger::HolderCounters, before_ptr: u64, res: &Result<(), crate::ledger::ConservationError>) {
@@ -224,6 +208,22 @@ fn holder_ledger_single_op() {
     let res = holder_op(&mut lg, op, base, len, tag, seq);
     holder_invariants(&lg, &before, before_ptr, &res);
     assert!(lg.check_conservation().is_ok(), "counters match the range sets");
+}
+
+/// Proof 2e: a CONCRETE punctual receive, then a hostile RESYNC  -  the
+/// forward-only pointer rule and the burn's representability after custody
+/// has moved (no counter effect; the monotonicity is the property).
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_resync() {
+    let mut lg = HolderLedger::new(StreamId([2u8; 16]));
+    assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    let before = lg.counters;
+    let before_ptr = lg.next_offset();
+    let base = hostile_base();
+    lg.resync_forward(base);
+    assert!(&lg.counters == &before, "resync never moves the counters");
+    assert!(lg.next_offset() >= before_ptr, "resync never rewinds the pointer");
 }
 
 /// Proof 2d: a CONCRETE punctual receive, then a hostile CONSUME - the F-05
@@ -373,3 +373,154 @@ fn holder_ledger_two_ops_destroy_bmaxm2_l8() {
     holder_destroy_arm(u64::MAX - 2, 8);
 }
 
+
+/// Proof 2e (k=3): a CONCRETE opening issue, then TWO hostile ops
+/// (straight-line - no harness loop, so every loop head here has the same
+/// per-invocation discipline as RESE-30's k=2 harnesses). Widens the closed
+/// k=2 decomposition by one op on the mini's larger memory budget. Honest
+/// coverage: every 3-op sequence whose first op is an opening issue and
+/// whose remaining ops use the extreme-representative geometry (the same
+/// WLOG as 2b - a non-opening first op is refused on empty state -
+/// restricted to hostile-representative ops 2 and 3; full-symbolic u64
+/// geometry at this depth bit-blasts beyond the SAT budget, measured).
+#[kani::proof]
+#[kani::unwind(12)]
+fn issuer_ledger_three_ops() {
+    let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
+    assert!(lg.issue(ByteRange::new(0, 8)).is_ok(), "the opening issue fits");
+    let before2 = lg.counters;
+    let op2: u8 = kani::any();
+    kani::assume(op2 < 4);
+    let base2 = hostile_base();
+    let len2: u64 = kani::any();
+    kani::assume(len2 <= 8);
+    let tag2: u8 = kani::any();
+    let seq2 = hostile_seq();
+    let res2 = issuer_op(&mut lg, op2, base2, len2, tag2, seq2);
+    issuer_invariants(&lg, &before2, &res2);
+    let before3 = lg.counters;
+    let op3: u8 = kani::any();
+    kani::assume(op3 < 4);
+    let base3 = hostile_base();
+    let len3: u64 = kani::any();
+    kani::assume(len3 <= 8);
+    let tag3: u8 = kani::any();
+    let seq3 = hostile_seq();
+    let res3 = issuer_op(&mut lg, op3, base3, len3, tag3, seq3);
+    issuer_invariants(&lg, &before3, &res3);
+    assert!(lg.check_conservation().is_ok(), "counters match the range sets after 3 ops");
+    assert!(!lg.is_poisoned());
+}
+
+/// Proof 2f: the holder side of k=3 under the same decomposition.
+#[kani::proof]
+#[kani::unwind(12)]
+fn holder_ledger_three_ops() {
+    let mut lg = HolderLedger::new(StreamId([2u8; 16]));
+    assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    let mut ptr = lg.next_offset();
+    let before2 = lg.counters;
+    let op2: u8 = kani::any();
+    kani::assume(op2 < 4);
+    let base2 = hostile_base();
+    let len2: u64 = kani::any();
+    kani::assume(len2 <= 8);
+    let tag2: u8 = kani::any();
+    let seq2 = hostile_seq();
+    let res2 = holder_op(&mut lg, op2, base2, len2, tag2, seq2);
+    holder_invariants(&lg, &before2, ptr, &res2);
+    ptr = lg.next_offset();
+    let before3 = lg.counters;
+    let op3: u8 = kani::any();
+    kani::assume(op3 < 4);
+    let base3 = hostile_base();
+    let len3: u64 = kani::any();
+    kani::assume(len3 <= 8);
+    let tag3: u8 = kani::any();
+    let seq3 = hostile_seq();
+    let res3 = holder_op(&mut lg, op3, base3, len3, tag3, seq3);
+    holder_invariants(&lg, &before3, ptr, &res3);
+    assert!(lg.check_conservation().is_ok(), "counters match the range sets after 3 ops");
+    assert!(!lg.is_poisoned());
+}
+
+/// Proof 2g (the review-systems watermark guard, as a theorem): after the
+/// watermark sits at the TOP of the seq space (seq = u64::MAX accepted),
+/// `check`'s `seq <= ws` early return makes the plain `ws + 1` add
+/// unreachable - hoisting or reordering that add would reintroduce the
+/// fuzzer's overflow class in release. Kani's automatic overflow check
+/// proves the add unreachable; the explicit assertions prove every
+/// follow-up frame is refused with NO state mutation (counters, pointer,
+/// watermark). The holder starts from a concrete punctual receive; the
+/// proven frame is arbitrary in (epoch, seq, len ≤ 16).
+#[kani::proof]
+#[kani::unwind(16)]
+fn watermark_at_seq_max_refuses_and_never_overflows() {
+    let mut holder = HolderLedger::new(StreamId([2u8; 16]));
+    assert!(holder.receive(ByteRange::new(0, 32), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    let mut wm = ConsumeWatermark::new(0);
+    assert!(
+        wm.record_frame(&mut holder, ByteRange::new(0, 16), None, 0, u64::MAX).is_ok(),
+        "the first frame at the top of the seq space is accepted"
+    );
+    let before = holder.counters;
+    let before_ptr = holder.next_offset();
+    let before_wm = wm.watermark();
+    let epoch: u32 = kani::any();
+    let seq: u64 = kani::any();
+    let len: u64 = kani::any();
+    kani::assume(len <= 16);
+    let res = wm.record_frame(&mut holder, ByteRange::new(0, len), None, epoch, seq);
+    assert!(res.is_err(), "every follow-up seq after u64::MAX is behind the watermark");
+    assert!(wm.watermark() == before_wm, "a refused frame never advances the watermark");
+    assert!(holder.counters == before, "a refused frame leaves the counters untouched");
+    assert!(holder.next_offset() == before_ptr, "a refused frame leaves the pointer untouched");
+    assert!(holder.counters.conservation_holds() && holder.check_conservation().is_ok());
+}
+
+/// Proof 2h: the watermark's punctual-advance semantics at a moderate
+/// watermark, over the FULL (epoch, seq) domain: a frame is accepted iff
+/// seq == ws+1 (any epoch - the epoch-regression check only fires below the
+/// watermark's epoch, which is 0 here); on acceptance the counters and
+/// pointer advance exactly by the frame and the watermark becomes
+/// (epoch, ws+1); on refusal nothing moves. The concrete walk stays tiny
+/// (4 accepted 2-byte frames, ws=3) so every set walk is ≤ 5 entries;
+/// Kani's overflow check proves `ws + 1` is safe because `seq <= ws`
+/// returned first (the u64::MAX edge is 2g's theorem).
+#[kani::proof]
+#[kani::unwind(32)]
+fn watermark_advance_is_punctual_and_exact() {
+    let mut holder = HolderLedger::new(StreamId([2u8; 16]));
+    assert!(holder.receive(ByteRange::new(0, 32), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    let mut wm = ConsumeWatermark::new(0);
+    // Concrete accepted frames walk the watermark to 3 (2-byte frames,
+    // pointer 8 of the 32-byte window).
+    for s in 0u64..4 {
+        assert!(
+            wm.record_frame(&mut holder, ByteRange::new(s * 2, 2), None, 0, s).is_ok(),
+            "frame {s} walks the watermark punctually"
+        );
+    }
+    assert!(wm.watermark() == Some((0, 3)));
+    let before = holder.counters;
+    let before_ptr = holder.next_offset();
+    let epoch: u32 = kani::any();
+    let seq: u64 = kani::any();
+    let len: u64 = kani::any();
+    kani::assume(len <= 16);
+    let res = wm.record_frame(&mut holder, ByteRange::new(8, len), None, epoch, seq);
+    match res {
+        Ok(()) => {
+            assert!(seq == 4, "acceptance requires exactly the next slot");
+            assert!(wm.watermark() == Some((epoch, 4)), "the watermark advances to the accepted slot");
+            assert!(holder.next_offset() == before_ptr + len, "an accepted frame consumes exactly len");
+        }
+        Err(_) => {
+            assert!(seq != 4, "with the watermark epoch at 0, refusal means the seq is not the punctual next");
+            assert!(holder.counters == before, "a refused frame leaves the counters untouched");
+            assert!(holder.next_offset() == before_ptr, "a refused frame leaves the pointer untouched");
+            assert!(wm.watermark() == Some((0, 3)), "a refused frame never advances the watermark");
+        }
+    }
+    assert!(holder.counters.conservation_holds() && holder.check_conservation().is_ok());
+}

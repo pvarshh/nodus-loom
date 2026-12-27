@@ -856,7 +856,7 @@ pub fn opposite(d: t3s_core::mac::Direction) -> t3s_core::mac::Direction {
     }
 }
 
-// Kani bounded proofs for finish_blocks (harness source in docs/kani/;
+// Kani bounded proofs for the FINISH wiring (harness source in docs/kani/;
 // see docs/kani-report.md). Declared inside module `kdc` so the private
 // finish_blocks is reachable via super. cfg(kani): compiled only by `cargo kani`.
 #[cfg(kani)]
