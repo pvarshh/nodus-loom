@@ -91,49 +91,16 @@ fn write_all_vectored<'a>(stream: &mut impl ReadWrite, bufs: &'a mut &'a mut [Io
 }
 
 /// Read one length-prefixed frame.
-///
-/// One syscall in the common case: a single read into a stack buffer of the
-/// maximum frame shape (4-byte prefix + body) catches frames that arrived
-/// as one segment (the vectored write's normal case on loopback); the
-/// prefix is parsed from the head, the body copied out, and any shortfall
-/// (a frame split across segments) is drained with read_exact as before.
-/// Bytes and blocking semantics are identical to the two-read form; the
-/// second syscall only disappears when the whole frame is already there.
 pub fn read_frame(stream: &mut impl ReadWrite) -> Result<Vec<u8>, LinkError> {
-    let mut head = [0u8; 4 + MAX_FRAME];
-    let got = loop {
-        match stream.read(&mut head) {
-            Ok(0) => return Err(LinkError::Closed),
-            Ok(n) => break n,
-            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
-            Err(e) => return Err(e.into()),
-        }
-    };
-    if got < 4 {
-        // Short first read: fall back to the two-read form for the prefix.
-        let mut len_buf = [0u8; 4];
-        len_buf[..got].copy_from_slice(&head[..got]);
-        stream.read_exact(&mut len_buf[got..])?;
-        let len = u32::from_le_bytes(len_buf) as usize;
-        if len > MAX_FRAME {
-            return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
-        }
-        let mut buf = vec![0u8; len];
-        stream.read_exact(&mut buf)?;
-        Ok(buf)
-    } else {
-        let len = u32::from_le_bytes(head[..4].try_into().expect("4-byte prefix")) as usize;
-        if len > MAX_FRAME {
-            return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
-        }
-        if got >= 4 + len {
-            return Ok(head[4..4 + len].to_vec());
-        }
-        let mut buf = head[4..got].to_vec();
-        buf.resize(len, 0);
-        stream.read_exact(&mut buf[got - 4..])?;
-        Ok(buf)
+    let mut len_buf = [0u8; 4];
+    stream.read_exact(&mut len_buf)?;
+    let len = u32::from_le_bytes(len_buf) as usize;
+    if len > MAX_FRAME {
+        return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
     }
+    let mut buf = vec![0u8; len];
+    stream.read_exact(&mut buf)?;
+    Ok(buf)
 }
 
 /// The read+write capability the framing needs (TcpStream implements both).
