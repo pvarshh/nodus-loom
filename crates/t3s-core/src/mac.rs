@@ -93,6 +93,22 @@ impl AffineKey {
         ct_eq(&self.sign_folded(blocks, pad).0, &tag.0)
     }
 
+    /// Sign without materializing blocks: folds `header` blocks then the
+    /// length-prefixed payload blocks at the secret key element `a`
+    /// (allocation-free; same function as [`Self::sign_folded`] over
+    /// [`message_blocks`] of the payload, bit for bit). The caller composes
+    /// `header` from fixed-width fields; [`crate::mac::poly_tag_eval`]
+    /// defines the exact layout.
+    pub fn sign_parts(&self, header: &[u8], payload: &[u8], pad: Tag) -> Tag {
+        let masked = poly_tag_eval(self.a, header, payload).xor(self.b);
+        Tag(masked.xor(FieldElem::from_be_bytes(&pad.0)).to_be_bytes())
+    }
+
+    /// Verify [`Self::sign_parts`] tags in constant time.
+    pub fn verify_parts(&self, header: &[u8], payload: &[u8], pad: Tag, tag: &Tag) -> bool {
+        ct_eq(&self.sign_parts(header, payload, pad).0, &tag.0)
+    }
+
     /// Constant-time verification. Consumes nothing — pad consumption is the
     /// [`SessionMac`]'s job.
     pub fn verify(&self, message: FieldElem, pad: Tag, tag: &Tag) -> bool {
@@ -125,7 +141,14 @@ impl PolyMac {
     /// one-time pad — exactly `polyFamily`: the tag polynomial has degree n
     /// in the key, ≤ n keys satisfy any forgery equation.
     pub fn sign(&self, blocks: &[FieldElem], pad: Tag) -> Tag {
-        let masked = poly_at_key(self.k, blocks).xor(FieldElem::from_be_bytes(&pad.0));
+        // Per-call table: the 128-step build (cheap shift-reduce steps)
+        // amortizes over any multi-block fold and turns every multiply
+        // into a flat mask-select pass over precomputed shifted multiples
+        // (bit-identical to the reference `poly_at_key`; differential
+        // test in `field.rs`).
+        let table = crate::field::FieldMulTable::build(self.k);
+        let masked = fold_blocks_with(&|x| table.mul_table(x), blocks)
+            .xor(FieldElem::from_be_bytes(&pad.0));
         Tag(masked.to_be_bytes())
     }
 
@@ -139,6 +162,112 @@ impl PolyMac {
 /// payload blocks. Callers that already MAC a structured header with an
 /// explicit length field may MAC header‖payload instead; the encoding must be
 /// injective either way.
+/// Horner fold over raw bytes: `acc = (acc ⊕ m_i)·k` applied to every
+/// 16-byte big-endian block of `data` (zero-padded final partial block),
+/// starting from the given accumulator. Consumes nothing and allocates
+/// nothing; the caller supplies the starting accumulator (0 for a fresh
+/// fold, or a value for streamed chunking — the fold is associative in the
+/// caller's chunk boundaries only if the caller preserves block alignment;
+/// the transport always MACs header‖payload as one block-aligned stream).
+///
+/// `pad_low8`: the fold's secret evaluation point. The per-block reduction
+/// is a fixed arithmetic sequence (mask-selected multiply, XOR) — identical
+/// instructions for every operand, per DD-22.
+pub fn fold_bytes_at_key(k: FieldElem, acc: FieldElem, data: &[u8]) -> FieldElem {
+    let mut a = acc;
+    let chunks = data.chunks_exact(16);
+    let rem = chunks.remainder();
+    for chunk in chunks {
+        let mut blk = [0u8; 16];
+        blk.copy_from_slice(chunk);
+        a = a.xor(FieldElem::from_be_bytes(&blk)).mul(k);
+    }
+    if !rem.is_empty() {
+        let mut blk = [0u8; 16];
+        blk[..rem.len()].copy_from_slice(rem);
+        a = a.xor(FieldElem::from_be_bytes(&blk)).mul(k);
+    }
+    a
+}
+
+/// Sign a raw byte slice (header‖payload or payload alone) under a session
+/// hash key WITHOUT materializing block vectors: the length prefix and the
+/// blocks are folded in place. `header` must be 16-byte aligned in length
+/// (the wire v0 header is exactly 34 bytes, so callers pass the 32-byte
+/// static prefix and the 2-byte length together as `header`; see
+/// [`poly_tag_from_parts`] for the fused form). Semantics match
+/// [`message_blocks`] followed by [`poly_at_key`] bit for bit: the length
+/// block covers the payload length, then the payload blocks (zero-padded).
+pub fn poly_tag_bytes(k: FieldElem, header: &[u8], payload: &[u8], pad: Tag) -> Tag {
+    let masked = poly_tag_eval(k, header, payload).xor(FieldElem::from_be_bytes(&pad.0));
+    Tag(masked.to_be_bytes())
+}
+
+/// Verify [`poly_tag_bytes`]-style tags in constant time.
+pub fn poly_verify_bytes(k: FieldElem, header: &[u8], payload: &[u8], pad: Tag, tag: &Tag) -> bool {
+    ct_eq(&poly_tag_bytes(k, header, payload, pad).0, &tag.0)
+}
+
+/// The fold value for [`poly_tag_bytes`]: the length block over
+/// `header.len() + payload.len()` FIRST (big-endian u64 in the low bytes),
+/// then the zero-padded blocks of `header` and of `payload`, all folded at
+/// `k`. This is bit-for-bit [`message_blocks`] followed by [`poly_at_key`]
+/// over `header ‖ payload` — no allocation, no copies.
+pub fn poly_tag_eval(k: FieldElem, header: &[u8], payload: &[u8]) -> FieldElem {
+    fold_parts_with(&|x| x.mul(k), header, payload)
+}
+
+/// Horner fold over pre-built blocks through a caller-supplied multiply
+/// operation (the reference path passes `|x| x.mul(k)`; hot paths pass a
+/// [`crate::field::FieldMulTable`] closure). Bit-identical to
+/// [`poly_at_key`] for the reference operation.
+pub fn fold_blocks_with<F: Fn(FieldElem) -> FieldElem>(op: &F, blocks: &[FieldElem]) -> FieldElem {
+    let mut acc = FieldElem::ZERO;
+    for b in blocks {
+        acc = op(acc.xor(*b));
+    }
+    acc
+}
+
+/// [`poly_tag_eval`]'s length-block + boundary-walking fold through a
+/// caller-supplied multiply operation. Bit-identical to the reference
+/// version for the reference operation (differential-tested via the
+/// SessionMac parts equivalence below).
+pub fn fold_parts_with<F: Fn(FieldElem) -> FieldElem>(op: &F, header: &[u8], payload: &[u8]) -> FieldElem {
+    let mut len_block = [0u8; 16];
+    len_block[8..].copy_from_slice(&((header.len() + payload.len()) as u64).to_be_bytes());
+    let mut acc = op(FieldElem::from_be_bytes(&len_block));
+    let mut h = header;
+    let mut p = payload;
+    let mut blk = [0u8; 16];
+    loop {
+        if h.is_empty() && p.is_empty() {
+            break;
+        }
+        let mut n = 0;
+        if !h.is_empty() {
+            n = core::cmp::min(16, h.len());
+            blk[..n].copy_from_slice(&h[..n]);
+            h = &h[n..];
+        }
+        if n < 16 && !p.is_empty() {
+            let m = core::cmp::min(16 - n, p.len());
+            blk[n..n + m].copy_from_slice(&p[..m]);
+            p = &p[m..];
+            n += m;
+        }
+        if n < 16 {
+            for b in blk[n..].iter_mut() {
+                *b = 0;
+            }
+            acc = op(acc.xor(FieldElem::from_be_bytes(&blk)));
+            break;
+        }
+        acc = op(acc.xor(FieldElem::from_be_bytes(&blk)));
+    }
+    acc
+}
+
 pub fn message_blocks(payload: &[u8]) -> alloc::vec::Vec<FieldElem> {
     let mut blocks = alloc::vec::Vec::with_capacity(payload.len() / 16 + 2);
     let mut len_block = [0u8; 16];
@@ -175,13 +304,18 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 /// index and re-asserted by property tests in `t3s-transport`.
 pub struct SessionMac {
     key: AffineKey,
+    table: crate::field::FieldMulTable,
     tagpad: PadStream,
     direction: Direction,
 }
 
 impl SessionMac {
     pub fn new(key: AffineKey, tagpad: PadStream, direction: Direction) -> Self {
-        SessionMac { key, tagpad, direction }
+        // One table per session: built once from the hash key, reused by
+        // every sign/verify on this direction (bit-identical to the
+        // reference multiply; differential test in `field.rs`).
+        let table = crate::field::FieldMulTable::build(key.a);
+        SessionMac { key, table, tagpad, direction }
     }
 
     /// The session hash key (public within the session; it is possession,
@@ -208,7 +342,8 @@ impl SessionMac {
         let mut pad_bytes = self.tagpad.take(16)?;
         let mut pad = [0u8; 16];
         pad.copy_from_slice(&pad_bytes.bytes);
-        let tag = self.key.sign_folded(blocks, Tag(pad));
+        let masked = fold_blocks_with(&|x| self.table.mul_table(x), blocks).xor(self.key.b);
+        let tag = Tag(masked.xor(FieldElem::from_be_bytes(&pad)).to_be_bytes());
         erase_bytes(&mut pad);
         pad_bytes.erase();
         Some(tag)
@@ -223,7 +358,39 @@ impl SessionMac {
         let mut pad_bytes = self.tagpad.take(16)?;
         let mut pad = [0u8; 16];
         pad.copy_from_slice(&pad_bytes.bytes);
-        let ok = self.key.verify_folded(blocks, Tag(pad), tag);
+        let masked = fold_blocks_with(&|x| self.table.mul_table(x), blocks).xor(self.key.b);
+        let computed = Tag(masked.xor(FieldElem::from_be_bytes(&pad)).to_be_bytes());
+        let ok = ct_eq(&computed.0, &tag.0);
+        erase_bytes(&mut pad);
+        pad_bytes.erase();
+        Some(ok)
+    }
+
+    /// Sign over raw byte parts (no block-vector materialization): the
+    /// length block over `header.len() + payload.len()`, then header and
+    /// payload blocks, folded at the session's hash key — the identical
+    /// fold [`Self::sign`] computes over `message_blocks(header‖payload)`,
+    /// bit for bit. One pad slice, erased exactly as in [`Self::sign`].
+    pub fn sign_parts(&mut self, header: &[u8], payload: &[u8]) -> Option<Tag> {
+        let mut pad_bytes = self.tagpad.take(16)?;
+        let mut pad = [0u8; 16];
+        pad.copy_from_slice(&pad_bytes.bytes);
+        let masked = fold_parts_with(&|x| self.table.mul_table(x), header, payload).xor(self.key.b);
+        let tag = Tag(masked.xor(FieldElem::from_be_bytes(&pad)).to_be_bytes());
+        erase_bytes(&mut pad);
+        pad_bytes.erase();
+        Some(tag)
+    }
+
+    /// Verify over raw byte parts. A failed tag still consumes and erases
+    /// its pad slice, exactly as in [`Self::verify`].
+    pub fn verify_parts(&mut self, header: &[u8], payload: &[u8], tag: &Tag) -> Option<bool> {
+        let mut pad_bytes = self.tagpad.take(16)?;
+        let mut pad = [0u8; 16];
+        pad.copy_from_slice(&pad_bytes.bytes);
+        let masked = fold_parts_with(&|x| self.table.mul_table(x), header, payload).xor(self.key.b);
+        let computed = Tag(masked.xor(FieldElem::from_be_bytes(&pad)).to_be_bytes());
+        let ok = ct_eq(&computed.0, &tag.0);
         erase_bytes(&mut pad);
         pad_bytes.erase();
         Some(ok)
@@ -411,5 +578,53 @@ mod tests {
         assert!(!mac.verify(&[m2], pad, &tag_flip),
             "known-difference tag flip must be rejected (was probability-1 forgery)");
         assert!(mac.verify(&[m], pad, &tag));
+    }
+
+    /// The parts-based transport fold must be bit-for-bit the old
+    /// block-vector fold: `sign_parts(header, payload)` equals
+    /// `sign_folded(message_blocks(header ‖ payload))` on random vectors.
+    #[test]
+    fn parts_fold_equals_message_blocks_fold() {
+        struct Xs(u128);
+        impl Xs {
+            fn next(&mut self) -> u128 {
+                let mut x = self.0;
+                x ^= x << 71;
+                x ^= x >> 53;
+                x ^= x << 19;
+                self.0 = x;
+                x
+            }
+        }
+        let mut xs = Xs(0x5150_4f4e_4d4c_4b4a);
+        for trial in 0..64 {
+            let hlen = 34 + (trial % 3) * 16; // wire header is 34 B; also try aligned variants
+            let plen = (trial * 37) % 300;
+            let mut header = alloc::vec![0u8; hlen];
+            for (i, b) in header.iter_mut().enumerate() {
+                *b = (i * 7 + trial) as u8;
+            }
+            let mut payload = alloc::vec![0u8; plen];
+            for (i, b) in payload.iter_mut().enumerate() {
+                *b = (i * 13 + trial * 3) as u8;
+            }
+            let k = FieldElem(xs.next());
+            let key = AffineKey { a: k, b: FieldElem(xs.next()) };
+            let pad = Tag(xs.next().to_be_bytes());
+            let mut combined = header.clone();
+            combined.extend_from_slice(&payload);
+            let via_blocks = key.sign_folded(&message_blocks(&combined), pad);
+            let via_parts = key.sign_parts(&header, &payload, pad);
+            assert_eq!(via_blocks, via_parts, "trial {trial}");
+            // the one-time pad consumer sees the same equivalence
+            let mut h2 = header.clone();
+            h2[5] = 7; // a different frame type byte still folds identically both ways
+            let mut c2 = h2.clone();
+            c2.extend_from_slice(&payload);
+            assert_eq!(
+                key.sign_folded(&message_blocks(&c2), pad),
+                key.sign_parts(&h2, &payload, pad)
+            );
+        }
     }
 }

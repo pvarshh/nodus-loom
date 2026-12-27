@@ -473,24 +473,37 @@ impl Session {
             return Err(SessionError::PayloadTooLong { got: payload.len(), max: max_payload });
         }
         let seq = self.send.consume_slot()?;
-        let mut frame = Frame {
-            frame_type: FrameType::Data,
-            tier: self.tier_byte,
-            flags: 0,
-            epoch: self.send.epoch(),
+        // One output buffer: header ‖ (possibly sealed) payload ‖ tag. The
+        // payload is sealed in place, then the tag is folded over the raw
+        // byte parts (header blocks, then the payload blocks) — bit-for-bit
+        // the fold `message_blocks(mac_input())` computed, with no
+        // intermediate block-vector allocation.
+        let flags = protection.flag_bit();
+        let header = crate::wire::header_bytes_for(
+            FrameType::Data,
+            self.tier_byte,
+            flags,
+            self.send.epoch(),
             seq,
-            stream_id: self.stream_id,
-            payload: payload.to_vec(),
-        };
+            &self.stream_id,
+            payload.len(),
+        );
+        let mut out = Vec::with_capacity(
+            crate::wire::HEADER_LEN + payload.len() + crate::wire::TAG_LEN,
+        );
+        out.extend_from_slice(&header);
+        out.extend_from_slice(payload);
         if protection == Protection::Otp {
-            self.otp_send.seal(&mut frame.payload).ok_or(SessionError::OtpExhausted)?;
+            let pay = &mut out[crate::wire::HEADER_LEN..crate::wire::HEADER_LEN + payload.len()];
+            self.otp_send.seal(pay).ok_or(SessionError::OtpExhausted)?;
         }
-        frame.flags = protection.flag_bit();
+        let pay = &out[crate::wire::HEADER_LEN..crate::wire::HEADER_LEN + payload.len()];
         let tag = self
             .mac_send
-            .sign(&message_blocks(&frame.mac_input()))
+            .sign_parts(&header, pay)
             .ok_or(SessionError::TagpadExhausted)?;
-        Ok(encode_frame(&frame, &tag))
+        out.extend_from_slice(&tag.0);
+        Ok(out)
     }
 
     /// Receive one wire buffer. Rejects (never half-applies): wrong stream,
@@ -561,9 +574,14 @@ impl Session {
             }
             _ => {
                 self.recv.accept(frame.epoch, frame.seq)?;
+                // Fold the raw byte parts (fixed-size header buffer +
+                // payload slice): bit-for-bit the old
+                // `message_blocks(mac_input())` fold, minus the two
+                // per-frame allocations it needed.
+                let header = crate::wire::header_bytes(&frame);
                 let ok = self
                     .mac_recv
-                    .verify(&message_blocks(&frame.mac_input()), &tag)
+                    .verify_parts(&header, &frame.payload, &tag)
                     .ok_or(SessionError::TagpadExhausted)?;
                 if !ok {
                     return Err(SessionError::BadTag { epoch: frame.epoch, seq: frame.seq });
@@ -723,3 +741,4 @@ impl Session {
         self.send.msgs_per_epoch - self.send.sent_this_epoch
     }
 }
+

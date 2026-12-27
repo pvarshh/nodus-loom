@@ -112,6 +112,46 @@ pub fn encode_frame(frame: &Frame, tag: &Tag) -> Vec<u8> {
     out
 }
 
+/// The 34-byte MAC'd header, written into a fixed-size stack buffer (no
+/// allocation): exactly the bytes [`Frame::mac_input`] emits before the
+/// payload.
+pub fn header_bytes(frame: &Frame) -> [u8; HEADER_LEN] {
+    header_bytes_for(
+        frame.frame_type,
+        frame.tier,
+        frame.flags,
+        frame.epoch,
+        frame.seq,
+        &frame.stream_id,
+        frame.payload.len(),
+    )
+}
+
+/// The same 34-byte header from primitive fields, so the send path can
+/// emit it without constructing a [`Frame`] (and without allocating the
+/// payload vector the struct would carry).
+pub fn header_bytes_for(
+    frame_type: FrameType,
+    tier: u8,
+    flags: u8,
+    epoch: u32,
+    seq: u32,
+    stream_id: &StreamId,
+    payload_len: usize,
+) -> [u8; HEADER_LEN] {
+    let mut h = [0u8; HEADER_LEN];
+    h[0..4].copy_from_slice(&MAGIC);
+    h[4] = WIRE_VERSION;
+    h[5] = frame_type as u8;
+    h[6] = tier;
+    h[7] = flags;
+    h[8..12].copy_from_slice(&epoch.to_le_bytes());
+    h[12..16].copy_from_slice(&seq.to_le_bytes());
+    h[16..32].copy_from_slice(&stream_id.0);
+    h[32..34].copy_from_slice(&(payload_len as u16).to_le_bytes());
+    h
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum WireError {
     TooShort,
