@@ -10,7 +10,7 @@ repository = "https://github.com/pvarshh/nodus-loom"
 cargo-fuzz = true
 
 # Standalone workspace: the fuzz crate must never inherit the parent
-# workspace's profiles — it builds with the fuzzing toolchain and
+# workspace's profiles  - it builds with the fuzzing toolchain and
 # sanitizer flags only.
 [workspace]
 
@@ -25,6 +25,13 @@ t3s-transport = { path = "../crates/t3s-transport" }
 [[bin]]
 name = "frame_decode"
 path = "fuzz_targets/frame_decode.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "session_records"
+path = "fuzz_targets/session_records.rs"
 test = false
 doc = false
 bench = false
@@ -57,7 +64,7 @@ test = false
 doc = false
 bench = false
 
-# Corpus generator — a plain binary, not a fuzz target:
+# Corpus generator  - a plain binary, not a fuzz target:
 #   cargo run --bin seedgen -- [transcript files...]
 [[bin]]
 name = "seedgen"

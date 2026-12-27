@@ -1,7 +1,7 @@
 //! TCP framing for the localhost demo: 4-byte LE length prefix, then one
-//! wire-format frame. Blocking IO, std only — the demo's transport is
+//! wire-format frame. Blocking IO, std only  - the demo's transport is
 //! deliberately dumb; the crypto and the discipline live in the session.
-use std::io::{Read, Write};
+use std::io::{IoSlice, Read, Write};
 
 use crate::wire::{decode_frame, Frame};
 use t3s_core::mac::Tag;
@@ -40,11 +40,16 @@ impl core::fmt::Display for LinkError {
 
 impl std::error::Error for LinkError {}
 
-/// Demo frame cap: 64 KiB — plenty for carve-sized payloads, small enough
+/// Demo frame cap: 64 KiB  - plenty for carve-sized payloads, small enough
 /// that a hostile length prefix cannot command memory.
 pub const MAX_FRAME: usize = 64 * 1024;
 
 /// Write one length-prefixed frame.
+///
+/// One syscall in the common case: the 4-byte prefix and the frame body go
+/// out in a single vectored write (the kernel gathers them; a platform
+/// without vectored IO falls back to sequential partial writes, which the
+/// loop absorbs  - the bytes on the stream are identical either way).
 pub fn write_frame(stream: &mut impl ReadWrite, bytes: &[u8]) -> Result<(), LinkError> {
     if bytes.len() > MAX_FRAME {
         return Err(LinkError::FrameTooLarge {
@@ -52,9 +57,42 @@ pub fn write_frame(stream: &mut impl ReadWrite, bytes: &[u8]) -> Result<(), Link
             max: MAX_FRAME,
         });
     }
-    stream.write_all(&(bytes.len() as u32).to_le_bytes())?;
-    stream.write_all(bytes)?;
+    let prefix = (bytes.len() as u32).to_le_bytes();
+    let mut bufs = [IoSlice::new(&prefix), IoSlice::new(bytes)];
+    write_all_vectored(stream, &mut &mut bufs[..])?;
     stream.flush()?;
+    Ok(())
+}
+
+/// Drain every byte of `bufs` through vectored writes, advancing the
+/// slices as they are consumed (write_vectored may write less or, on
+/// platforms without gather support, only the first buffer  - the loop is
+/// the correctness guarantee; the single-syscall shape is the fast path).
+fn write_all_vectored<'a>(stream: &mut impl ReadWrite, bufs: &'a mut &'a mut [IoSlice<'a>]) -> std::io::Result<()> {
+    while !bufs.is_empty() {
+        match stream.write_vectored(bufs) {
+            Ok(0) => {
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::WriteZero,
+                    "vectored write made no progress",
+                ))
+            }
+            Ok(mut rest) => {
+                while rest > 0 && !bufs.is_empty() {
+                    let len = bufs[0].len();
+                    if len <= rest {
+                        rest -= len;
+                        *bufs = &mut bufs[1..];
+                    } else {
+                        bufs[0].advance(rest);
+                        rest = 0;
+                    }
+                }
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e),
+        }
+    }
     Ok(())
 }
 
@@ -84,7 +122,7 @@ pub fn send_session_frame(stream: &mut impl ReadWrite, wire_bytes: &[u8]) -> Res
 }
 
 /// Receive and decode one session frame (returns the frame and its tag for
-/// the session's guarded verify — the SESSION decides acceptance, never the
+/// the session's guarded verify  - the SESSION decides acceptance, never the
 /// link).
 pub fn recv_session_frame(stream: &mut impl ReadWrite) -> Result<(Frame, Tag), LinkError> {
     let buf = read_frame(stream)?;

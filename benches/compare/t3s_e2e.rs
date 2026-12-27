@@ -1,19 +1,8 @@
-// Copyright 2026 Pranav Varshney
-//
-// Licensed under the Apache License, Version 2.0 (the "License");
-// you may not use this file except in compliance with the License.
-// You may obtain a copy of the License at
-//
-//     http://www.apache.org/licenses/LICENSE-2.0
-//
-// Additional terms apply: use for or on behalf of AI systems, including
-// ingestion into AI training corpora, is prohibited. See the LICENSE file.
-
-//! t3s end-to-end transport bench — the same-Mac comparator harness for the
+//! t3s end-to-end transport bench  - the same-Mac comparator harness for the
 //! TLS baselines in this directory (tls_bench.go / openssl_bench.c). It
 //! drives the REAL record path over TCP loopback: ring-span establish, the
 //! positional session carve, OTP seal + WC-MAC sign on send, WC-MAC verify +
-//! OTP open + pad-erase on receive, 4-byte length-prefixed link framing —
+//! OTP open + pad-erase on receive, 4-byte length-prefixed link framing  - 
 //! exactly the path scripts/demo.sh exercises, timed like the TLS echo
 //! benches (warm round-trips, then a measured payload echo).
 //!
@@ -21,7 +10,7 @@
 //!   bulk  N×size payload echoed client→server→client until -total MiB;
 //!         prints payload bytes/s for the full echo (both directions on wire)
 //!   wire  counts the raw TCP bytes of ONE counted round after a warm round
-//!         — the measured per-frame framing overhead (wire v0 math: 4 B link
+//!          - the measured per-frame framing overhead (wire v0 math: 4 B link
 //!         length prefix + 34 B header + 16 B WC-MAC tag = 54 B per direction)
 //!
 //! Run (from the workspace root):
@@ -31,7 +20,7 @@
 //!   cargo bench -p t3s-benches --bench compare_e2e -- --wire --size 1500
 //!
 //! The oversized CarveLayout is the deployment shape, not the spec default:
-//! a real t3s tape carries MiB–GB of pad per session (04 §5's tape model);
+//! a real t3s tape carries MiB-GB of pad per session (04 §5's tape model);
 //! the 5 KiB DEFAULT carve is the per-epoch ring-span case measured in
 //! benches/benches/handshake.rs. Here the pads are sized to the payload the
 //! bench pumps, so the measurement is the record path, not pad refill.
@@ -87,10 +76,8 @@ impl Write for CountingTcp {
 fn ring_for(layout: CarveLayout) -> (Box<[u8]>, Box<[u8]>) {
     let total = 2 * layout.total();
     // the ring is SHARED material: both endpoints hold IDENTICAL copies
-    // (span.rs RingSpan docs) — one pattern, two independent buffers
-    let pat: Box<[u8]> = (0..total)
-        .map(|i| (i.wrapping_mul(7).wrapping_add(31)) as u8)
-        .collect();
+    // (span.rs RingSpan docs)  - one pattern, two independent buffers
+    let pat: Box<[u8]> = (0..total).map(|i| (i.wrapping_mul(7).wrapping_add(31)) as u8).collect();
     (pat.clone(), pat)
 }
 
@@ -135,6 +122,11 @@ fn echo_server(
     done: std::sync::mpsc::Sender<()>,
 ) {
     let (mut sock, _addr) = listener.accept().expect("server accept");
+    // Methodology parity with the baselines: Go's net.Conn defaults to
+    // TCP_NODELAY on BOTH ends, and the OpenSSL harness was tuned the same
+    // way (RESE-37's caveat list). Without it the ping-pong stalls on the
+    // Nagle+delayed-ACK interaction  - load-amplified, order-of-magnitude.
+    sock.set_nodelay(true).expect("server nodelay");
     let mut session = session;
     for _ in 0..iters {
         let (frame, tag) = link::recv_session_frame(&mut sock).expect("server recv");
@@ -142,9 +134,7 @@ fn echo_server(
             t3s_transport::RecvOutcome::Data(p) => p,
             other => panic!("server got non-data outcome: {other:?}"),
         };
-        let wire = session
-            .send_record(&payload, Protection::Otp)
-            .expect("server seal");
+        let wire = session.send_record(&payload, Protection::Otp).expect("server seal");
         link::send_session_frame(&mut sock, &wire).expect("server send");
     }
     // drain until the client closes
@@ -185,12 +175,7 @@ fn main() {
         i += 1;
     }
     let max_payload = link::MAX_FRAME - HEADER_LEN - TAG_LEN;
-    assert!(
-        size <= max_payload,
-        "size {} exceeds frame payload cap {}",
-        size,
-        max_payload
-    );
+    assert!(size <= max_payload, "size {} exceeds frame payload cap {}", size, max_payload);
 
     let measured_iters = match mode.as_str() {
         "wire" => 1,
@@ -258,25 +243,15 @@ fn main() {
     drop(sock);
 }
 
-fn tcp_pair(
-    listener: &TcpListener,
-    counter: &Arc<AtomicU64>,
-    window: &Arc<AtomicBool>,
-) -> CountingTcp {
+fn tcp_pair(listener: &TcpListener, counter: &Arc<AtomicU64>, window: &Arc<AtomicBool>) -> CountingTcp {
     let sock = std::net::TcpStream::connect(listener.local_addr().expect("addr")).expect("connect");
     sock.set_nodelay(true).expect("nodelay");
-    CountingTcp {
-        inner: sock,
-        n: counter.clone(),
-        window: window.clone(),
-    }
+    CountingTcp { inner: sock, n: counter.clone(), window: window.clone() }
 }
 
 fn round(session: &mut Session, sock: &mut CountingTcp, size: usize) {
     let payload = vec![0x5au8; size];
-    let wire = session
-        .send_record(&payload, Protection::Otp)
-        .expect("seal");
+    let wire = session.send_record(&payload, Protection::Otp).expect("seal");
     link::send_session_frame(sock, &wire).expect("send");
     let (frame, tag) = link::recv_session_frame(sock).expect("recv");
     let got = match session.recv_frame(frame, tag).expect("verify") {
