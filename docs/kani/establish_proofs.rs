@@ -1,4 +1,4 @@
-//! Kani bounded proofs — t3s-establish: the FINISH three-block wiring
+//! Kani bounded proofs  -  t3s-establish: the FINISH three-block wiring
 //! (`finish_blocks`, RESE-28's F-2 fix).
 //!
 //! Wiring: declared from `crates/t3s-establish/src/kdc.rs` as
@@ -8,11 +8,11 @@
 //!
 //! What F-2's fix must guarantee, and what is proven here:
 //! * the FINISH MAC input is a fixed-width three-block encoding of
-//!   (nonce, stream id, epoch0, msgs_per_epoch) — fixed widths make it
+//!   (nonce, stream id, epoch0, msgs_per_epoch)  -  fixed widths make it
 //!   injective with no length prefix. Proven: two different labels (or
 //!   nonces) can never produce the same three blocks, so a wire-delivered
 //!   label cannot be rewritten past a valid tag without changing the MAC
-//!   input (forgery is then bounded by the Lean SU2 result n/q — that bound
+//!   input (forgery is then bounded by the Lean SU2 result n/q  -  that bound
 //!   is outside a model checker's reach and is NOT claimed here).
 //! * decode(encode(x)) = x at the block level: `from_be_bytes∘to_be_bytes`
 //!   roundtrips exactly for the nonce and the stream-id block.
@@ -31,8 +31,8 @@ use t3s_core::pad::{PadStream, StreamId};
 /// Stub replacement for `erase_bytes`: a no-op. Used ONLY on harnesses whose
 /// assertions are independent of erasure (they read copied bytes and pointer
 /// arithmetic, never erased regions). This removes the zeroing stores' loops
-/// from the symbolic execution — which kept CBMC's SSA formula at ~11M steps
-/// and out-of-memory — without touching any proven property. The erasure
+/// from the symbolic execution  -  which kept CBMC's SSA formula at ~11M steps
+/// and out-of-memory  -  without touching any proven property. The erasure
 /// loops themselves are bounded and exercised in the non-stubbed pad/carve
 /// proofs; the optimizer-side dead-store question stays with the CT audit's
 /// disassembly check, as documented in docs/constant-time-audit.md.
@@ -71,7 +71,7 @@ fn finish_encoding_is_injective_and_byte_exact() {
     }
 
     // Full-encoding injectivity: equal three-block MAC inputs imply equal
-    // (nonce, label) — a rewritten label always changes the MAC input.
+    // (nonce, label)  -  a rewritten label always changes the MAC input.
     let mut nonce2 = [0u8; 16];
     for b in nonce2.iter_mut() {
         *b = kani::any();
@@ -92,11 +92,11 @@ fn finish_encoding_is_injective_and_byte_exact() {
 /// The real FINISH roundtrip, mirroring the actual cross-endpoint pairing in
 /// `span::mutual_finish`: the signer and the verifier each hold their own
 /// `SessionMac` built from IDENTICAL delivered material (both endpoints carve
-/// the same `K`), and the verifier uses the SIGNER's direction (`Send`) —
+/// the same `K`), and the verifier uses the SIGNER's direction (`Send`)  - 
 /// "the verifier holds the identical slice bytes and verifies under the
 /// signer's direction key" (span.rs direction-discipline note). A single
 /// shared SessionMac can NEVER roundtrip (sign and verify would consume two
-/// different one-time pad slices) — the first draft of this harness did
+/// different one-time pad slices)  -  the first draft of this harness did
 /// exactly that and Kani correctly rejected it (1 counterexample), matching
 /// the skeleton bug the implementation's tests already caught once.
 /// Erasure is stubbed (see the `no_erase` note; the roundtrip reads no

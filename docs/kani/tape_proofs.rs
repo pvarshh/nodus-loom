@@ -1,4 +1,4 @@
-//! Kani bounded proofs — t3s-tape (ByteRange geometry, ledger conservation F-05).
+//! Kani bounded proofs  -  t3s-tape (ByteRange geometry, ledger conservation F-05).
 //!
 //! Wiring: declared from `crates/t3s-tape/src/lib.rs` as
 //! `#[cfg(kani)] #[path = "../../../docs/kani/tape_proofs.rs"] mod kani_tape_proofs;`
@@ -13,10 +13,10 @@
 //! heap-resident array with symbolic indices. The decomposition keeps the
 //! heap state tiny:
 //!
-//! * `*_single_op` — any ONE op from the empty ledger (the only meaningful
+//! * `*_single_op`  -  any ONE op from the empty ledger (the only meaningful
 //!   first op is `issue`; the other three are provably refused on empty
 //!   state), hostile extreme-representative geometry.
-//! * `*_two_ops` — a CONCRETE first `issue`/`receive` followed by any ONE
+//! * `*_two_ops`  -  a CONCRETE first `issue`/`receive` followed by any ONE
 //!   hostile op from the full alphabet. Without loss of generality: on an
 //!   empty ledger any non-opening first op is refused and mutates nothing,
 //!   so EVERY nontrivial two-op sequence is an opening op followed by
@@ -41,7 +41,7 @@ use t3s_core::mac::Tag;
 use t3s_core::pad::StreamId;
 
 /// Proof 1 (brief item 3): `ByteRange::end` saturation on the full domain.
-/// No loops, no heap — no unwind bound needed.
+/// No loops, no heap  -  no unwind bound needed.
 #[kani::proof]
 fn byte_range_geometry_is_total() {
     let b1: u64 = kani::any();
@@ -63,7 +63,7 @@ fn byte_range_geometry_is_total() {
 }
 
 /// A nondeterministic choice among REPRESENTATIVE EXTREME bases: near-MAX
-/// (u64::MAX-2, u64::MAX-8 — the saturation edges), small (0, 8). Full
+/// (u64::MAX-2, u64::MAX-8  -  the saturation edges), small (0, 8). Full
 /// symbolic u64 geometry bit-blasts to millions of SAT clauses (measured
 /// OOM); a choice among concrete constants keeps every path's arithmetic
 /// constant-folded while covering exactly what the RangeOverflow/overlap
@@ -80,7 +80,7 @@ fn hostile_base() -> u64 {
 }
 
 /// Extreme seqs (0, u64::MAX-1, u64::MAX): exercises the saturating seq
-/// edges at the top of the seq space — the exact shapes the fuzzer found
+/// edges at the top of the seq space  -  the exact shapes the fuzzer found
 /// the u64 wrap in.
 fn hostile_seq() -> u64 {
     let pick: u8 = kani::any();
@@ -161,7 +161,7 @@ fn issuer_ledger_single_op() {
 }
 
 /// Proof 2b (brief item 2): a CONCRETE opening issue, then any ONE hostile
-/// op — WLOG for every nontrivial two-op sequence (a non-issue first op is
+/// op  -  WLOG for every nontrivial two-op sequence (a non-issue first op is
 /// refused on empty state and mutates nothing).
 #[kani::proof]
 #[kani::unwind(8)]
@@ -181,7 +181,7 @@ fn issuer_ledger_two_ops() {
     assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
 }
 
-/// Proof 2e: a CONCRETE punctual receive, then a hostile RESYNC — the
+/// Proof 2e: a CONCRETE punctual receive, then a hostile RESYNC  -  the
 /// forward-only pointer rule and the burn's representability after custody
 /// has moved (no counter effect; the monotonicity is the property).
 #[kani::proof]
@@ -226,7 +226,7 @@ fn holder_ledger_single_op() {
     assert!(lg.check_conservation().is_ok(), "counters match the range sets");
 }
 
-/// Proof 2d: a CONCRETE punctual receive, then any ONE hostile op — WLOG for
+/// Proof 2d: a CONCRETE punctual receive, then any ONE hostile op  -  WLOG for
 /// every nontrivial two-op sequence on the holder side (a non-receive first
 /// op is refused on empty state: consume/destroy have nothing reserved,
 /// resync from 0 is AlreadyInSync or forward-only with no accounting effect).
@@ -237,7 +237,7 @@ fn holder_ledger_two_ops() {
     assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
     let before = lg.counters;
     let before_ptr = lg.next_offset();
-    // Single arm: hostile CONSUME after custody — the F-05 accounting move
+    // Single arm: hostile CONSUME after custody  -  the F-05 accounting move
     // reserved→consumed (success) plus every refusal shape (partial covers,
     // hostile-MAX geometry, double consume). One arm per harness keeps the
     // symbolic heap mux inside the 16 GB budget while a peer fuzzing
@@ -250,7 +250,7 @@ fn holder_ledger_two_ops() {
     assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
 }
 
-/// Proof 2e: the same opening receive, then a hostile DESTROY — the
+/// Proof 2e: the same opening receive, then a hostile DESTROY  -  the
 /// two-person artifact's ledger discipline (destroy requires custody,
 /// double destruction refused, reserved->destroyed counter move) under
 /// hostile geometry.

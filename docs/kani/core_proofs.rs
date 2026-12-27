@@ -1,26 +1,26 @@
-//! Kani bounded proofs — t3s-core (pad streams, session carve, MAC key indexing).
+//! Kani bounded proofs  -  t3s-core (pad streams, session carve, MAC key indexing).
 //!
 //! Wiring: declared from `crates/t3s-core/src/lib.rs` as
 //! `#[cfg(kani)] #[path = "../../../docs/kani/core_proofs.rs"] mod kani_core_proofs;`
 //! so ordinary builds and tests never compile this file; only `cargo kani` does.
 //!
 //! UNWINDING DISCIPLINE (measured, not assumed): Kani's unwind bound applies
-//! per loop head CUMULATIVELY along an execution path — every dynamic call of
+//! per loop head CUMULATIVELY along an execution path  -  every dynamic call of
 //! the same loop adds to the same counter (observed: `erase_bytes` on <=16-byte
 //! buffers exhausting a bound of 20 after three takes). Every bound below is
 //! therefore sized to the worst-case cumulative trip count of the hottest loop
 //! head on any path (the pad-erase loop dominates), with margin. A harness
 //! result counts as verified ONLY with zero "Not unwinding" warnings in its
-//! log — the report's soundness criterion.
+//! log  -  the report's soundness criterion.
 //!
 //! Proofs:
-//! 1. `pad_take_is_monotone_and_never_reuses` (brief item 1) — pad-index
+//! 1. `pad_take_is_monotone_and_never_reuses` (brief item 1)  -  pad-index
 //!    monotonicity + NO-REUSE over an adversarial carve sequence.
 //! 2. `pad_xor_into_is_monotone_and_refuses_short` (brief item 1, hot path).
-//! 3. `carve_indexing_is_total` (brief item 4) — carve/layout slicing and the
+//! 3. `carve_indexing_is_total` (brief item 4)  -  carve/layout slicing and the
 //!    positional MAC-key carve are in-bounds for arbitrary layouts/pads;
 //!    slices are proven positional (byte-equality with their source window).
-//! 4. `mac_sign_verify_indexing` (brief item 4) — one real sign and the
+//! 4. `mac_sign_verify_indexing` (brief item 4)  -  one real sign and the
 //!    exhausted-pad verify path are in-bounds with exact consumption.
 #![allow(dead_code)]
 
@@ -44,7 +44,7 @@ fn any_pad(bytes: &mut [u8]) {
 fn no_erase(_buf: &mut [u8]) {}
 
 /// Proof 1 (brief item 1): pad-index monotonicity + NO-REUSE. Bound 80:
-/// hottest loop head is erase_bytes — 3 successful takes x 16 + final drop 16
+/// hottest loop head is erase_bytes  -  3 successful takes x 16 + final drop 16
 /// = 64 cumulative trips worst case; 80 gives margin.
 #[kani::proof]
 #[kani::unwind(80)]
@@ -112,7 +112,7 @@ fn pad_xor_into_is_monotone_and_refuses_short() {
     }
 }
 
-/// Proof 3a (brief item 4, carve side — LAYOUT): carve slicing over
+/// Proof 3a (brief item 4, carve side  -  LAYOUT): carve slicing over
 /// arbitrary layouts and pad contents is total: exact remainders, positional
 /// byte-equality with the source window, and the PadTooSmall/Ok split.
 /// SIZED DOWN after two out-of-memory runs (unwind 160 then 112, 11.1M SSA
@@ -166,11 +166,11 @@ fn carve_layout_is_total() {
     }
 }
 
-/// Proof 3b (brief item 4, carve side — MAC KEY CARVE): the real 32-byte
+/// Proof 3b (brief item 4, carve side  -  MAC KEY CARVE): the real 32-byte
 /// positional key carve, both branches, with fully adversarial pad bytes:
 /// the 16-byte indexings are in-bounds on success (Kani bounds checks) and
 /// the refusal is exact (KeyCarveTooShort iff the tagpad cannot hold the
-/// key). Fixed 32-byte layout — no symbolic layout explosion; no loops
+/// key). Fixed 32-byte layout  -  no symbolic layout explosion; no loops
 /// beyond concrete trip counts; erasure stubbed (see `no_erase`); bound 40.
 #[kani::proof]
 #[kani::unwind(40)]

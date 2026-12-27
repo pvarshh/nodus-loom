@@ -1,10 +1,10 @@
-# Kani bounded proofs — t3s core invariants (RESE-30)
+# Kani bounded proofs  -  t3s core invariants (RESE-30)
 
 Scope: branch `impl/kani` of the implementation clone at `~/.capy/work/t3s/kani`
 (origin = the canonical repo at `post-pnp-security/implementation/`; the branch
 carries only additive harness commits on top of main `b2ed0ed`).
 Tool: Kani 0.69.0 (CBMC 6.11.0, bundled beta toolchain
-beta-2026-12-22-aarch64, rustc 1.102.0-beta.1 — Kani 0.69 runs on beta/stable,
+beta-2026-12-22-aarch64, rustc 1.102.0-beta.1  -  Kani 0.69 runs on beta/stable,
 not nightly). Runner: `docs/kani/run-kani.sh`.
 
 ## VERDICT
@@ -31,32 +31,32 @@ harnesses are committed and are the first thing to run on a quiet machine).
 | 9 | issuer F-05: any single hostile op from empty | `issuer_ledger_single_op` | tape/ledger | 8 | ✅ 0/1582 failed | 8s |
 | 10 | issuer F-05: concrete issue then ANY hostile op (WLOG k=2) | `issuer_ledger_two_ops` | tape/ledger | 8 | ✅ 0/1583 failed | 77s |
 | 11 | holder F-05: any single hostile op from empty | `holder_ledger_single_op` | tape/ledger | 8 | ✅ 0/1547 failed | 5s |
-| 12 | holder F-05: receive then consume | `holder_ledger_two_ops` | tape/ledger | 8 | ⏳ OOM (peer RAM load) | — |
-| 13 | holder F-05: receive then resync | `holder_ledger_two_ops_resync` | tape/ledger | 8 | ⏳ not yet run under load | — |
-| 14 | holder F-05: receive then destroy | `holder_ledger_two_ops_destroy` | tape/ledger | 8 | ⏳ OOM (peer RAM load; 5K VCCs at last attempt) | — |
+| 12 | holder F-05: receive then consume | `holder_ledger_two_ops` | tape/ledger | 8 | ⏳ OOM (peer RAM load) |  -  |
+| 13 | holder F-05: receive then resync | `holder_ledger_two_ops_resync` | tape/ledger | 8 | ⏳ not yet run under load |  -  |
+| 14 | holder F-05: receive then destroy | `holder_ledger_two_ops_destroy` | tape/ledger | 8 | ⏳ OOM (peer RAM load; 5K VCCs at last attempt) |  -  |
 
 (The ⏳ rows are harness-complete and committed; they were attempted at unwind
-8 with the smallest formulas of the whole set — 493K SSA steps / 5,050 VCCs
-for the destroy arm — and died only in SAT under the machine's concurrent
+8 with the smallest formulas of the whole set  -  493K SSA steps / 5,050 VCCs
+for the destroy arm  -  and died only in SAT under the machine's concurrent
 load, see "Environment" below.)
 
 ## What each proof says, exactly (honest wording)
 
-1. **ByteRange::end** — for the FULL u64 domain of (base, len): `end()` never
+1. **ByteRange::end**  -  for the FULL u64 domain of (base, len): `end()` never
    overflows u64 and never wraps below its base; `overlaps`/`intersect`/
    `covers` are panic-free with their documented semantics (the intersection,
    when it exists, is covered by both inputs and no larger than either).
    **The fuzz bug class (RESE-26's u64 wrap) is proven absent**, no bounds.
-2. **Pad monotonicity + NO-REUSE (brief item 1)** — over ANY sequence of up
+2. **Pad monotonicity + NO-REUSE (brief item 1)**  -  over ANY sequence of up
    to 3 carves with adversarial lengths into a 16-byte nondeterministic pad:
    the pointer never decreases, never exceeds the delivered bound, advances
    exactly by the carved length, a refused carve (short pad) leaves the
    pointer untouched, and every returned slice starts at/after every earlier
-   slice's end — NO byte is ever served twice. NO-REUSE (F-04 ii) is here a
+   slice's end  -  NO byte is ever served twice. NO-REUSE (F-04 ii) is here a
    THEOREM about the real `PadStream::take`, not a test. `xor_into` (item 3)
    adds the hot path: exact consumption and zero partial consumption on
    refusal (halt-and-resync, never a wraparound).
-3. **FINISH three-block wiring (brief item 5, F-2's fix)** — two proofs:
+3. **FINISH three-block wiring (brief item 5, F-2's fix)**  -  two proofs:
    (a) the fixed-width three-block encoding is INJECTIVE: equal MAC inputs
    imply equal (nonce, stream id, epoch0, msgs_per_epoch); distinct epoch
    policies can never share a MAC input block; the nonce and stream-id
@@ -66,24 +66,24 @@ load, see "Environment" below.)
    holding identical delivered material under the signer's direction
    (the exact pairing `span::mutual_finish` implements). Honest boundary:
    the SU2 forgery bound for a REWRITTEN label (≤ n/q) is the Lean cluster's
-   theorem, not a model-checker claim; Kani proves the encoding side — a
+   theorem, not a model-checker claim; Kani proves the encoding side  -  a
    rewritten label always changes the MAC input.
-4. **MAC key/carve indexing (brief item 4)** — carve slicing over arbitrary
+4. **MAC key/carve indexing (brief item 4)**  -  carve slicing over arbitrary
    layouts and pad contents is total with exact remainders; slices are
-   proven POSITIONAL (byte-equality with their source window — "positional
+   proven POSITIONAL (byte-equality with their source window  -  "positional
    carving, no derivation" as a theorem); the 32-byte positional key carve
    is in-bounds with `KeyCarveTooShort` iff the key cannot fit; one real
    `SessionMac::sign` consumes exactly one 16-byte slice and an exhausted
    tagpad refuses without reuse. Kani's automatic bounds checks cover every
    index expression on these paths.
-5. **Ledger conservation F-05 (brief item 2)** — with the WLOG decomposition
+5. **Ledger conservation F-05 (brief item 2)**  -  with the WLOG decomposition
    (below): for any single hostile op from empty state (both ledgers), and
-   for any hostile second op after a concrete opening `issue` (issuer) —
+   for any hostile second op after a concrete opening `issue` (issuer)  - 
    i.e. every nontrivial 2-op sequence: `conservation_holds()` after every
    op (accepted or refused), counters == range-set totals at the end, the
    ledger never poisons, refused ops mutate nothing, the holder pointer
    never rewinds, and **no arithmetic overflow occurs anywhere** (Kani's
-   overflow checks on) — the formal counterpart of the saturation fixes.
+   overflow checks on)  -  the formal counterpart of the saturation fixes.
    Input domains: hostile bases drawn nondeterministically from
    representative extremes {0, 8, u64::MAX−2, u64::MAX−8} (the saturation
    edges), adversarial lengths 0..=8, adversarial endpoint tags, and seqs
@@ -93,7 +93,7 @@ load, see "Environment" below.)
 ### The WLOG decomposition, stated so it can be checked
 
 On an empty ledger, any first op other than `issue` (issuer) / `receive`
-(holder) is refused and mutates nothing — so EVERY nontrivial two-op
+(holder) is refused and mutates nothing  -  so EVERY nontrivial two-op
 sequence has a concrete opening op followed by an arbitrary hostile op. The
 harnesses make the opening op concrete (a real `issue([0,8))` /
 punctual `receive([0,8), seq 1)` through the real API, its success asserted)
@@ -109,7 +109,7 @@ machine's free RAM).
   on violation (independent of this formal result), and the property tests
   (t3s-tape/tests/invariants.rs) cover deeper sequences empirically.
 * Three holder two-op compositions (consume-after-receive, resync-after-
-  receive, destroy-after-receive) OOM on this machine — see Environment.
+  receive, destroy-after-receive) OOM on this machine  -  see Environment.
   What they would add beyond the green proofs: the consume SUCCESS-path
   counter move (reserved→consumed), the destroy SUCCESS-path move
   (reserved→destroyed), and resync-after-custody monotonicity. The single-op
@@ -119,13 +119,13 @@ machine's free RAM).
 
 * **Counterexample 1 (harness bug, not code): FINISH roundtrip.** The first
   draft of `finish_sign_then_verify_roundtrips` signed AND verified through
-  ONE shared `SessionMac` — Kani correctly produced a counterexample
+  ONE shared `SessionMac`  -  Kani correctly produced a counterexample
   (1 of 756 failed in 10s after the erasure stub made it tractable). Root
   cause: sign and verify consume different one-time pad slices of the same
   session mac, so the tags cannot match. The real pairing
   (`span::mutual_finish`, with its direction-discipline comment: "the
   verifier holds the identical slice bytes and verifies under the SIGNER's
-  direction key") never does this — and the skeleton reportedly made exactly
+  direction key") never does this  -  and the skeleton reportedly made exactly
   this mistake once before, caught by this wave's tests. The harness was
   fixed to model two endpoints with identical material; the corrected proof
   is green (0/756). **No code bug; the code is correct.**
@@ -135,7 +135,7 @@ machine's free RAM).
   (RESE-28) are now PROVEN, not just tested.
 * Observation (LOW, no action): `HolderLedger::resync_forward` does not go
   through `apply`/`finish_mutation`, so a poisoned or superseded ledger can
-  still resync (it cannot break conservation — no counter is touched, and
+  still resync (it cannot break conservation  -  no counter is touched, and
   the pointer only moves forward; the wrappers in reconcile.rs gate the
   superseded case). Recorded for the reviewers' census, not fixed here.
 
@@ -145,11 +145,11 @@ machine's free RAM).
   per invocation; "Not unwinding … iteration N" log lines are the SYMEX cap
   being reached, including on infeasible phantom paths that nested-loop
   unrolling generates). Soundness comes from the per-invocation unwinding
-  assertions in each harness's check list — `VERIFICATION: SUCCESSFUL` with
+  assertions in each harness's check list  -  `VERIFICATION: SUCCESSFUL` with
   0 failed checks includes "no invocation exceeded the bound". Bounds were
   sized to the worst per-call trip count with margin (e.g. 8 for set walks
   of ≤ 3 entries; 832 where six field multiplies of 128 steps = 768
-  cumulative trips hit ONE loop head across sequential calls — sized for the
+  cumulative trips hit ONE loop head across sequential calls  -  sized for the
   cumulative path in that specific case and verified by its assertions).
 * Erasure stubbing: `#[kani::stub(t3s_core::pad::erase_bytes, no_erase)]`
   (-Z stubbing) on the carve and FINISH-roundtrip harnesses only. The
@@ -161,7 +161,7 @@ machine's free RAM).
 * Manifest edits: NONE. The only source changes are three one-line
   `#[cfg(kani)]` module declarations (t3s-core lib.rs, t3s-tape lib.rs,
   t3s-establish kdc.rs) pointing at harness files under `docs/kani/`.
-  Ordinary builds/tests never compile them — verified by the full workspace
+  Ordinary builds/tests never compile them  -  verified by the full workspace
   test run below.
 
 ## Environment and cost
@@ -173,14 +173,14 @@ machine's free RAM).
   LIVE with the max-readiness swarm: RESE-31's fuzz campaign (4×
   pad_lifecycle, ~2.5 GB + 4 cores) and a sibling Kani thread ran
   concurrently through most of this run. The three ⏳ harnesses OOM'ed only
-  under that load (measured: the destroy arm needs 493K steps / 5,050 VCCs —
+  under that load (measured: the destroy arm needs 493K steps / 5,050 VCCs  - 
   trivial when the machine is quiet). This is a scheduling problem, not a
   soundness problem: rerun `./docs/kani/run-kani.sh` on a quiet machine to
   close them.
 * Device went offline twice mid-run (macOS sleep pauses everything; per-harness
-  logs in /tmp made every resume cheap — the harness-per-runner pattern is
+  logs in /tmp made every resume cheap  -  the harness-per-runner pattern is
   the lesson for future proof campaigns on this device).
-* Regression check: `cargo test --workspace` re-run on this branch —
+* Regression check: `cargo test --workspace` re-run on this branch  - 
   [FILLED AT FINAL].
 
 ## Honest scope limits
