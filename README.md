@@ -25,7 +25,7 @@ sharing. Nothing computational, by construction.
 > (declarative crawler guidance; the binding instrument is the LICENSE).
 
 [![CI](https://img.shields.io/github/check-runs/pvarshh/nodus-loom/main?style=flat-square&label=CI&color=111111)](https://github.com/pvarshh/nodus-loom/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-214%20passing-111111?style=flat-square)](docs/benchmarks.md)
+[![tests](https://img.shields.io/badge/tests-217%20passing-111111?style=flat-square)](docs/benchmarks.md)
 [![license](https://img.shields.io/badge/license-Apache--2.0%20%2B%20AI%20rider-111111?style=flat-square)](LICENSE)
 [![no AI use or training](https://img.shields.io/badge/AI%20use%20%26%20training-prohibited-111111?style=flat-square)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-111111?style=flat-square)](.github/workflows/ci.yml)
@@ -111,7 +111,7 @@ measured comparison against the deployed TLS baseline.
   conservation identity after **every** mutation and poison on violation;
   destruction certificates chain custody; the supersession lifecycle burns
   rather than spends. Supply cost stated: **1:1 pad-to-payload**.
-- **Verified layer by layer, and each layer names what it does not verify.** 214 tests green;
+- **Verified layer by layer, and each layer names what it does not verify.** 217 tests green;
   Lean-proved WC-MAC bounds; **six TLC-verified machines** (worst case
   **1.22 M states**); ProVerif Dolev-Yao models **all-true** plus two
   expected-violation diagnostics; a **1.07 B-execution** fuzz leg on the
@@ -123,7 +123,7 @@ measured comparison against the deployed TLS baseline.
 git clone https://github.com/pvarshh/nodus-loom
 cd nodus-loom
 cargo build --workspace
-cargo test --workspace            # 214 tests, all crates
+cargo test --workspace            # 217 tests, all crates
 
 cargo bench -p t3s-benches --bench pad_throughput   # + mac_rate, handshake,
                                                     #   dispersal, groups, compare_e2e, mls_fanout
@@ -204,7 +204,8 @@ and raw logs: [docs/benchmark-comparison.md](docs/benchmark-comparison.md),
 | Stack | Throughput |
 |---|---|
 | Go TLS 1.3 AES-128-GCM | 833 MiB/s |
-| t3s wire v0 (OTP + WC-MAC, real record path over TCP) | **16.7 MB/s** at 1500 B frames; **31.2-36.9 MB/s** at 64 KiB-class (MAC-bound) |
+| t3s wire v0 (OTP + WC-MAC, real record path over TCP) | **19-22 MB/s** at 1500 B; **89-118 MB/s** at 64 KiB-class, after the hardware-multiply pass (12-16x over the pre-pass 16.7 / 31.2-36.9 MB/s) |
+| t3s WC-MAC alone (the authenticator) | **1.0-1.4 GiB/s** after the pass (was 133-149 MiB/s): above the Go TLS bulk row |
 | t3s pad-XOR alone (`OtpCryptor`) | **15.7-24.3 GiB/s**, at parity or faster than hardware AES-GCM |
 
 **Group fan-out (1000 members, in-process protocol cost):**
@@ -218,22 +219,22 @@ and raw logs: [docs/benchmark-comparison.md](docs/benchmark-comparison.md),
 65 486 B) vs +22 B/record/direction (TLS 1.3). TLS wins below ~33 KiB
 payloads. t3s wins above.
 
-The honest headline: **t3s is not faster than TLS at the record level.** The
-bulk path is authenticator-bound at ~25× below AES-NI-backed TLS, and the
-comparison prices exactly where the time goes: the unconditional WC-MAC (its
-sign rate measures 133-149 MiB/s raw, raised to a measured 1.5-1.9× by the
-per-session shifted-multiples fold in
-[benches/compare/RESULTS.md](benches/compare/RESULTS.md) §6), two MAC passes
-per 64 KiB round trip, and the pad XOR itself at AES-NI parity. TLS does its
-authentication inside hardware AES-GCM; that is the structural gap, stated
-rather than massaged. What t3s removes is the assumption stack: no KDF, no key
-agreement, no PKI, no hardness assumptions on the record path.
+The honest headline: **t3s is now competitive on bulk, not yet at TLS parity.**
+The hardware-multiply pass took the authenticator from 133-149 MiB/s to
+**1.0-1.4 GiB/s** (above the Go TLS bulk row) and the end-to-end echo to
+**89-118 MB/s** at 64 KiB-class. The remaining ~1.5-4× to TLS sits in the
+record pipeline (serial sign-then-verify per frame, one core), not in the MAC;
+the next measured lever is a cross-core chunked fold whose algebra and
+equivalence tests already exist
+([benches/compare/RESULTS.md](benches/compare/RESULTS.md) §6-7). What t3s
+removes is the assumption stack: no KDF, no key agreement, no PKI, no
+hardness assumptions on the record path.
 
 ## Verification
 
 | Layer | Artifact | Status |
 |---|---|---|
-| Unit, property, and invariant tests | `cargo test --workspace` (CI runs it on macOS + Linux) | **214/214** |
+| Unit, property, and invariant tests | `cargo test --workspace` (CI runs it on macOS + Linux) | **217/217** |
 | WC-MAC bounds (forgery ≤ 2⁻¹²⁸, one-time) | Lean, `proofs/it-primitives` (companion research corpus); pinned by regression tests in `crates/t3s-core` | proved |
 | State machines: guards, epochs, resync | TLA+, `proofs/tla-protocol` (companion research corpus): 6 machines, incl. `PadTapeRatchet` TLC-verified at 1.22 M states and `ResyncConverges` liveness; the invariants are mirrored by exhaustive model-check tests in this repo | verified |
 | Message-level adversary (Dolev-Yao) | ProVerif 2.05, [docs/symbolic](docs/symbolic): 5 models (ring, federated split delivery, resync, 1/3 + 2/3 corruption), **all queries true**, plus 2 expected-violation diagnostics confirmed | run |
@@ -279,15 +280,17 @@ the authenticated path is the FINISH exchange.
 
 - **Supply.** 1:1 pad-to-payload. 1 GiB of traffic consumes 1 GiB of pad.
   Tape logistics is an operational problem no benchmark can price.
-- **Speed.** The bulk path is MAC-bound: ~31-37 MB/s per core for 64
-  KiB-class frames. That is the price of the unconditional authenticator,
-  quantified in [docs/benchmark-comparison.md](docs/benchmark-comparison.md).
+- **Speed.** Bulk is pipeline-bound at ~89-118 MB/s per core for 64
+  KiB-class frames (the serial sign-then-verify record pipeline; the MAC
+  itself is no longer the wall). Quantified in
+  [docs/benchmark-comparison.md](docs/benchmark-comparison.md) and
+  [benches/compare/RESULTS.md](benches/compare/RESULTS.md) §7.
 - **Measurements.** Numbers are loopback on one machine, ±tens of percent
   between sessions. Quote bands.
 - **What we left out.** No KDF, no bignum arithmetic, no ASN.1/X.509 parser,
   no signatures, no key-agreement code. Deleted by design, not pending. If
   your threat model needs them, this is not your transport.
-- **Maturity.** A tested reference implementation: 214 tests; the math and
+- **Maturity.** A tested reference implementation: 217 tests; the math and
   models formally verified outside the repo; one fuzz campaign; no external
   audit yet; no deployment tooling. Read
   [docs/deployment-readiness.md](docs/deployment-readiness.md) before
