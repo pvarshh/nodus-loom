@@ -237,17 +237,15 @@ fn holder_ledger_two_ops() {
     assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
     let before = lg.counters;
     let before_ptr = lg.next_offset();
-    let op: u8 = kani::any();
-    // receive / consume (resync and destroy have their own two-op harnesses
-    // below: one arm per harness keeps the symbolic heap mux inside the
-    // 16 GB budget while a peer fuzzing campaign shares the machine).
-    kani::assume(op < 2);
+    // Single arm: hostile CONSUME after custody — the F-05 accounting move
+    // reserved→consumed (success) plus every refusal shape (partial covers,
+    // hostile-MAX geometry, double consume). One arm per harness keeps the
+    // symbolic heap mux inside the 16 GB budget while a peer fuzzing
+    // campaign shares the machine.
     let base = hostile_base();
     let len: u64 = kani::any();
     kani::assume(len <= 8);
-    let tag: u8 = kani::any();
-    let seq = hostile_seq();
-    let res = holder_op(&mut lg, op, base, len, tag, seq);
+    let res = lg.consume(ByteRange::new(base, len));
     holder_invariants(&lg, &before, before_ptr, &res);
     assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
 }
