@@ -226,28 +226,59 @@ fn holder_ledger_single_op() {
     assert!(lg.check_conservation().is_ok(), "counters match the range sets");
 }
 
-/// Proof 2d: a CONCRETE punctual receive, then any ONE hostile op  -  WLOG for
-/// every nontrivial two-op sequence on the holder side (a non-receive first
-/// op is refused on empty state: consume/destroy have nothing reserved,
-/// resync from 0 is AlreadyInSync or forward-only with no accounting effect).
-#[kani::proof]
-#[kani::unwind(8)]
-fn holder_ledger_two_ops() {
+/// Proof 2d: a CONCRETE punctual receive, then a hostile CONSUME - the F-05
+/// accounting move reserved->consumed (success) plus every refusal shape
+/// (partial covers, hostile-MAX geometry, double consume). RESTRUCTURED on
+/// the mini (memory incident): the original single harness put a 4-way
+/// hostile-base choice into the same symbolic heap as the consume split and
+/// its propositional reduction grew past 3 GB RSS without completing (the
+/// handoff's "minutes" estimate did not survive the SAT phase). The base
+/// domain is now ENUMERATED: one harness per representative base, identical
+/// assertions per variant, so the union covers exactly what the 4-way mux
+/// covered - the four saturation/geometry edges the RangeOverflow and
+/// overlap logic distinguishes. Each variant runs in its own slot with a
+/// hard per-process memory cap (ulimit -v) so a runaway cannot take the box.
+fn holder_consume_arm(base: u64) {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
     assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
     let before = lg.counters;
     let before_ptr = lg.next_offset();
-    // Single arm: hostile CONSUME after custody  -  the F-05 accounting move
-    // reserved→consumed (success) plus every refusal shape (partial covers,
-    // hostile-MAX geometry, double consume). One arm per harness keeps the
-    // symbolic heap mux inside the 16 GB budget while a peer fuzzing
-    // campaign shares the machine.
-    let base = hostile_base();
     let len: u64 = kani::any();
     kani::assume(len <= 8);
     let res = lg.consume(ByteRange::new(base, len));
     holder_invariants(&lg, &before, before_ptr, &res);
     assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
+}
+
+/// Consume arm, base 0: in-window success (full or partial cover of the
+/// reserved 0..8) and the double-consume refusal behind the pointer.
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_consume_b0() {
+    holder_consume_arm(0);
+}
+
+/// Consume arm, base 8: exactly-at-the-end boundary (a zero-length consume
+/// at the pointer is a no-op; anything past the reserved bytes is refused).
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_consume_b8() {
+    holder_consume_arm(8);
+}
+
+/// Consume arm, base u64::MAX-2: the saturation edge - end() saturates,
+/// overlap arithmetic at the top of the space, refusal never wraps.
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_consume_bmaxm2() {
+    holder_consume_arm(u64::MAX - 2);
+}
+
+/// Consume arm, base u64::MAX-8: the deep-past refusal edge.
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_consume_bmaxm8() {
+    holder_consume_arm(u64::MAX - 8);
 }
 
 /// Proof 2e: the same opening receive, then a hostile DESTROY  -  the
