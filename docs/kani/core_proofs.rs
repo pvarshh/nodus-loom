@@ -63,21 +63,36 @@ fn pad_take_is_monotone_and_never_reuses() {
         match s.take(len) {
             Some(sl) => {
                 assert!(sl.offset == before, "a carve starts exactly at the pointer");
-                assert!(sl.bytes.len() == len, "the carved slice carries exactly len bytes");
+                assert!(
+                    sl.bytes.len() == len,
+                    "the carved slice carries exactly len bytes"
+                );
                 let after = s.next_offset();
-                assert!(after == before + len as u64, "the pointer advances exactly by len");
-                assert!(after <= PAD_LEN as u64, "the pointer never exceeds the delivered pad");
+                assert!(
+                    after == before + len as u64,
+                    "the pointer advances exactly by len"
+                );
+                assert!(
+                    after <= PAD_LEN as u64,
+                    "the pointer never exceeds the delivered pad"
+                );
                 // NO-REUSE (F-04 ii): this slice must not overlap any earlier one.
                 for i in 0..n {
                     let (o, l) = carved[i];
-                    assert!(sl.offset >= o + l, "NO-REUSE: a consumed offset is never served again");
+                    assert!(
+                        sl.offset >= o + l,
+                        "NO-REUSE: a consumed offset is never served again"
+                    );
                 }
                 assert!(n < 3);
                 carved[n] = (sl.offset, len as u64);
                 n += 1;
             }
             None => {
-                assert!(s.next_offset() == before, "a refused carve must not advance the pointer");
+                assert!(
+                    s.next_offset() == before,
+                    "a refused carve must not advance the pointer"
+                );
                 assert!(s.next_offset() <= PAD_LEN as u64);
             }
         }
@@ -102,11 +117,20 @@ fn pad_xor_into_is_monotone_and_refuses_short() {
         any_pad(&mut data);
         match s.xor_into(&mut data[..len]) {
             Some(()) => {
-                assert!(s.next_offset() == before + len as u64, "XOR consumes exactly len");
-                assert!(s.next_offset() <= PAD_LEN as u64, "the pointer never exceeds the pad");
+                assert!(
+                    s.next_offset() == before + len as u64,
+                    "XOR consumes exactly len"
+                );
+                assert!(
+                    s.next_offset() <= PAD_LEN as u64,
+                    "the pointer never exceeds the pad"
+                );
             }
             None => {
-                assert!(s.next_offset() == before, "a short pad consumes nothing (halt-and-resync, no partial use)");
+                assert!(
+                    s.next_offset() == before,
+                    "a short pad consumes nothing (halt-and-resync, no partial use)"
+                );
             }
         }
     }
@@ -158,7 +182,10 @@ fn carve_layout_is_total() {
             kani::assume(m <= 4 && m as u64 <= layout.tagpad_recv as u64);
             if let Some(sl) = c.tagpad_recv.take(m) {
                 for (i, b) in sl.bytes.iter().enumerate() {
-                    assert!(*b == src[layout.tagpad_send + i], "recv slice follows the send slice positionally");
+                    assert!(
+                        *b == src[layout.tagpad_send + i],
+                        "recv slice follows the send slice positionally"
+                    );
                 }
             }
         }
@@ -191,7 +218,10 @@ fn session_mac_key_carve_is_total() {
     let mut c = SessionCarve::carve(pad, layout).unwrap(); // fits by construction
     match c.session_mac(Direction::Send) {
         Err(_) => {
-            assert!(!full, "KeyCarveTooShort iff the tagpad cannot hold the 32-byte key");
+            assert!(
+                !full,
+                "KeyCarveTooShort iff the tagpad cannot hold the 32-byte key"
+            );
         }
         Ok(_) => {
             assert!(full, "session_mac succeeds only when the key fits");
@@ -209,14 +239,27 @@ fn mac_sign_verify_indexing() {
     let b: u128 = kani::any();
     let mut src = [0u8; 16];
     any_pad(&mut src);
-    let mac = SessionMac::new(AffineKey { a: FieldElem(a), b: FieldElem(b) }, PadStream::new(StreamId([4u8; 16]), Box::new(src)), Direction::Send);
+    let mac = SessionMac::new(
+        AffineKey {
+            a: FieldElem(a),
+            b: FieldElem(b),
+        },
+        PadStream::new(StreamId([4u8; 16]), Box::new(src)),
+        Direction::Send,
+    );
     let mut mac = mac;
     let mut blk = [0u8; 16];
     any_pad(&mut blk);
     let blocks = [FieldElem::from_be_bytes(&blk)];
     let tag = mac.sign(&blocks);
     assert!(tag.is_some(), "a 16-byte pad serves exactly one sign");
-    assert!(mac.consumed() == 16, "one sign consumes exactly one 16-byte slice");
+    assert!(
+        mac.consumed() == 16,
+        "one sign consumes exactly one 16-byte slice"
+    );
     let verdict = mac.verify(&blocks, &tag.unwrap());
-    assert!(verdict.is_none(), "an exhausted tagpad refuses without reuse");
+    assert!(
+        verdict.is_none(),
+        "an exhausted tagpad refuses without reuse"
+    );
 }

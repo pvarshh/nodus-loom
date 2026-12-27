@@ -50,7 +50,11 @@ fn any_label() -> EpochLabel {
     for b in sid.iter_mut() {
         *b = kani::any();
     }
-    EpochLabel { stream_id: StreamId(sid), epoch0: kani::any(), msgs_per_epoch: kani::any() }
+    EpochLabel {
+        stream_id: StreamId(sid),
+        epoch0: kani::any(),
+        msgs_per_epoch: kani::any(),
+    }
 }
 
 fn any_identity() -> FinishIdentity {
@@ -65,7 +69,11 @@ fn any_identity() -> FinishIdentity {
     FinishIdentity {
         requester: super::EndpointTag(req),
         peer: super::EndpointTag(peer),
-        direction: if kani::any() { Direction::Send } else { Direction::Recv },
+        direction: if kani::any() {
+            Direction::Send
+        } else {
+            Direction::Recv
+        },
     }
 }
 
@@ -86,7 +94,10 @@ fn finish_encoding_is_injective_and_byte_exact() {
     let mut head = [0u8; 16];
     head[..8].copy_from_slice(&id1.requester.0);
     head[8..].copy_from_slice(&id1.peer.0);
-    assert!(blocks1[0].to_be_bytes() == head, "head block is requester ‖ peer");
+    assert!(
+        blocks1[0].to_be_bytes() == head,
+        "head block is requester ‖ peer"
+    );
     let mut tail = [0u8; 16];
     tail[0] = match id1.direction {
         Direction::Send => 0,
@@ -94,7 +105,10 @@ fn finish_encoding_is_injective_and_byte_exact() {
     };
     tail[1..5].copy_from_slice(&label1.epoch0.to_be_bytes());
     tail[5..9].copy_from_slice(&label1.msgs_per_epoch.to_be_bytes());
-    assert!(blocks1[3].to_be_bytes() == tail, "tail block is direction ‖ epoch0 ‖ msgs ‖ zeros");
+    assert!(
+        blocks1[3].to_be_bytes() == tail,
+        "tail block is direction ‖ epoch0 ‖ msgs ‖ zeros"
+    );
 
     // Tail packing injectivity: distinct (direction, epoch0, msgs_per_epoch)
     // triples cannot share the tail block (the zero padding is constant).
@@ -113,7 +127,10 @@ fn finish_encoding_is_injective_and_byte_exact() {
     // Head injectivity: distinct (requester, peer) pairs cannot share the
     // head block.
     if blocks1[0] == blocks2[0] {
-        assert!(id1.requester == id2.requester && id1.peer == id2.peer, "D-8: distinct endpoint pairs cannot share the head block");
+        assert!(
+            id1.requester == id2.requester && id1.peer == id2.peer,
+            "D-8: distinct endpoint pairs cannot share the head block"
+        );
     }
 
     // Full-encoding injectivity: equal four-block MAC inputs imply equal
@@ -127,7 +144,11 @@ fn finish_encoding_is_injective_and_byte_exact() {
     let blocks3 = finish_blocks(nonce3, &label3, &id3);
     if blocks1 == blocks3 {
         assert!(
-            nonce1 == nonce3 && label1 == label3 && id1.requester == id3.requester && id1.peer == id3.peer && id1.direction == id3.direction,
+            nonce1 == nonce3
+                && label1 == label3
+                && id1.requester == id3.requester
+                && id1.peer == id3.peer
+                && id1.direction == id3.direction,
             "the FINISH encoding is injective over the full identity tuple"
         );
     }
@@ -155,13 +176,24 @@ fn finish_sign_then_verify_roundtrips() {
     // one nondeterministic 32-byte tagpad (32 = one sign + one verify).
     let a: u128 = kani::any();
     let b: u128 = kani::any();
-    let key = AffineKey { a: FieldElem(a), b: FieldElem(b) };
+    let key = AffineKey {
+        a: FieldElem(a),
+        b: FieldElem(b),
+    };
     let mut src = [0u8; 32];
     for byte in src.iter_mut() {
         *byte = kani::any();
     }
-    let mut mac_signer = SessionMac::new(key, PadStream::new(StreamId([5u8; 16]), Box::new(src)), Direction::Send);
-    let mut mac_verifier = SessionMac::new(key, PadStream::new(StreamId([5u8; 16]), Box::new(src)), Direction::Send);
+    let mut mac_signer = SessionMac::new(
+        key,
+        PadStream::new(StreamId([5u8; 16]), Box::new(src)),
+        Direction::Send,
+    );
+    let mut mac_verifier = SessionMac::new(
+        key,
+        PadStream::new(StreamId([5u8; 16]), Box::new(src)),
+        Direction::Send,
+    );
     let nonce: [u8; 16] = kani::any();
     let label = any_label();
     let id = any_identity();
@@ -188,12 +220,35 @@ fn finish_wire_roundtrip_and_strict_decode() {
     for b in tag_bytes.iter_mut() {
         *b = kani::any();
     }
-    let proof = FinishProof { nonce, tag: t3s_core::mac::Tag(tag_bytes) };
+    let proof = FinishProof {
+        nonce,
+        tag: t3s_core::mac::Tag(tag_bytes),
+    };
     let wire = finish_encode(&proof, &label, &id);
-    assert!(wire.len() == 72, "the FINISH wire form is exactly 72 bytes (D-8: was 56 pre-D-8)");
+    assert!(
+        wire.len() == 72,
+        "the FINISH wire form is exactly 72 bytes (D-8: was 56 pre-D-8)"
+    );
     let fm = finish_decode(&wire).expect("an encoded wire always decodes");
-    assert!(fm.requester == id.requester && fm.peer == id.peer && fm.nonce == nonce && fm.label == label && fm.tag.0 == tag_bytes, "decode∘encode is the identity");
-    assert!(finish_encode(&FinishProof { nonce: fm.nonce, tag: fm.tag }, &fm.label, &id) == wire, "encode∘decode fixes the wire bytes");
+    assert!(
+        fm.requester == id.requester
+            && fm.peer == id.peer
+            && fm.nonce == nonce
+            && fm.label == label
+            && fm.tag.0 == tag_bytes,
+        "decode∘encode is the identity"
+    );
+    assert!(
+        finish_encode(
+            &FinishProof {
+                nonce: fm.nonce,
+                tag: fm.tag
+            },
+            &fm.label,
+            &id
+        ) == wire,
+        "encode∘decode fixes the wire bytes"
+    );
 
     // Totality under adversarial inputs: any byte vector is either rejected
     // (strict lengths) or - at exactly 72 bytes - decodes into a message
@@ -209,11 +264,21 @@ fn finish_wire_roundtrip_and_strict_decode() {
         Err(_) => {} // strict: wrong length is refused before any slicing
         Ok(fm2) => {
             assert!(len == 72, "only the exact wire length decodes");
-            assert!(fm2.requester.0 == hostile[0..8] && fm2.peer.0 == hostile[8..16], "decoded identities are the wire's own bytes");
-            assert!(fm2.nonce == hostile[16..32] && fm2.tag.0 == hostile[32..48], "decoded nonce and tag are the wire's own bytes");
-            assert!(fm2.label.stream_id.0 == hostile[48..64], "decoded stream id is the wire's own bytes");
             assert!(
-                fm2.label.epoch0.to_le_bytes() == hostile[64..68] && fm2.label.msgs_per_epoch.to_le_bytes() == hostile[68..72],
+                fm2.requester.0 == hostile[0..8] && fm2.peer.0 == hostile[8..16],
+                "decoded identities are the wire's own bytes"
+            );
+            assert!(
+                fm2.nonce == hostile[16..32] && fm2.tag.0 == hostile[32..48],
+                "decoded nonce and tag are the wire's own bytes"
+            );
+            assert!(
+                fm2.label.stream_id.0 == hostile[48..64],
+                "decoded stream id is the wire's own bytes"
+            );
+            assert!(
+                fm2.label.epoch0.to_le_bytes() == hostile[64..68]
+                    && fm2.label.msgs_per_epoch.to_le_bytes() == hostile[68..72],
                 "decoded epoch fields are the wire's own bytes (wire order: little-endian)"
             );
         }

@@ -19,8 +19,8 @@ Lean-proved affine/poly WC-MAC family over GF(2^128), positional carving,
 double-entry ledgers with a runtime conservation identity, the
 TLC-mirrored session guards, Yamamoto/direct ramp + IDA, and the
 GroupEpochs state machine with an exhaustive model-check mirror, plus
-two demos and a criterion bench suite. **218 `#[test]` functions in source,
-217 run** (the bench target's tests are excluded from `cargo test
+two demos and a criterion bench suite. **220 `#[test]` functions in source,
+219 run** (the bench target's tests are excluded from `cargo test
 --workspace`); counted from source and verified
 in a clean private-target-dir run; shared-target-dir run counts are unreliable
 while other clones build concurrently: libtest binary names collide across
@@ -229,22 +229,31 @@ repository may soften any row of that table.
 | Erasure (software) | EMPIRICALLY-TESTED; hardware premise untestable here | §3 |
 | DD-22 constant-time | EMPIRICALLY-TESTED, instruction-level: multiply branch-flat in emitted assembly, consume path content-flat; dudect suites on the MAC path, encoder, recombination | `docs/constant-time-audit.md` + the dudect suites; hardware dudect outstanding |
 | Message-level adversary (Dolev-Yao): wire secrecy, DD-9 at 1/3 and 2/3 corruption, injective agreement, replay resistance | RUN-VERIFIED (symbolic) | `docs/symbolic/` ProVerif models; Tamarin written-not-run (PARTIAL) |
-| Parser-surface fuzzing (first pass) | EMPIRICALLY-TESTED | `docs/fuzzing-report.md`; 5 targets × 15 min, 1 real bug found + fixed; the ≥ 24 h gate is open |
+| Rust core invariants (Kani bounded proofs: pad NO-REUSE, carve totality, MAC indexing, FINISH wiring, ledger F-05) | PROVEN (bounded, adversarial inputs, stated domains); holder consume/destroy split path PARTIAL (verifier formula pathology, characterized; carried meanwhile by the runtime per-op F-05 re-check, the property tests, and the issuer-side full-domain proofs) | `docs/kani-report.md`: 12 compositions + 5 enumerated grid arms + 9 extension-lane rows PROVEN; carve harnesses stub-free; queued current-shape harnesses listed there |
+| Parser-surface fuzzing | EMPIRICALLY-TESTED (first pass) + campaign IN FLIGHT | `docs/fuzzing-report.md`; 5 targets, 1 real bug found and fixed; the ≥ 24 h multi-seed campaign: in flight, 18.4h banked |
 | Constant-time / erasure audit (CT-1..CT-6) | EMPIRICALLY-TESTED (disassembly + dudect) | `docs/constant-time-audit.md` |
 
 ## 9. Not claimable for deployment
 
-* **The Rust implementation is tested, not formally verified.** The Lean
+* **Formal coverage of the Rust is bounded, not total.** The Lean
   proofs cover the mathematical statements (MAC bounds, ramp recovery,
-  probability models); TLC verifies the state-machine MODELS. Neither
-  covers the Rust code: no proof-carrying compilation, no verified
-  compiler, no mechanized correspondence between the .tla actions and the
-  Rust functions beyond the property tests and the trace-replay harness
-  that mirror them. A byte-level divergence between model and
-  implementation is caught only as well as those mirrors reach. The
-  ProVerif layer (docs/symbolic) strengthens the claim about the
-  protocol's message-level SHAPE (adversary knowledge, agreement,
-  replay), it is still not a statement about the Rust code.
+  probability models); TLC verifies the state-machine MODELS; the Kani gate
+  (docs/kani-report.md) now bounded-proves the five core invariant classes IN
+  the Rust code with adversarial inputs on stated domains (pad monotonicity
+  and NO-REUSE, session carve totality, MAC key indexing, FINISH wiring,
+  ledger conservation F-05). Still outside: proofs beyond the stated bounds
+  and domains; the holder consume/destroy split path (PARTIAL: a CBMC
+  propositional-reduction pathology, characterized, no counterexample ever
+  emitted; carried by the runtime per-op F-05 re-check, the property tests,
+  and the issuer-side full-domain proofs); the queued current-shape
+  harnesses (four-block FINISH per D-8, ConsumeWatermark, k=3); no
+  proof-carrying compilation, no verified compiler, no mechanized
+  correspondence between the .tla actions and the Rust functions beyond the
+  bounded proofs, the property tests, and the trace-replay harness that
+  mirror them. A byte-level divergence outside those mirrors is caught only
+  as well as they reach. The ProVerif layer (docs/symbolic) strengthens the
+  claim about the protocol's message-level SHAPE (adversary knowledge,
+  agreement, replay), it is still not a statement about the Rust code.
 * No real entropy sources (§2), no certified erasure (§3), no certified
   side-channel freedom beyond the canary (§4).
 * Institutional prerequisites (09 §3/§6, 18): the key ceremonies
@@ -267,10 +276,10 @@ repository may soften any row of that table.
    fuzzing from multiple seeds (the deterministic demo source makes crash
    reproducibility trivial). Estimated: days of machine time, no new
    dependencies required beyond the fuzzing harness.
-   **Status 2026-12-25: first pass DONE** (5 targets × 15 min,
-   libFuzzer+ASan, one real bug found and fixed: `fuzzing-report.md`);
-   **the ≥ 24 h/multi-seed gate remains OPEN** and is the item still
-   owed before external exposure.
+   **Status: first pass DONE** (5 targets, libFuzzer+ASan, one real bug
+   found and fixed: `fuzzing-report.md`); **the ≥ 24 h multi-seed campaign
+   is IN FLIGHT (18.4h banked)** and closes the item still owed before
+   external exposure.
 2. **Constant-time audit extension:** widen the dudect canary from the
    core primitives to the pad-consume paths in transport/establish
    (offset arithmetic on the per-side audit split), the dispersal

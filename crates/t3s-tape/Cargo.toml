@@ -19,3 +19,7 @@ repository.workspace = true
 
 [dependencies]
 t3s-core = { workspace = true }
+
+[lints.rust]
+# cfg(kani) gates the proof harness modules (docs/kani/); see docs/kani-report.md.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }

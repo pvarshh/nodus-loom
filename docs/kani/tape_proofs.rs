@@ -35,7 +35,9 @@
 //! walks here are at most 3 entries per call; 8 gives margin.
 #![allow(dead_code)]
 
-use crate::ledger::{ByteRange, ConsumeWatermark, DestructionCert, HolderLedger, IssuerLedger, WriteOffReason};
+use crate::ledger::{
+    ByteRange, ConsumeWatermark, DestructionCert, HolderLedger, IssuerLedger, WriteOffReason,
+};
 use crate::{EndpointTag, WitnessId};
 use t3s_core::mac::Tag;
 use t3s_core::pad::StreamId;
@@ -51,13 +53,22 @@ fn byte_range_geometry_is_total() {
     let r1 = ByteRange::new(b1, l1);
     let r2 = ByteRange::new(b2, l2);
     let e = r1.end();
-    assert!(e <= u64::MAX, "end() never overflows u64 (the fuzz-found wrap is proven absent)");
+    assert!(
+        e <= u64::MAX,
+        "end() never overflows u64 (the fuzz-found wrap is proven absent)"
+    );
     assert!(e >= b1, "end() never wraps below its base");
     let _ = r1.overlaps(&r2); // panic-free on the full u64 domain
     if let Some(i) = r1.intersect(&r2) {
-        assert!(r1.covers(&i) && r2.covers(&i), "the intersection is covered by both inputs");
+        assert!(
+            r1.covers(&i) && r2.covers(&i),
+            "the intersection is covered by both inputs"
+        );
         assert!(i.base >= b1 && i.base >= b2);
-        assert!(i.len <= l1 && i.len <= l2, "the intersection is no larger than either input");
+        assert!(
+            i.len <= l1 && i.len <= l2,
+            "the intersection is no larger than either input"
+        );
     }
     let _ = r1.covers(&r2);
 }
@@ -92,7 +103,14 @@ fn hostile_seq() -> u64 {
     }
 }
 
-fn issuer_op(lg: &mut IssuerLedger, op: u8, base: u64, len: u64, tag: u8, seq: u64) -> Result<(), crate::ledger::ConservationError> {
+fn issuer_op(
+    lg: &mut IssuerLedger,
+    op: u8,
+    base: u64,
+    len: u64,
+    tag: u8,
+    seq: u64,
+) -> Result<(), crate::ledger::ConservationError> {
     let r = ByteRange::new(base, len);
     let to = EndpointTag([tag; 8]);
     match op {
@@ -116,7 +134,14 @@ fn dummy_cert(range: ByteRange) -> DestructionCert {
     }
 }
 
-fn holder_op(lg: &mut HolderLedger, op: u8, base: u64, len: u64, tag: u8, seq: u64) -> Result<(), crate::ledger::ConservationError> {
+fn holder_op(
+    lg: &mut HolderLedger,
+    op: u8,
+    base: u64,
+    len: u64,
+    tag: u8,
+    seq: u64,
+) -> Result<(), crate::ledger::ConservationError> {
     let r = ByteRange::new(base, len);
     let from = EndpointTag([tag; 8]);
     match op {
@@ -130,11 +155,24 @@ fn holder_op(lg: &mut HolderLedger, op: u8, base: u64, len: u64, tag: u8, seq: u
     }
 }
 
-fn issuer_invariants(lg: &IssuerLedger, before: &crate::ledger::IssuerCounters, res: &Result<(), crate::ledger::ConservationError>) {
-    assert!(lg.counters.conservation_holds(), "F-05 issuer identity after every op");
-    assert!(!lg.is_poisoned(), "conservation never breaks, so the ledger never poisons");
+fn issuer_invariants(
+    lg: &IssuerLedger,
+    before: &crate::ledger::IssuerCounters,
+    res: &Result<(), crate::ledger::ConservationError>,
+) {
+    assert!(
+        lg.counters.conservation_holds(),
+        "F-05 issuer identity after every op"
+    );
+    assert!(
+        !lg.is_poisoned(),
+        "conservation never breaks, so the ledger never poisons"
+    );
     if res.is_err() {
-        assert!(&lg.counters == before, "a refused op leaves the counters untouched");
+        assert!(
+            &lg.counters == before,
+            "a refused op leaves the counters untouched"
+        );
     }
 }
 
@@ -154,7 +192,10 @@ fn issuer_ledger_single_op() {
     let seq = hostile_seq();
     let res = issuer_op(&mut lg, op, base, len, tag, seq);
     issuer_invariants(&lg, &lg.counters, &res);
-    assert!(lg.check_conservation().is_ok(), "counters match the range sets");
+    assert!(
+        lg.check_conservation().is_ok(),
+        "counters match the range sets"
+    );
     // Overflow freedom is Kani's automatic check on every reachable add/sub
     // (the saturation fixes: ByteRange::end, RangeOverflow rejection,
     // saturating seq edges).
@@ -167,7 +208,10 @@ fn issuer_ledger_single_op() {
 #[kani::unwind(8)]
 fn issuer_ledger_two_ops() {
     let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
-    assert!(lg.issue(ByteRange::new(0, 8)).is_ok(), "the opening issue fits");
+    assert!(
+        lg.issue(ByteRange::new(0, 8)).is_ok(),
+        "the opening issue fits"
+    );
     let before = lg.counters;
     let op: u8 = kani::any();
     kani::assume(op < 4);
@@ -178,16 +222,39 @@ fn issuer_ledger_two_ops() {
     let seq = hostile_seq();
     let res = issuer_op(&mut lg, op, base, len, tag, seq);
     issuer_invariants(&lg, &before, &res);
-    assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
+    assert!(
+        lg.check_conservation().is_ok(),
+        "counters match the range sets after 2 ops"
+    );
 }
 
-fn holder_invariants(lg: &HolderLedger, before: &crate::ledger::HolderCounters, before_ptr: u64, res: &Result<(), crate::ledger::ConservationError>) {
-    assert!(lg.counters.conservation_holds(), "F-05 holder identity after every op");
-    assert!(!lg.is_poisoned(), "conservation never breaks, so the ledger never poisons");
-    assert!(lg.next_offset() >= before_ptr, "the holder pointer never rewinds");
+fn holder_invariants(
+    lg: &HolderLedger,
+    before: &crate::ledger::HolderCounters,
+    before_ptr: u64,
+    res: &Result<(), crate::ledger::ConservationError>,
+) {
+    assert!(
+        lg.counters.conservation_holds(),
+        "F-05 holder identity after every op"
+    );
+    assert!(
+        !lg.is_poisoned(),
+        "conservation never breaks, so the ledger never poisons"
+    );
+    assert!(
+        lg.next_offset() >= before_ptr,
+        "the holder pointer never rewinds"
+    );
     if res.is_err() {
-        assert!(&lg.counters == before, "a refused op leaves the counters untouched");
-        assert!(lg.next_offset() == before_ptr, "a refused op leaves the pointer untouched");
+        assert!(
+            &lg.counters == before,
+            "a refused op leaves the counters untouched"
+        );
+        assert!(
+            lg.next_offset() == before_ptr,
+            "a refused op leaves the pointer untouched"
+        );
     }
 }
 
@@ -207,7 +274,10 @@ fn holder_ledger_single_op() {
     let before_ptr = lg.next_offset();
     let res = holder_op(&mut lg, op, base, len, tag, seq);
     holder_invariants(&lg, &before, before_ptr, &res);
-    assert!(lg.check_conservation().is_ok(), "counters match the range sets");
+    assert!(
+        lg.check_conservation().is_ok(),
+        "counters match the range sets"
+    );
 }
 
 /// Proof 2e: a CONCRETE punctual receive, then a hostile RESYNC  -  the
@@ -217,13 +287,20 @@ fn holder_ledger_single_op() {
 #[kani::unwind(8)]
 fn holder_ledger_two_ops_resync() {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
-    assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    assert!(
+        lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1)
+            .is_ok(),
+        "the opening receive is punctual"
+    );
     let before = lg.counters;
     let before_ptr = lg.next_offset();
     let base = hostile_base();
     lg.resync_forward(base);
     assert!(&lg.counters == &before, "resync never moves the counters");
-    assert!(lg.next_offset() >= before_ptr, "resync never rewinds the pointer");
+    assert!(
+        lg.next_offset() >= before_ptr,
+        "resync never rewinds the pointer"
+    );
 }
 
 /// Proof 2d: a CONCRETE punctual receive, then a hostile CONSUME - the F-05
@@ -244,12 +321,19 @@ fn holder_ledger_two_ops_resync() {
 /// (consume refused from empty state) and the range-geometry proof.
 fn holder_consume_arm(base: u64, len: u64) {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
-    assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    assert!(
+        lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1)
+            .is_ok(),
+        "the opening receive is punctual"
+    );
     let before = lg.counters;
     let before_ptr = lg.next_offset();
     let res = lg.consume(ByteRange::new(base, len));
     holder_invariants(&lg, &before, before_ptr, &res);
-    assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
+    assert!(
+        lg.check_conservation().is_ok(),
+        "counters match the range sets after 2 ops"
+    );
 }
 
 /// Consume grid: base 0 (in-window) x the four length edges.
@@ -312,13 +396,20 @@ fn holder_ledger_two_ops_consume_bmaxm2_l8() {
 /// explosion class: symbolic destroy length against the populated set).
 fn holder_destroy_arm(base: u64, len: u64) {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
-    assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    assert!(
+        lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1)
+            .is_ok(),
+        "the opening receive is punctual"
+    );
     let before = lg.counters;
     let before_ptr = lg.next_offset();
     let r = ByteRange::new(base, len);
     let res = lg.destroy(r, &dummy_cert(r));
     holder_invariants(&lg, &before, before_ptr, &res);
-    assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
+    assert!(
+        lg.check_conservation().is_ok(),
+        "counters match the range sets after 2 ops"
+    );
 }
 
 /// Destroy grid: base 0 (in-window) x the four length edges (0 no-op,
@@ -373,7 +464,6 @@ fn holder_ledger_two_ops_destroy_bmaxm2_l8() {
     holder_destroy_arm(u64::MAX - 2, 8);
 }
 
-
 /// Proof 2e (k=3): a CONCRETE opening issue, then TWO hostile ops
 /// (straight-line - no harness loop, so every loop head here has the same
 /// per-invocation discipline as RESE-30's k=2 harnesses). Widens the closed
@@ -387,7 +477,10 @@ fn holder_ledger_two_ops_destroy_bmaxm2_l8() {
 #[kani::unwind(12)]
 fn issuer_ledger_three_ops() {
     let mut lg = IssuerLedger::new(StreamId([1u8; 16]));
-    assert!(lg.issue(ByteRange::new(0, 8)).is_ok(), "the opening issue fits");
+    assert!(
+        lg.issue(ByteRange::new(0, 8)).is_ok(),
+        "the opening issue fits"
+    );
     let before2 = lg.counters;
     let op2: u8 = kani::any();
     kani::assume(op2 < 4);
@@ -408,7 +501,10 @@ fn issuer_ledger_three_ops() {
     let seq3 = hostile_seq();
     let res3 = issuer_op(&mut lg, op3, base3, len3, tag3, seq3);
     issuer_invariants(&lg, &before3, &res3);
-    assert!(lg.check_conservation().is_ok(), "counters match the range sets after 3 ops");
+    assert!(
+        lg.check_conservation().is_ok(),
+        "counters match the range sets after 3 ops"
+    );
     assert!(!lg.is_poisoned());
 }
 
@@ -417,7 +513,11 @@ fn issuer_ledger_three_ops() {
 #[kani::unwind(12)]
 fn holder_ledger_three_ops() {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
-    assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    assert!(
+        lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1)
+            .is_ok(),
+        "the opening receive is punctual"
+    );
     let mut ptr = lg.next_offset();
     let before2 = lg.counters;
     let op2: u8 = kani::any();
@@ -440,7 +540,10 @@ fn holder_ledger_three_ops() {
     let seq3 = hostile_seq();
     let res3 = holder_op(&mut lg, op3, base3, len3, tag3, seq3);
     holder_invariants(&lg, &before3, ptr, &res3);
-    assert!(lg.check_conservation().is_ok(), "counters match the range sets after 3 ops");
+    assert!(
+        lg.check_conservation().is_ok(),
+        "counters match the range sets after 3 ops"
+    );
     assert!(!lg.is_poisoned());
 }
 
@@ -457,10 +560,16 @@ fn holder_ledger_three_ops() {
 #[kani::unwind(16)]
 fn watermark_at_seq_max_refuses_and_never_overflows() {
     let mut holder = HolderLedger::new(StreamId([2u8; 16]));
-    assert!(holder.receive(ByteRange::new(0, 32), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    assert!(
+        holder
+            .receive(ByteRange::new(0, 32), EndpointTag([0u8; 8]), 1)
+            .is_ok(),
+        "the opening receive is punctual"
+    );
     let mut wm = ConsumeWatermark::new(0);
     assert!(
-        wm.record_frame(&mut holder, ByteRange::new(0, 16), None, 0, u64::MAX).is_ok(),
+        wm.record_frame(&mut holder, ByteRange::new(0, 16), None, 0, u64::MAX)
+            .is_ok(),
         "the first frame at the top of the seq space is accepted"
     );
     let before = holder.counters;
@@ -471,10 +580,22 @@ fn watermark_at_seq_max_refuses_and_never_overflows() {
     let len: u64 = kani::any();
     kani::assume(len <= 16);
     let res = wm.record_frame(&mut holder, ByteRange::new(0, len), None, epoch, seq);
-    assert!(res.is_err(), "every follow-up seq after u64::MAX is behind the watermark");
-    assert!(wm.watermark() == before_wm, "a refused frame never advances the watermark");
-    assert!(holder.counters == before, "a refused frame leaves the counters untouched");
-    assert!(holder.next_offset() == before_ptr, "a refused frame leaves the pointer untouched");
+    assert!(
+        res.is_err(),
+        "every follow-up seq after u64::MAX is behind the watermark"
+    );
+    assert!(
+        wm.watermark() == before_wm,
+        "a refused frame never advances the watermark"
+    );
+    assert!(
+        holder.counters == before,
+        "a refused frame leaves the counters untouched"
+    );
+    assert!(
+        holder.next_offset() == before_ptr,
+        "a refused frame leaves the pointer untouched"
+    );
     assert!(holder.counters.conservation_holds() && holder.check_conservation().is_ok());
 }
 
@@ -491,13 +612,19 @@ fn watermark_at_seq_max_refuses_and_never_overflows() {
 #[kani::unwind(32)]
 fn watermark_advance_is_punctual_and_exact() {
     let mut holder = HolderLedger::new(StreamId([2u8; 16]));
-    assert!(holder.receive(ByteRange::new(0, 32), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    assert!(
+        holder
+            .receive(ByteRange::new(0, 32), EndpointTag([0u8; 8]), 1)
+            .is_ok(),
+        "the opening receive is punctual"
+    );
     let mut wm = ConsumeWatermark::new(0);
     // Concrete accepted frames walk the watermark to 3 (2-byte frames,
     // pointer 8 of the 32-byte window).
     for s in 0u64..4 {
         assert!(
-            wm.record_frame(&mut holder, ByteRange::new(s * 2, 2), None, 0, s).is_ok(),
+            wm.record_frame(&mut holder, ByteRange::new(s * 2, 2), None, 0, s)
+                .is_ok(),
             "frame {s} walks the watermark punctually"
         );
     }
@@ -512,14 +639,32 @@ fn watermark_advance_is_punctual_and_exact() {
     match res {
         Ok(()) => {
             assert!(seq == 4, "acceptance requires exactly the next slot");
-            assert!(wm.watermark() == Some((epoch, 4)), "the watermark advances to the accepted slot");
-            assert!(holder.next_offset() == before_ptr + len, "an accepted frame consumes exactly len");
+            assert!(
+                wm.watermark() == Some((epoch, 4)),
+                "the watermark advances to the accepted slot"
+            );
+            assert!(
+                holder.next_offset() == before_ptr + len,
+                "an accepted frame consumes exactly len"
+            );
         }
         Err(_) => {
-            assert!(seq != 4, "with the watermark epoch at 0, refusal means the seq is not the punctual next");
-            assert!(holder.counters == before, "a refused frame leaves the counters untouched");
-            assert!(holder.next_offset() == before_ptr, "a refused frame leaves the pointer untouched");
-            assert!(wm.watermark() == Some((0, 3)), "a refused frame never advances the watermark");
+            assert!(
+                seq != 4,
+                "with the watermark epoch at 0, refusal means the seq is not the punctual next"
+            );
+            assert!(
+                holder.counters == before,
+                "a refused frame leaves the counters untouched"
+            );
+            assert!(
+                holder.next_offset() == before_ptr,
+                "a refused frame leaves the pointer untouched"
+            );
+            assert!(
+                wm.watermark() == Some((0, 3)),
+                "a refused frame never advances the watermark"
+            );
         }
     }
     assert!(holder.counters.conservation_holds() && holder.check_conservation().is_ok());

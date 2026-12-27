@@ -24,3 +24,7 @@ repository = "https://github.com/pvarshh/nodus-loom"
 # cryptographic crates, ever (DD-1, 28 §2): XOR over delivered pads,
 # universal hashing over GF(2^128), positional carving.
 t3s-clmul = { workspace = true }
+
+[lints.rust]
+# cfg(kani) gates the proof harness modules (docs/kani/); see docs/kani-report.md.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
