@@ -29,17 +29,33 @@ def tw(text, size, mono=False):
     return len(text) * size * (W_MONO if mono else W_SANS)
 
 class Palette:
+    # Ink-block design: primary boxes are solid ink with inverted text,
+    # secondary boxes are quiet fills with strong strokes, edges are full
+    # ink at 2px. Two grays only, everything opaque (no alpha anywhere:
+    # translucent fills are what make gray palettes read muddy).
     def __init__(self, dark):
         if dark:
-            self.bg="#111111"; self.panel="#1f2937"; self.pstroke="#6b7280"
-            self.ink="#ffffff"; self.body="#e5e7eb"; self.faint="#e5e7eb"
-            self.arrow="#8e8e93"
-            self.cell=["#e5e7eb","#d4d4d8","#a1a1aa"]
-            self.ctext=["#111111","#111111","#111111"]
+            self.bg="#09090b"
+            self.block="#fafafa"      # solid ink block (primary boxes)
+            self.block_text="#09090b" # inverted text on the ink block
+            self.panel="#1f1f23"      # quiet fill (legend panel)
+            self.pstroke="#52525b"    # secondary stroke
+            self.ink="#fafafa"        # primary text
+            self.body="#fafafa"       # body text (single gray)
+            self.faint="#a1a1aa"      # secondary gray (headers/captions)
+            self.arrow="#fafafa"
+            self.cell=["#fafafa","#a1a1aa","#52525b"]
+            self.ctext=["#09090b","#09090b","#fafafa"]
         else:
-            self.bg="#ffffff"; self.panel="#f4f4f5"; self.pstroke="#111111"
-            self.ink="#111111"; self.body="#3f3f46"; self.faint="#71717a"
-            self.arrow="#52525b"
+            self.bg="#ffffff"
+            self.block="#111111"
+            self.block_text="#ffffff"
+            self.panel="#f4f4f5"
+            self.pstroke="#111111"
+            self.ink="#111111"
+            self.body="#111111"
+            self.faint="#71717a"
+            self.arrow="#111111"
             self.cell=["#111111","#71717a","#d4d4d8"]
             self.ctext=["#ffffff","#ffffff","#111111"]
 
@@ -69,7 +85,7 @@ class Build:
             f'<rect x="{x}" y="{y}" width="{w}" height="{h}" rx="{rx}" '
             f'fill="{fill}" stroke="{stroke}" stroke-width="{sw}"/>')
 
-    def line(self, x1, y1, x2, y2, stroke, sw=1.8):
+    def line(self, x1, y1, x2, y2, stroke, sw=2.0):
         self.parts.append(
             f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{stroke}" '
             f'stroke-width="{sw}" marker-end="url(#ah)"/>')
@@ -81,24 +97,24 @@ def build(dark):
 
     # ---- band 1 headers ----
     hy = P + 16
-    b.text(P, hy, "ENTROPY SOURCES", 12, p.faint)
-    b.text(330, hy, "KDC FEDERATION", 12, p.faint)
-    b.text(650, hy, "SAME TAPES, MORE SHAPES", 12, p.faint)
+    b.text(P, hy, "ENTROPY SOURCES", 12, p.ink, weight="600")
+    b.text(330, hy, "KDC FEDERATION", 12, p.ink, weight="600")
+    b.text(650, hy, "SAME TAPES, MORE SHAPES", 12, p.ink, weight="600")
 
     # ---- sources ----
     sy = hy + 14
     bh, bw = 44, 150
     for i, n in enumerate(["QKD", "SKG", "RNG"]):
         y = sy + i * (bh + 12)
-        b.box(P, y, bw, bh, p.panel, p.pstroke)
-        b.text(P + bw/2, y + bh/2 + 5, n, 15, p.ink, anchor="middle")
+        b.box(P, y, bw, bh, p.block, p.block)
+        b.text(P + bw/2, y + bh/2 + 5, n, 15, p.block_text, anchor="middle", weight="600")
 
     # ---- KDCs ----
     kx = 330
     for i in range(3):
         y = sy + i * (bh + 12)
-        b.box(kx, y, bw, bh, p.panel, p.pstroke)
-        b.text(kx + bw/2, y + bh/2 + 5, f"KDC {i}", 15, p.ink, anchor="middle")
+        b.box(kx, y, bw, bh, p.block, p.block)
+        b.text(kx + bw/2, y + bh/2 + 5, f"KDC {i}", 15, p.block_text, anchor="middle", weight="600")
     kdc_bot = sy + 2 * (bh + 12) + bh
 
     for i in range(3):
@@ -109,15 +125,15 @@ def build(dark):
     gx, gw = 650, W - MARGIN - 650          # 650..936
     gh = 68
     g1 = sy
-    b.box(gx, g1, gw, gh, p.panel, p.pstroke)
-    b.text(gx + 14, g1 + 24, "GROUPS", 15, p.ink, weight="700")
-    b.text(gx + 14, g1 + 42, "delivery + membership epochs", 12, p.body)
-    b.text(gx + 14, g1 + 58, "1k delivery-open: 203-214 µs", 12, p.body)
+    b.box(gx, g1, gw, gh, p.block, p.block)
+    b.text(gx + 14, g1 + 24, "GROUPS", 15, p.block_text, weight="700")
+    b.text(gx + 14, g1 + 42, "delivery + membership epochs", 12, p.block_text)
+    b.text(gx + 14, g1 + 58, "1k delivery-open: 203-214 µs", 12, p.block_text)
     g2 = g1 + gh + 12
-    b.box(gx, g2, gw, gh, p.panel, p.pstroke)
-    b.text(gx + 14, g2 + 24, "DISPERSAL", 15, p.ink, weight="700")
-    b.text(gx + 14, g2 + 42, "Yamamoto ramp + IDA", 12, p.body)
-    b.text(gx + 14, g2 + 58, "proactive re-sharing", 12, p.body)
+    b.box(gx, g2, gw, gh, p.block, p.block)
+    b.text(gx + 14, g2 + 24, "DISPERSAL", 15, p.block_text, weight="700")
+    b.text(gx + 14, g2 + 42, "Yamamoto ramp + IDA", 12, p.block_text)
+    b.text(gx + 14, g2 + 58, "proactive re-sharing", 12, p.block_text)
 
     # arrows KDC -> groups / dispersal, label in the clear gap
     kr = kx + bw
@@ -128,17 +144,17 @@ def build(dark):
 
     # ---- band 2: endpoints ----
     band2 = kdc_bot + 34
-    b.text(P, band2, "ENDPOINTS: CARVE & DATA PATH", 12, p.faint)
+    b.text(P, band2, "ENDPOINTS: CARVE & DATA PATH", 12, p.ink, weight="600")
     ey = band2 + 12
     eh, ew = 92, 400
     ax, bx = P, W - MARGIN - ew
     for label, x in (("ENDPOINT A", ax), ("ENDPOINT B", bx)):
-        b.box(x, ey, ew, eh, p.panel, p.pstroke, rx=10)
-        b.text(x + 16, ey + 24, label, 15, p.ink, weight="700")
+        b.box(x, ey, ew, eh, p.block, p.block, rx=10)
+        b.text(x + 16, ey + 24, label, 15, p.block_text, weight="700")
         b.text(x + 16, ey + 52, "K = [ tagpad_send | tagpad_recv |", 12.5,
-               p.body, mono=True)
+               p.block_text, mono=True)
         b.text(x + 16, ey + 70, "      otp_allowance | prep_slice? | audit_pad ]",
-               12.5, p.body, mono=True)
+               12.5, p.block_text, mono=True)
 
     wy = ey + eh/2
     b.line(ax + ew, wy, bx - 6, wy, p.arrow)
