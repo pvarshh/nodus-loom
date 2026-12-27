@@ -1,8 +1,8 @@
 //! Review-crypto regression: the span contract's product must open as a
 //! session. `mutual_finish` used to strand the established carves with EMPTY
-//! tagpads — each proof's `SessionMac` moved the direction's whole remaining
+//! tagpads, each proof's `SessionMac` moved the direction's whole remaining
 //! tagpad out of the carve (`SessionCarve::session_mac` hands the stream to
-//! the MAC) and erased it on drop — so `Session::from_carve` failed with
+//! the MAC) and erased it on drop, so `Session::from_carve` failed with
 //! TagpadExhausted on the sessions `establish_pair` had just returned. The
 //! establishment's own output was unusable, which is why the only end-to-end
 //! flow (the CLI demo) skipped FINISH entirely and fell back to the
@@ -29,7 +29,7 @@ fn established_carve_opens_as_a_working_session() {
         CarveLayout::DEFAULT,
     );
     let (sess_a, sess_b) = span.establish_pair(ep(1), ep(2)).expect("establish");
-    // The regression: from_carve on the ESTABLISHED carves must succeed —
+    // The regression: from_carve on the ESTABLISHED carves must succeed
     // it failed with TagpadExhausted while mutual_finish stranded the
     // tagpads.
     let mut a = Session::from_carve(

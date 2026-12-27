@@ -1,12 +1,12 @@
 //! The prep window (15 §5): pre-delivered epoch material for the next m
-//! sessions — the 0-RTT stock. Each slot is a sealed carve opened exactly
+//! sessions, the 0-RTT stock. Each slot is a sealed carve opened exactly
 //! once (TLC `OneTimePrep`; a replayed flight-1 presents an already-opened
 //! index and is rejected). The epoch label rides with the material: opening
 //! returns the carve plus its [`EpochLabel`] so the transport send guard's
 //! label matches its pointer by construction.
 //!
 //! Unspent prep is revocable *as material* (15 §5's freshness interplay:
-//! prep inherited by a compromised device is cut off — unspent prep is
+//! prep inherited by a compromised device is cut off, unspent prep is
 //! revoked, spent prep is bounded by its bit budget). [`PrepWindow::revoke`]
 //! burns every still-sealed slot and returns the count, loudly.
 use crate::span::{EpochLabel, FederatedSpan, SpanError};
@@ -81,7 +81,7 @@ impl PrepWindow {
         Ok(PrepWindow { a, b, depth, slots })
     }
 
-    /// Open one half of one slot — exactly once. A second open (or an index
+    /// Open one half of one slot, exactly once. A second open (or an index
     /// that never existed, or an already-revoked slot) is the replay signal:
     /// [`PrepError::AlreadyOpened`].
     pub fn open(
@@ -186,7 +186,7 @@ mod tests {
             window.open(PrepSide::A, 0),
             Err(PrepError::AlreadyOpened)
         ));
-        // B's half of slot 0 is independent — and also one-time.
+        // B's half of slot 0 is independent, and also one-time.
         assert!(window.is_sealed(PrepSide::B, 0));
         assert!(window.open(PrepSide::B, 0).is_ok());
         assert!(matches!(

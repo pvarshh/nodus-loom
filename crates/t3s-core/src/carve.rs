@@ -1,4 +1,4 @@
-//! The uniform session carve (15 §3.1) — every establishment span's output.
+//! The uniform session carve (15 §3.1), every establishment span's output.
 //!
 //! A delivered session pad `K` is split *positionally* (no derivation) into
 //! named slices:
@@ -17,7 +17,7 @@ use alloc::boxed::Box;
 
 /// Byte lengths of each slice; `prep == 0` means no prep slice (no 0-RTT
 /// stock for this session). Defaults mirror 15 §5's planning numbers: |K| =
-/// 5 KiB (5120 B — five 1-KiB slices including the 1 KiB prep stock; the
+/// 5 KiB (5120 B, five 1-KiB slices including the 1 KiB prep stock; the
 /// spec's 4-KiB figure is the prep=0 core), prep depth handled by the
 /// delivery layer, not here.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,7 +30,7 @@ pub struct CarveLayout {
 }
 
 impl CarveLayout {
-    /// The 15 §3.1/§5 default: 5 KiB (5120 B) session pad — 1 KiB tagpads
+    /// The 15 §3.1/§5 default: 5 KiB (5120 B) session pad, 1 KiB tagpads
     /// per direction (64 WC-MAC messages per direction), 1 KiB OTP
     /// allowance, 1 KiB prep, 1 KiB audit pad. (With `prep = 0` the pad is
     /// the 4 KiB the spec's softer reading names: D-3, spec-conformance sweep.)
@@ -76,7 +76,7 @@ impl SessionCarve {
     /// The session hash key is carved positionally, not derived (DD-12): the
     /// first 32 bytes of the direction's tagpad ARE the affine key
     /// `(a, b)`; the remainder is the one-time pad for messages. This is the
-    /// 07 §3 key model — hash keys amortize over the session, pads do not.
+    /// 07 §3 key model, hash keys amortize over the session, pads do not.
     pub fn session_mac(
         &mut self,
         direction: crate::mac::Direction,
@@ -90,7 +90,7 @@ impl SessionCarve {
         let mut key_bytes = pad.take(32).ok_or(CarveError::KeyCarveTooShort)?;
         if key_bytes.bytes.len() < 32 {
             // Unreachable under PadStream::take's contract (Some ⇒ exactly
-            // `len` bytes — pinned by pad.rs's take contract test), but this
+            // `len` bytes, pinned by pad.rs's take contract test), but this
             // guard must never drop key material un-erased if that contract
             // ever changes: the integration dealloc-tail residual, closed here.
             key_bytes.erase();
@@ -145,7 +145,7 @@ impl SessionCarve {
 }
 
 /// A prep epoch (15 §5): a self-contained carve for a future session, opened
-/// exactly once. One-time semantics: [`PrepEpoch::open`] consumes the token —
+/// exactly once. One-time semantics: [`PrepEpoch::open`] consumes the token
 /// a second open is a hard error (TLC `OneTimePrep`; REPLAY-IMPOSSIBLE at the
 /// epoch level).
 pub struct PrepEpoch {
@@ -173,7 +173,7 @@ impl PrepEpoch {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PrepError {
-    /// This prep epoch was already opened — replay of a flight-1 must be
+    /// This prep epoch was already opened, replay of a flight-1 must be
     /// rejected by the caller (the ledger shows the spent entry).
     AlreadyOpened,
 }

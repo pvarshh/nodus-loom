@@ -9,10 +9,10 @@
 // Additional terms apply: use for or on behalf of AI systems, including
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
-//! t3s-groups — delivery epochs + membership epochs (doc 16; DD-12/DD-13).
+//! t3s-groups, delivery epochs + membership epochs (doc 16; DD-12/DD-13).
 //!
 //! This crate is a faithful port of the TLC-verified `GroupEpochs` machine
-//! (`proofs/tla-protocol/GroupEpochs.tla`, 53,567 states / 14,066 distinct —
+//! (`proofs/tla-protocol/GroupEpochs.tla`, 53,567 states / 14,066 distinct
 //! PASS). The semantics it pins, now as a Rust API:
 //!
 //! * **Delivery epochs are delivery events, not derivations** (DD-12): epoch
@@ -20,22 +20,22 @@
 //!   version the epoch was bound to at init. Members carve it positionally.
 //! * **Membership epochs are the ACL**: `ep_bound[e]` fixes the recipient
 //!   set at epoch init; join/remove take effect at the NEXT epoch. Removal
-//!   is enforced by the mail stopping — a removed member reads history up to
+//!   is enforced by the mail stopping, a removed member reads history up to
 //!   the boundary and nothing after (unconditional FS at the boundary; no
 //!   rekey math exists or is needed).
 //! * **Removal closes stale epochs for composition** (the model's
 //!   `composeFloor` rule, diagnostic 2.D2): when a member is removed, no
 //!   straggler may compose under a still-open epoch the removed member holds
-//!   — the composition floor jumps to the next epoch.
+//!  , the composition floor jumps to the next epoch.
 //! * **Prep must not bridge a membership change** (diagnostic 2.D1): prep
 //!   material for a future epoch delivered to the *current* member set hands
 //!   a member who is about to be removed the future's pad. The corrected
-//!   rule — encoded by this API's *shape* — is that a membership change
+//!   rule, encoded by this API's *shape*, is that a membership change
 //!   forces the next epoch to be delivered fresh to the post-change
 //!   recipient set; there is deliberately NO prep-bridge action here (the
 //!   naive design is the machine's diagnostic, not an API).
 //! * **Erasure at epoch open** (machine's `held' = {y ∈ held[m] : y ≥ e}`):
-//!   opening an epoch erases older held epochs — FS by erasure. Removed
+//!   opening an epoch erases older held epochs, FS by erasure. Removed
 //!   members are exempt (they keep what they received), which is exactly why
 //!   the delivery gate is the enforcement point.
 //!
@@ -49,34 +49,34 @@
 //!
 //! # The runtime around the model
 //!
-//! * [`GroupTagpads`] (`mac`) — per-sender tagpad slices carved positionally
+//! * [`GroupTagpads`] (`mac`), per-sender tagpad slices carved positionally
 //!   from the delivered epoch material: the first 32 bytes of each slice ARE
 //!   the affine hash key `(a, b)`, one 16-byte one-time pad per message
 //!   after it. Bit-compatible with `t3s-core`'s `AffineMac` (same GF(2^128),
-//!   same fold) — see `field`.
-//! * [`AttributionPads`] (`attribution`) — the per-sender opt-in: an n² pad
+//!   same fold), see `field`.
+//! * [`AttributionPads`] (`attribution`), the per-sender opt-in: an n² pad
 //!   grid, sender-major/recipient-minor; a verified tag IS an attribution.
-//! * [`GroupChannel`] (`channel`) — drives the model end to end: send
+//! * [`GroupChannel`] (`channel`), drives the model end to end: send
 //!   composes through the model's pinned gates then tags; receive is
 //!   punctual (exact expected counter, replay/gaps untouched, failed
 //!   verifies burn-and-advance exactly as successes).
-//! * [`EpochManifest`] (`manifest`) — the GROUP-EPOCH frame's payload (wire
+//! * [`EpochManifest`] (`manifest`), the GROUP-EPOCH frame's payload (wire
 //!   v0): group id, epoch, the bound membership version, material length,
 //!   flags, the sorted recipient list.
-//! * [`DeliveryTree`] (`tree`) — OQ-26's bookkeeping: the fanout-ary plan
+//! * [`DeliveryTree`] (`tree`), OQ-26's bookkeeping: the fanout-ary plan
 //!   any multicast topology must satisfy (deterministic slots, exact
 //!   coverage, removed members routeless, possession-indexed edge masks).
 //!
 //! # The model-check mirror
 //!
 //! `tests/model_check.rs` runs an exhaustive bounded-state exploration of
-//! this state machine — the TLC config's bounds (3 persons, MaxEpochs 2,
-//! MaxMsgs 1) — asserting [`GroupState::fs_invariants_hold`] on every
+//! this state machine, the TLC config's bounds (3 persons, MaxEpochs 2,
+//! MaxMsgs 1), asserting [`GroupState::fs_invariants_hold`] on every
 //! reachable state: both FS invariants plus the stale-epoch close
 //! (diagnostic 2.D2 as a state property). The extended run adds the
 //! CORRECTED prep action (bridge + burn-on-membership-change) and the two
 //! diagnostic replays (naive prep-bridge, permissive compose) that must
-//! FAIL — mirroring `GroupEpochsDiagPrepBridge.cfg` and
+//! FAIL, mirroring `GroupEpochsDiagPrepBridge.cfg` and
 //! `GroupEpochsDiagPermissiveCompose.cfg`. The full-scale bounds remain the
 //! TLC cluster's job; the Rust mirror exists so an API change that breaks
 //! the verified semantics fails CI immediately (DD-23: the implementation
@@ -91,7 +91,7 @@ use core::fmt;
 
 /// The crate's erasure primitive (the shape of `t3s-core::pad::erase_bytes`,
 /// inlined: this crate is deliberately dependency-free). The trailing
-/// `black_box` makes the zeroing stores observable to the optimizer —
+/// `black_box` makes the zeroing stores observable to the optimizer
 /// without it LLVM legally deletes them wherever the buffer is dead
 /// afterward (the CT audit's CT-1 finding, review-systems R-6).
 pub(crate) fn erase_bytes(buf: &mut [u8]) {
@@ -125,7 +125,7 @@ pub struct GroupMessage {
     pub epoch: u64,
     pub from: MemberId,
     pub id: u64,
-    /// Composition tick (the msgCt at composition) — removal timestamps are
+    /// Composition tick (the msgCt at composition), removal timestamps are
     /// ticks, so "composed after the removal event" is a comparison here.
     pub tick: u64,
 }
@@ -172,7 +172,7 @@ pub enum GroupError {
     AlreadyDelivered { member: MemberId, epoch: u64 },
     /// The member does not hold the epoch's material (cannot compose/read).
     NotHeld { member: MemberId, epoch: u64 },
-    /// The member was removed — not in the current member list.
+    /// The member was removed, not in the current member list.
     NotMember(MemberId),
     /// Composition below the floor a removal set (stale-epoch close).
     BelowComposeFloor { epoch: u64, floor: u64 },
@@ -189,7 +189,7 @@ pub enum GroupError {
     /// The epoch is initialized but its pad material was never installed.
     EpochMaterialMissing(u64),
     /// The epoch's material was installed twice (a pad replacement would
-    /// break pad parity — refused, resync instead).
+    /// break pad parity, refused, resync instead).
     EpochMaterialAlreadyInstalled(u64),
     /// The member's tagpad slice for the epoch is exhausted (halt-and-resync
     /// condition, never a reuse).
@@ -198,7 +198,7 @@ pub enum GroupError {
     /// (replay). Rejected without burning anything.
     Replayed { member: MemberId, counter: u64 },
     /// The message's counter is ahead of the receiver's expected pointer (a
-    /// gap — records were lost). Rejected without burning; resync.
+    /// gap, records were lost). Rejected without burning; resync.
     CounterGap {
         member: MemberId,
         expected: u64,
@@ -206,7 +206,7 @@ pub enum GroupError {
     },
     /// The tag did not verify. The receiver's pad slice is burned and its
     /// expected counter advanced exactly as on success (pad parity across
-    /// endpoints is an invariant — IMPL-NOTES deviation 5); the record is
+    /// endpoints is an invariant, IMPL-NOTES deviation 5); the record is
     /// treated as lost; recovery is resync/retransmit.
     TagMismatch { member: MemberId, counter: u64 },
     /// `SenderAuth::CommitteeAttested` flow with no committee hook wired.
@@ -214,7 +214,7 @@ pub enum GroupError {
     /// The committee hook declined to attest (quorum absent, policy).
     CommitteeDeclined,
     /// A structurally malformed message (wrong tag count, missing
-    /// attestation). Rejected WITHOUT burning — it never engaged the pad
+    /// attestation). Rejected WITHOUT burning, it never engaged the pad
     /// discipline.
     MalformedMessage(&'static str),
     /// The delivered material does not fit the deterministic carve layout
@@ -315,13 +315,13 @@ pub struct GroupState {
     msg_ct: u64,
     reads: BTreeMap<MemberId, BTreeSet<u64>>,
     /// DIAGNOSTIC switch (the machine's `PrepBridges`): when set, membership
-    /// changes stop burning bridged prep — the naive 0-RTT design
+    /// changes stop burning bridged prep, the naive 0-RTT design
     /// `GroupEpochsDiagPrepBridge.cfg` shows violates `HeldWithinMembership`.
     /// Never set in protocol flows; exists so the model-check mirror can
     /// replay the diagnostic's counterexample on the real port.
     diag_prep_bridges: bool,
     /// DIAGNOSTIC switch (the machine's `PermissiveCompose`): when set,
-    /// compose skips the removal floor — the naive design
+    /// compose skips the removal floor, the naive design
     /// `GroupEpochsDiagPermissiveCompose.cfg` shows violates
     /// `NoPostRemovalReads`. Never set in protocol flows.
     diag_permissive_compose: bool,
@@ -393,7 +393,7 @@ impl GroupState {
     }
 
     /// Authority: open epoch `e` once every bound recipient has received.
-    /// Opening erases older held epochs (`{y ∈ held[m] : y ≥ e}`) — FS by
+    /// Opening erases older held epochs (`{y ∈ held[m] : y ≥ e}`), FS by
     /// erasure; removed members are exempt (they keep what they received).
     pub fn open_epoch(&mut self, e: u64) -> Result<(), GroupError> {
         let recipients = match self.recipients_of(e) {
@@ -425,7 +425,7 @@ impl GroupState {
 
     /// Authority: remove a member. The NEXT epoch simply excludes them
     /// (`list_hist` versioning); their last usable material is epoch e−1;
-    /// the composition floor jumps to the next epoch (stale epochs close —
+    /// the composition floor jumps to the next epoch (stale epochs close
     /// diagnostic 2.D2's rule).
     pub fn remove_member(&mut self, m: MemberId) -> Result<(), GroupError> {
         if self.mem_ver >= self.max_epochs {
@@ -435,7 +435,7 @@ impl GroupState {
             return Err(GroupError::MembershipState(m));
         }
         // The corrected prep rule (diagnostic 2.D1): ANY membership change
-        // burns the material bridged for the not-yet-initialized epoch — the
+        // burns the material bridged for the not-yet-initialized epoch, the
         // next epoch will be bound fresh to the post-change recipient set, so
         // pre-delivered material for it is dead and must be erased (FS by
         // erasure). Held sets can only contain `ep_init` via [`prep_epoch`];
@@ -471,7 +471,7 @@ impl GroupState {
         }
         // Same burn as removal: a join changes the recipient set the next
         // epoch is bound to, so bridged prep dies with the change (the
-        // joiner holds none of it — the epoch is delivered fresh to all).
+        // joiner holds none of it, the epoch is delivered fresh to all).
         if !self.diag_prep_bridges {
             self.burn_bridged_prep();
         }
@@ -489,7 +489,7 @@ impl GroupState {
     }
 
     /// Authority: bridge the NEXT epoch's material (`ep_init`, not yet
-    /// initialized) to the current member set — 16 §3.2's 0-RTT group opens.
+    /// initialized) to the current member set, 16 §3.2's 0-RTT group opens.
     ///
     /// The bridge is guarded by construction: any later membership change
     /// (add or remove) burns it, because the epoch will be bound fresh to the
@@ -501,7 +501,7 @@ impl GroupState {
     ///
     /// Model semantics, stated honestly: prep puts material in members'
     /// HANDS (`held`); the epoch-level receipt events (`deliver`) still fill
-    /// the authority's ledger when the epoch initializes — the open guard
+    /// the authority's ledger when the epoch initializes, the open guard
     /// tracks the ledger, not the bytes, exactly as the TLC machine pins it.
     /// Repeated prep for the same not-yet-initialized epoch is idempotent.
     pub fn prep_epoch(&mut self) -> Result<(), GroupError> {
@@ -525,7 +525,7 @@ impl GroupState {
         }
     }
 
-    /// DIAGNOSTIC ONLY — mirrors `GroupEpochsDiagPrepBridge.cfg`
+    /// DIAGNOSTIC ONLY, mirrors `GroupEpochsDiagPrepBridge.cfg`
     /// (`PrepBridges = TRUE`): membership changes stop burning bridged prep.
     /// The model-check mirror replays the diagnostic's expected violation on
     /// this switch; protocol flows must never call it.
@@ -534,7 +534,7 @@ impl GroupState {
         self.diag_prep_bridges = true;
     }
 
-    /// DIAGNOSTIC ONLY — mirrors `GroupEpochsDiagPermissiveCompose.cfg`
+    /// DIAGNOSTIC ONLY, mirrors `GroupEpochsDiagPermissiveCompose.cfg`
     /// (`PermissiveCompose = TRUE`): compose skips the removal floor. The
     /// model-check mirror replays the diagnostic's expected violation on
     /// this switch; protocol flows must never call it.
@@ -545,7 +545,7 @@ impl GroupState {
 
     /// Delivery: member `m` receives epoch `e`'s material. Guarded by the
     /// bound recipient set (the delivery gate IS the enforcement point for
-    /// removal — the mail stops).
+    /// removal, the mail stops).
     pub fn deliver(&mut self, e: u64, m: MemberId) -> Result<(), GroupError> {
         let recipients = match self.recipients_of(e) {
             Some(r) => r.clone(),
@@ -607,7 +607,7 @@ impl GroupState {
         Ok(msg)
     }
 
-    /// Read: readable iff the reader holds the message's epoch's material —
+    /// Read: readable iff the reader holds the message's epoch's material
     /// possession is the only gate; there is nothing to cryptanalyze.
     pub fn read(&mut self, m: MemberId, msg: &GroupMessage) -> Result<(), GroupError> {
         if !self
@@ -667,7 +667,7 @@ impl GroupState {
         })
     }
 
-    /// `NoCompositionUnderRemovedMaterial` — diagnostic 2.D2's rule as a
+    /// `NoCompositionUnderRemovedMaterial`, diagnostic 2.D2's rule as a
     /// state property: a message composed under an epoch a removed member
     /// still holds must predate that member's removal event. The composition
     /// floor (jumped to `ep_init` at every removal) is what forces this; the
@@ -697,7 +697,7 @@ impl GroupState {
     }
 
     /// Both FS invariants at once, plus the stale-epoch close (diagnostic
-    /// 2.D2's rule as a state property) — the model-check mirror's per-state
+    /// 2.D2's rule as a state property), the model-check mirror's per-state
     /// check.
     pub fn fs_invariants_hold(&self) -> bool {
         self.held_within_membership()

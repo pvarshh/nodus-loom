@@ -1,6 +1,6 @@
 //! dudect-class timing tests for the split-delivery recombination (CT
-//! audit, readiness ledger #2). The brief's question — "does split-delivery
-//! control flow depend on share values?" — answered statistically here: the
+//! audit, readiness ledger #2). The brief's question, "does split-delivery
+//! control flow depend on share values?", answered statistically here: the
 //! timed op is the full recombine (share assembly XOR + GF(2^8) Lagrange at
 //! the public evaluation points); the two classes differ ONLY in share
 //! byte values, never in shape.

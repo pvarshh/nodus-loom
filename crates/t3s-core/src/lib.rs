@@ -9,39 +9,39 @@
 // Additional terms apply: use for or on behalf of AI systems, including
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
-//! t3s-core — the data path of the tape-trust transport suite.
+//! t3s-core, the data path of the tape-trust transport suite.
 //!
 //! Everything in this crate is information-theoretic by construction: there is
 //! no key-derivation function, no hash chain, no PRG, no computational
 //! assumption anywhere (DD-1, DD-12). The ratchet is a tape index; the only
 //! "cipher" is XOR over delivered fresh entropy; the only authenticator is the
-//! Wegman–Carter construction instantiated with the affine universal-hash
+//! Wegman-Carter construction instantiated with the affine universal-hash
 //! family over GF(2^128) that `proofs/it-primitives` proved machine-checked
 //! (`ItPrimitives.AffineMac`: forgery ≤ 1/q = 2^-128 with one-time pads).
 //!
 //! # Module map (the seams specialists build against)
 //!
-//! * [`field`] — GF(2^128): carry-less multiply, reduce by x^128 + x^7 + x^2 + x + 1.
-//! * [`mac`] — the affine family `tag = a·m ⊕ b ⊕ pad` (forgery ≤ 1/q), the
+//! * [`field`], GF(2^128): carry-less multiply, reduce by x^128 + x^7 + x^2 + x + 1.
+//! * [`mac`], the affine family `tag = a·m ⊕ b ⊕ pad` (forgery ≤ 1/q), the
 //!   multi-block polynomial extension (forgery ≤ n/q), constant-time tag
 //!   comparison, and the per-session one-time-pad MAC over direction-separated
 //!   tagpads.
-//! * [`pad`] — [`pad::PadStream`]: monotone-offset consumption of delivered pad
-//!   bytes with erase-after-consume semantics. No skip, no rewind, no reuse —
+//! * [`pad`], [`pad::PadStream`]: monotone-offset consumption of delivered pad
+//!   bytes with erase-after-consume semantics. No skip, no rewind, no reuse
 //!   the NO-REUSE invariant (F-04 ii; TLC `NoPadReuse`/`NoCarveOverlap`) is
 //!   enforced by construction here and re-checked by property tests.
-//! * [`encrypt`] — the pad-streaming encryptor: line-rate XOR at the current
+//! * [`encrypt`], the pad-streaming encryptor: line-rate XOR at the current
 //!   offset, index advance, erasure behind the pointer (09 §2).
-//! * [`carve`] — the uniform session carve (15 §3.1): every establishment span
-//!   produces the same object — `tagpad_send | tagpad_recv | otp_allowance |
-//!   prep_slice? | audit_pad` — so everything downstream is span-agnostic.
+//! * [`carve`], the uniform session carve (15 §3.1): every establishment span
+//!   produces the same object, `tagpad_send | tagpad_recv | otp_allowance |
+//!   prep_slice? | audit_pad`, so everything downstream is span-agnostic.
 //!
 //! # no_std
 //!
 //! The crate is `no_std` + `alloc`: the endpoint class includes embedded
 //! devices (DD-17), and the XOR/universal-hash surface has no allocation
 //! hazards. Nothing here ever blocks, allocates on the hot path beyond the
-//! output buffer, or reads a clock — consumption is pure index arithmetic.
+//! output buffer, or reads a clock, consumption is pure index arithmetic.
 //!
 //! ## Building for an embedded target (verified commands)
 //!
@@ -55,16 +55,16 @@
 //! ```
 //!
 //! Notes for the embedded class (DD-17):
-//! * `#![forbid(unsafe_code)]` holds on the target too — the whole data path
+//! * `#![forbid(unsafe_code)]` holds on the target too, the whole data path
 //!   is safe code over `alloc`'s boxes; a bare-metal port swaps the global
 //!   allocator, not this crate.
 //! * No atomics, no clocks, no syscalls: `PadStream` consumption is pure
 //!   index arithmetic, and the erase-after-consume writes are plain stores
-//!   (the hardware-erasure premise is below this crate — see "Erasure
+//!   (the hardware-erasure premise is below this crate, see "Erasure
 //!   honesty").
 //! * `heapleft`-style allocator integration is a deployment concern; the
 //!   crate's only allocation is the delivered pad buffer and the carved
-//!   slices handed out — sizes are fixed by the session carve layout.
+//!   slices handed out, sizes are fixed by the session carve layout.
 //! * Bench parity (`benches/pad_throughput.rs`, `benches/mac_rate.rs`) is
 //!   measured on the host; embedded numbers depend on the target's memory
 //!   system and are measured per-device, not assumed.

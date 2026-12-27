@@ -3,7 +3,7 @@
 //! Reconciliation is how the pad economy detects its own failure modes:
 //! reuse (overlap), skips (gaps), and theft (consumption without delivery).
 //! The audit compares the two ledgers' snapshots and reports discrepancies;
-//! resync repairs *desync only* — it aligns the holder forward and burns the
+//! resync repairs *desync only*, it aligns the holder forward and burns the
 //! gap, never re-delivering (a retry spends fresh material).
 use crate::ledger::{
     ByteRange, ConservationError, HolderLedger, IssuerLedger, ResyncOutcome, WriteOffReason,
@@ -14,19 +14,19 @@ use alloc::vec::Vec;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Discrepancy {
     /// The issuer counts a delivery the holder's ledger denies ever
-    /// receiving — a double-entry break (phantom ACK, or a holder ledger
+    /// receiving, a double-entry break (phantom ACK, or a holder ledger
     /// that lost records). NOT resyncable by this library; route to the
     /// audit process (09 §3). In-flight material is not this: it never
     /// entered `acked` and is reported under `in_flight`.
     IssuerAhead { range: ByteRange },
-    /// The holder's ledger shows a delivery the issuer never marked — a
+    /// The holder's ledger shows a delivery the issuer never marked, a
     /// double-entry break (mislabeled media, or worse). NOT resyncable by
     /// this library; route to the audit process (09 §3).
     HolderAhead { range: ByteRange },
-    /// Holder consumed material it never received — the theft signal
+    /// Holder consumed material it never received, the theft signal
     /// ("a stolen range shows up as consumption without delivery").
     UnauthorizedConsumption { range: ByteRange },
-    /// Overlapping ranges within either ledger — reuse detected. This must
+    /// Overlapping ranges within either ledger, reuse detected. This must
     /// be unreachable in honest operation (inserts refuse overlaps); its
     /// presence in an audit means the ledger itself is suspect.
     OverlapDetected {
@@ -39,7 +39,7 @@ pub enum Discrepancy {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Reconciliation {
     pub discrepancies: Vec<Discrepancy>,
-    /// Dispatched-but-unacked ranges: in flight or lost. Informational —
+    /// Dispatched-but-unacked ranges: in flight or lost. Informational
     /// resync burns exactly these (with the holder's pointer as the window).
     pub in_flight: Vec<ByteRange>,
     pub issuer_next: u64,
@@ -101,7 +101,7 @@ fn difference(a: &[ByteRange], b: &[ByteRange]) -> Vec<ByteRange> {
 /// The double-entry comparison is against the holder's EVER-received
 /// material (reserved ∪ consumed ∪ destroyed), not just its current
 /// reserved set: the holder spending material is normal operation, not a
-/// discrepancy — what the audit must catch is an issuer delivery the
+/// discrepancy, what the audit must catch is an issuer delivery the
 /// holder's ledger denies (or vice versa), consumption without a covering
 /// delivery (theft), and overlaps (reuse).
 pub fn reconcile(issuer: &IssuerLedger, holder: &HolderLedger) -> Reconciliation {
@@ -150,7 +150,7 @@ pub fn reconcile(issuer: &IssuerLedger, holder: &HolderLedger) -> Reconciliation
 /// holder forward to the issuer's pointer, burn the gap on BOTH ledgers,
 /// converge. Returns the outcome; conservation holds on both sides after a
 /// successful resync (property-tested). Refused on a superseded stream:
-/// the lifecycle has retired it (09 §3) — commission a new tape instead.
+/// the lifecycle has retired it (09 §3), commission a new tape instead.
 pub fn resync_holder_to_issuer(
     holder: &mut HolderLedger,
     issuer: &mut IssuerLedger,
@@ -247,7 +247,7 @@ mod tests {
         iss.ack(ByteRange::new(0, 100), endpoint(), 1).expect("ack");
         // Second delivery lost in flight: issuer pointer advanced by issue
         // (to 200) but holder sits at 100. The audit sees it as in-flight
-        // (dispatched, unacked) — the resync burn's raw material.
+        // (dispatched, unacked), the resync burn's raw material.
         let rep = reconcile(&iss, &hold);
         assert!(
             rep.discrepancies.is_empty(),

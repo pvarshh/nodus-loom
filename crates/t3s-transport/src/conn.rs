@@ -5,24 +5,24 @@
 //! The session owns the cryptography and the discipline; this module owns
 //! the *link-lifetime* policy:
 //!
-//! * **Bad-frame budget** — a frame that fails decode, the guard, a MAC,
+//! * **Bad-frame budget**, a frame that fails decode, the guard, a MAC,
 //!   or the resync audit verify spends one strike. When the budget is out
 //!   the connection is dead (`ConnError::BudgetExhausted`): a peer that
 //!   cannot produce valid frames is either broken or attacking, and both
-//!   cases end the same way — close, then resync on reconnect if the peer
-//!   is honest. (Every failed frame ALSO burns its pad slice first — the
-//!   burn-on-fail rule — so an attacker pays pad for every strike.)
-//! * **Resync budget** — resync exchanges are counted; a peer hammering
+//!   cases end the same way, close, then resync on reconnect if the peer
+//!   is honest. (Every failed frame ALSO burns its pad slice first, the
+//!   burn-on-fail rule, so an attacker pays pad for every strike.)
+//! * **Resync budget**, resync exchanges are counted; a peer hammering
 //!   resync (each one legitimately burns pad) exhausts its budget and is
 //!   disconnected. The audit pad bounds what one exchange can cost.
-//! * **Reconnect = resync from ledger state** — a new TCP stream carries
+//! * **Reconnect = resync from ledger state**, a new TCP stream carries
 //!   no state; the counters are the ledger. Both sides exchange
 //!   `ResyncReq`/`ResyncAck`, align forward where behind (burning gaps),
 //!   and only then resume data. The exchange is symmetric and idempotent:
 //!   both sides may fire it, both acks get applied, the second application
 //!   is a no-op (forward-only).
 //! * **Epoch advance policy** (the IMPL-NOTES deviation-15 seam): the
-//!   transport is per-direction — each direction's monotone pointer guards
+//!   transport is per-direction, each direction's monotone pointer guards
 //!   its own pad slice, so a sender whose window is exactly full advances
 //!   its own label at the boundary, mirroring the receiver's auto-advance
 //!   in `RecvGuard::accept`. The joint both-directions advance of the TLC
@@ -162,7 +162,7 @@ pub enum ConnError {
         strikes: u32,
         budget: u32,
     },
-    /// A budget ran out — the link must be torn down.
+    /// A budget ran out, the link must be torn down.
     BudgetExhausted {
         bad_frames: u32,
         resyncs: u32,
@@ -201,7 +201,7 @@ impl core::fmt::Display for ConnError {
             } => {
                 write!(
                     f,
-                    "budget exhausted ({} bad frames, {} resyncs) — link torn down",
+                    "budget exhausted ({} bad frames, {} resyncs), link torn down",
                     bad_frames, resyncs
                 )
             }
@@ -212,7 +212,7 @@ impl core::fmt::Display for ConnError {
 impl std::error::Error for ConnError {}
 
 /// Send one data record over the link, advancing the epoch window when it
-/// is exactly full (per-direction auto-advance — see the module docs).
+/// is exactly full (per-direction auto-advance, see the module docs).
 pub fn send_data(
     session: &mut Session,
     stream: &mut impl ReadWrite,
@@ -261,7 +261,7 @@ pub fn recv_event(
 
 /// Dispatch an already-read wire buffer (the drop-simulation seam used by
 /// the demo's loss injection: the driver may swallow a buffer BEFORE this
-/// call, which is exactly a lost record — the receiver stays behind, later
+/// call, which is exactly a lost record, the receiver stays behind, later
 /// frames are rejected as non-punctual, and reconnect+resync repairs).
 pub fn dispatch_buffer(
     session: &mut Session,
@@ -337,7 +337,7 @@ pub fn dispatch_buffer(
 /// exchanges on both sides converge.
 ///
 /// The caller establishes the fresh stream first (listen-accept or
-/// connect-retry — the role lives with the endpoint, not here).
+/// connect-retry, the role lives with the endpoint, not here).
 pub fn reconnect(
     session: &mut Session,
     budgets: &mut Budgets,
@@ -387,7 +387,7 @@ pub fn reconnect(
                     }
                     ResyncFrame::Ack => {
                         // A verified ack for a request this side did not
-                        // send: peer confusion — strike and keep waiting
+                        // send: peer confusion, strike and keep waiting
                         // for the real one.
                         let e = budgets.note_bad();
                         if matches!(e, ConnError::BudgetExhausted { .. }) {

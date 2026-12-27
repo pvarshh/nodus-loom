@@ -11,12 +11,12 @@
 //! the suite; the primary DD-22 defense is the branch-free, fixed-iteration
 //! construction itself (pinned to reference outputs by the differential
 //! tests in `field.rs`/`field8.rs`, and verified branch-free at the
-//! instruction level by the CT audit — see docs/constant-time-audit.md).
+//! instruction level by the CT audit, see docs/constant-time-audit.md).
 //! A hardware dudect run against the production target remains a
 //! deployment artifact.
 //!
 //! Calibration record (integration, 2026-12-24): on this device the flat
-//! assertions flaked 4 runs in 6 with one-round n=9000 — Apple Silicon
+//! assertions flaked 4 runs in 6 with one-round n=9000, Apple Silicon
 //! shows a persistent ≤0.8 % value-dependent operand shift (see the
 //! `dudect_median` note). The flat assertions now take the median |t| of
 //! five independent n=2000 rounds (fresh seed each); the null-pair and
@@ -24,7 +24,7 @@
 //! detection target; the power check confirms the teeth.
 //!
 //! Calibration addendum (integration, 2026-12-25): `pad_xor_is_content_flat`
-//! carries the deepest calibration — n=500 per round — because its classes
+//! carries the deepest calibration, n=500 per round, because its classes
 //! are the value-structure gap the calibration lesson flags (all-zero vs random
 //! content) and a COLD machine (fresh target dir, post-rebuild) pushed its
 //! n=2000 median past the threshold once (t=13.9); at n=500 the same shift
@@ -41,7 +41,7 @@ use t3s_core::pad::{PadStream, StreamId};
 
 use dudect::{dudect_median, dudect_round, Xs, T_FLAT};
 
-/// A deliberately timing-variable reference: the loop count is popcount(a) —
+/// A deliberately timing-variable reference: the loop count is popcount(a)
 /// a content-dependent branch/exit count, exactly the shape DD-22 forbids.
 /// The harness must separate this (power check).
 fn leaky_mul(a: u128, b: u128) -> u128 {
@@ -136,7 +136,7 @@ fn gf8_mul_is_access_flat_zero_vs_random() {
 #[test]
 fn dudect_null_pair_self_check() {
     // Calibration: two classes with IDENTICAL distributions must not
-    // separate — this pins harness artifacts (scheduler drift, pairing
+    // separate, this pins harness artifacts (scheduler drift, pairing
     // bias) below the canary threshold. If this fails, the machine is too
     // noisy for the canary and every other assertion in this file is void.
     let t = dudect_round(
@@ -162,8 +162,8 @@ fn dudect_null_pair_self_check() {
 fn ct_eq_is_access_flat_first_differ_position() {
     // The secret ct_eq must protect is WHERE the first difference sits (an
     // early-exit compare walks the differ position right through the tag).
-    // Both classes here flip BIT 7 — one byte at a FIXED position vs one
-    // byte at another FIXED position — so the XOR-result value structure is
+    // Both classes here flip BIT 7, one byte at a FIXED position vs one
+    // byte at another FIXED position, so the XOR-result value structure is
     // identical (one byte XORs to 0x80, fifteen to 0) and ONLY the position
     // differs. A position-walking implementation separates; ct_eq must not.
     // (Whether the buffers are equal at all is not a secret here: the MAC
@@ -197,11 +197,11 @@ fn pad_xor_is_content_flat() {
     // buffer are built untimed; only the XOR pass is measured.
     //
     // Calibration note: this test's classes have the LARGEST value-structure
-    // gap of the five (all-zero vs random content — the exact operand pair
+    // gap of the five (all-zero vs random content, the exact operand pair
     // the calibration lesson flags), so it carries the deepest per-round
     // calibration: n=500 vs the others' 2000. On a cold machine (fresh
     // target dir, right after a full rebuild) the n=2000 form measured
-    // t=13.9 once — the ≤0.8 % persistent machine shift amplified past the
+    // t=13.9 once, the ≤0.8 % persistent machine shift amplified past the
     // threshold; at n=500 the same shift lands ~7 with margin, while a gross
     // content-dependence (10-50× separation, the power check's shape) still
     // trips every round at any n.

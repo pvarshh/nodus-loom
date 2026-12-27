@@ -10,7 +10,7 @@
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
 //! Shared demo plumbing for the two binaries: the demo control-channel
-//! codec and argument parsing. Everything real lives in the library crates —
+//! codec and argument parsing. Everything real lives in the library crates
 //! the CLI is a thin driver over `t3s-establish`'s federation state machines
 //! and `t3s-transport`'s session.
 #![forbid(unsafe_code)]
@@ -23,7 +23,7 @@ use std::net::TcpStream;
 /// Demo frame cap on the control channel.
 pub const MAX_CTRL: usize = 16 * 1024;
 
-/// Control-channel message types (1 byte) — deliberately NOT the t3s wire
+/// Control-channel message types (1 byte), deliberately NOT the t3s wire
 /// FrameType enum: the demo's KDC link carries BOTH t3s frames (relayed
 /// FINISH etc.) and demo-protocol envelopes; v0 keeps them distinct so the
 /// wire format stays clean of demo concerns.
@@ -33,7 +33,7 @@ pub mod msg {
     pub const TAPE: u8 = 3; // payload: kdc_id(8) ‖ stream_id(16) ‖ tape bytes
     pub const DELIVERY: u8 = 4; // payload: kdc_id(8) ‖ stream_id(16) ‖ base(8) ‖ len(2) ‖ masked ‖ tag(16)
     pub const RELAY: u8 = 5; // payload: a t3s wire frame, relayed between endpoints
-    pub const KSV: u8 = 6; // payload: name ‖ ksv tag — DEMO-ONLY confirmation (F-1: forgeable by reflection; the authenticated path is the FINISH exchange)
+    pub const KSV: u8 = 6; // payload: name ‖ ksv tag, DEMO-ONLY confirmation (F-1: forgeable by reflection; the authenticated path is the FINISH exchange)
     pub const ESTABLISHED: u8 = 7; // payload: "ok"
     pub const AUDITKEY: u8 = 8; // payload: 32-byte positional audit key (shared KSV verifier)
                                 // ---- federation (KDC↔KDC, one process per node) ----

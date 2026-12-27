@@ -9,11 +9,11 @@
 // Additional terms apply: use for or on behalf of AI systems, including
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
-//! t3s-tape — pad accounting as double-entry bookkeeping (09 §3).
+//! t3s-tape, pad accounting as double-entry bookkeeping (09 §3).
 //!
 //! The operational core of the pad economy. Every pad stream has **two**
-//! ledgers — the issuer's (the KDC / tape plant side) and the holder's (the
-//! endpoint side) — and custody of a delivered range is a ledger event on
+//! ledgers, the issuer's (the KDC / tape plant side) and the holder's (the
+//! endpoint side), and custody of a delivered range is a ledger event on
 //! *both* ends, completing on the holder's acknowledgment, not on the send
 //! (09 §3; the machine-checked rule of `CustodyLedger`: custody transfer is
 //! the ACK). Reconciliation audits catch reuse, skips, and theft; destruction
@@ -23,29 +23,29 @@
 //!
 //! # The runtime invariants (each mirrored as a property test)
 //!
-//! * **Ledger conservation (F-05)** — for every valid ledger state:
+//! * **Ledger conservation (F-05)**, for every valid ledger state:
 //!   `issued = delivered(acked) + outstanding + lost` on the issuer side and
 //!   `received = consumed + reserved + destroyed` on the holder side. Checked
 //!   after EVERY mutating operation at runtime (not just in debug builds, and
-//!   not just at audit time): a failed check poisons the ledger — further
+//!   not just at audit time): a failed check poisons the ledger, further
 //!   mutations are refused instead of compounding a corrupt state.
-//! * **No-double-custody** (`CustodyLedger` I1) — a delivery ACK completes at
+//! * **No-double-custody** (`CustodyLedger` I1), a delivery ACK completes at
 //!   most once under any replay pressure; duplicate ACKs are rejected events.
-//! * **Custody-implies-received** (`CustodyLedger` I2) — the issuer counts a
+//! * **Custody-implies-received** (`CustodyLedger` I2), the issuer counts a
 //!   range as delivered only when the holder's ledger holds the matching ACK
 //!   event (double entry), never at dispatch.
-//! * **Ledger-covers-dispatches** (`CustodyLedger` I4) — the holder's ledger
+//! * **Ledger-covers-dispatches** (`CustodyLedger` I4), the holder's ledger
 //!   never falls behind the issuer's dispatch sequence.
 //! * **Resync restamps forward, never rewinds** (`CustodyLedger` I5;
-//!   `PadTapeRatchet.ResyncConverges` safety form) — desync is repaired by
+//!   `PadTapeRatchet.ResyncConverges` safety form), desync is repaired by
 //!   aligning the holder *forward* to the issuer's pointer and burning the
 //!   gap in both ledgers. A retry spends fresh material; consumed or burned
 //!   ranges can never be re-served.
-//! * **Fork-freedom** (`NotaryZone` I5 analog) — the event log is append-only
+//! * **Fork-freedom** (`NotaryZone` I5 analog), the event log is append-only
 //!   by type: no API rewrites history; replaying a log prefix reconstructs a
 //!   valid ledger state, and the full replay of two honest copies converges.
 //! * **Every pad bit accounted exactly once** (09 §1.1's volume-bounded,
-//!   countable compromise) — consumption events enumerate exactly which pad
+//!   countable compromise), consumption events enumerate exactly which pad
 //!   bytes were spent; epoch-stamped consumption
 //!   ([`ConsumeWatermark`], the send guard's ledger mirror) additionally says
 //!   which frame `(epoch, seq)` each byte protected. A stolen ledger's
@@ -57,7 +57,7 @@
 //! The event log is the ledger of record: [`store::EventLogStore`] appends
 //! and byte-encodes it, and both ledgers load through `replay`, which
 //! re-checks sequence continuity and conservation before handing back live
-//! state — a truncated, spliced, or forked log never becomes state.
+//! state, a truncated, spliced, or forked log never becomes state.
 //!
 //! # What this crate does NOT decide
 //!

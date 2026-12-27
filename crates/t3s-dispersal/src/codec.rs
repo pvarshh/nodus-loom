@@ -13,7 +13,7 @@ pub enum DispersalError {
         index: usize,
         shares: usize,
     },
-    /// A share's byte length does not match the encoding's group count —
+    /// A share's byte length does not match the encoding's group count
     /// a truncated or foreign share (checked in release builds too; a
     /// length-desynced decode must fail loudly, never index out of bounds).
     ShareLengthMismatch {
@@ -27,7 +27,7 @@ pub enum DispersalError {
         share_index: usize,
     },
     /// The caller's pad/mask stream ran out (or is already past the
-    /// positionally derived offset — pad streams never rewind, I1/I7).
+    /// positionally derived offset, pad streams never rewind, I1/I7).
     PadStreamExhausted,
     SingularSystem,
     SecretTooLargeForGf8Group,
@@ -117,7 +117,7 @@ fn gauss_solve_columns(a: &[Vec<Gf8>], b: &[Vec<Gf8>]) -> Option<Vec<Vec<Gf8>>> 
 }
 
 /// Dimension of the null space of `rows` (m rows, k columns), via
-/// row-reduction — the grace-window equivocation measure. Public: the
+/// row-reduction, the grace-window equivocation measure. Public: the
 /// leak-quantification harness (OQ-21's acceptance test) builds on it.
 pub fn null_space_dim(rows: &[Vec<Gf8>], k: usize) -> usize {
     let mut rows: Vec<Vec<Gf8>> = rows.to_vec();
@@ -193,8 +193,8 @@ pub fn kernel_basis(rows: &[Vec<Gf8>], width: usize) -> Vec<Vec<Gf8>> {
 /// closed form. For a (ℓ, t, n) ramp with k = ℓ = `recover`, a capture of
 /// `captured` shares leaves the group secret's equivocation at
 /// `k − max(captured, t)` of its L = k−t dimensions (zero above k): perfect
-/// below t, `((k−m)/L)·H(X)` in the grace window — leakage GROWS with m
-/// (IMPL-NOTES §1.8's reading of Yamamoto's eq) — and nothing left at k.
+/// below t, `((k−m)/L)·H(X)` in the grace window, leakage GROWS with m
+/// (IMPL-NOTES §1.8's reading of Yamamoto's eq), and nothing left at k.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct GraceLeak {
     pub captured: usize,
@@ -208,7 +208,7 @@ pub struct GraceLeak {
 
 impl GraceLeak {
     /// Equivocation as an exact rational of the group secret:
-    /// `(numerator, denominator)` — Yamamoto's `((k−m)/L)·H(X)` form in the
+    /// `(numerator, denominator)`, Yamamoto's `((k−m)/L)·H(X)` form in the
     /// grace window, `(1, 1)` below the privacy threshold, `(0, 1)` at and
     /// above recovery.
     pub fn equivocation_ratio(&self) -> (usize, usize) {
@@ -219,7 +219,7 @@ impl GraceLeak {
 /// The closed-form grace-window profile for a (ℓ, t, n) Yamamoto ramp
 /// (ℓ = `recover`, t = `privacy`) at `captured` shares. Pairs with
 /// [`measured_grace_equivocation`], which derives the same number from the
-/// linear algebra instead of the formula — OQ-21's acceptance test is their
+/// linear algebra instead of the formula, OQ-21's acceptance test is their
 /// agreement at every capture count.
 pub fn grace_leak_profile(
     recover: usize,
@@ -242,7 +242,7 @@ pub fn grace_leak_profile(
 /// The MEASURED equivocation dimension: build the evaluation rows of the
 /// first `captured` share points, take the kernel of the full (mask ‖
 /// secret) system, project the kernel onto the secret coordinates
-/// (`privacy..recover`), and take the projection's rank — the secret's
+/// (`privacy..recover`), and take the projection's rank, the secret's
 /// residual freedom given the captured shares, straight from the linear
 /// algebra with no formula involved.
 pub fn measured_grace_equivocation(
@@ -316,16 +316,16 @@ fn vandermonde_inverse(points: &[Gf8]) -> Option<Vec<Vec<Gf8>>> {
 
 /// Evaluate group-major coefficients at every share point:
 /// `coeffs[g·width + c]` is coefficient `c` of group `g`'s polynomial, and
-/// the returned vector holds, per point, that point's one byte per group —
+/// the returned vector holds, per point, that point's one byte per group
 /// the share layout. `n·width` field mults per group.
 ///
 /// The inner loop runs over the BYTE POSITION with the multiplier held
-/// constant (`powers[c]` is fixed per (point, coefficient)) — the
+/// constant (`powers[c]` is fixed per (point, coefficient)), the
 /// vectorizable shape, identical to IDA's stripe loops: the compiler lowers
 /// the Russian-peasant multiply against a constant into a branchless
 /// masked-XOR chain it can SIMD across bytes. The naive per-group Horner
 /// form (4-byte inner loop, data-varying multiplier) computes the same
-/// arithmetic at a fraction of the rate — layout is the optimization here,
+/// arithmetic at a fraction of the rate, layout is the optimization here,
 /// not tables (DD-22 keeps the multiply table-free and access-flat).
 fn eval_group_major_coeffs(points: &[Gf8], coeffs: &[u8], width: usize) -> Vec<Vec<u8>> {
     debug_assert!(coeffs.len() % width == 0, "coeffs must be group-major");
@@ -369,7 +369,7 @@ pub struct RampSolver {
     /// chosen share's byte into recovered coefficient `c`.
     vinv: Vec<Vec<Gf8>>,
     /// First secret coordinate in the coefficient vector (t: the mask
-    /// degree bound — masks occupy `0..secret_off`).
+    /// degree bound, masks occupy `0..secret_off`).
     secret_off: usize,
     /// Secret symbols per group (L, or ℓ for the direct ramp).
     secret_width: usize,
@@ -418,7 +418,7 @@ impl RampSolver {
 
     /// Recover one block: `share_blocks[r]` is the r-th chosen share's bytes
     /// for this block (one byte per group, all equal length). Appends
-    /// `secret_width` bytes per group to `out` — group-major secret order.
+    /// `secret_width` bytes per group to `out`, group-major secret order.
     /// The caller truncates against the true secret length.
     pub fn decode_block_into(
         &self,
@@ -443,7 +443,7 @@ impl RampSolver {
         }
         // The vectorizable shape (same arithmetic as the per-group form):
         // hold the multiplier `vinv[c][r]` constant and run the inner loop
-        // over the byte position — see `eval_group_major_coeffs`.
+        // over the byte position, see `eval_group_major_coeffs`.
         let mut acc = vec![0u8; self.width * groups];
         for c in 0..self.width {
             for r in 0..self.width {
@@ -465,7 +465,7 @@ impl RampSolver {
         Ok(())
     }
 
-    /// Recover the FULL coefficient vector per group (masks included) —
+    /// Recover the FULL coefficient vector per group (masks included)
     /// the proactive re-sharing primitive's input (`reshare` re-mints
     /// shares from these with fresh masks). Appends `width` bytes per group,
     /// group-major.
@@ -514,7 +514,7 @@ impl RampSolver {
 }
 
 /// Common shape of the two ramps (the menu's (ℓ, t, n) with recovery and
-/// privacy thresholds called out explicitly — no cryptic single letters).
+/// privacy thresholds called out explicitly, no cryptic single letters).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct YamamotoRamp {
     /// Recovery threshold: any `recover` surviving shares reconstitute the
@@ -528,7 +528,7 @@ pub struct YamamotoRamp {
 }
 
 impl YamamotoRamp {
-    /// The storage menu's bulk default: (8, 4, 10) — recover at 8, nothing
+    /// The storage menu's bulk default: (8, 4, 10), recover at 8, nothing
     /// below 4, 2.5× overhead, 2-share loss tolerance (11 §2 ERRATUM⁴).
     pub const MENU_DEFAULT: YamamotoRamp = YamamotoRamp {
         recover: 8,
@@ -541,7 +541,7 @@ impl YamamotoRamp {
         (self.recover - self.privacy) as usize
     }
 
-    /// Overhead: n/(ℓ−t) — the optimal ramp information ratio
+    /// Overhead: n/(ℓ−t), the optimal ramp information ratio
     /// (eprint 2014/124 Prop 2.11; erratum⁴).
     pub fn overhead_ratio(&self) -> f64 {
         self.shares as f64 / self.group_width() as f64
@@ -557,7 +557,7 @@ impl YamamotoRamp {
     /// Encode. `mask_source(bytes_needed)` supplies fresh mask bytes (the
     /// pad supply's job, not a local RNG). Returns `shares` share vectors,
     /// share `i` (1-based point `x_i = i`). Composes block-by-block with
-    /// [`YamamotoRamp::encode_block`] — this is the one-shot form.
+    /// [`YamamotoRamp::encode_block`], this is the one-shot form.
     pub fn encode(
         &self,
         secret: &[u8],
@@ -580,13 +580,13 @@ impl YamamotoRamp {
 
     /// Streaming encode of one block: `secret_block` is a nonempty byte
     /// slice; every block except the LAST must be a multiple of ℓ bytes
-    /// (the group layout is global — a mid-stream group split would fork the
+    /// (the group layout is global, a mid-stream group split would fork the
     /// encoding from `encode`'s); a final short block's last group is
     /// zero-padded exactly as `encode` pads the secret's tail. `masks`
-    /// carries `ceil(len/ℓ)·t` fresh mask bytes, consumed in group order —
+    /// carries `ceil(len/ℓ)·t` fresh mask bytes, consumed in group order
     /// the same stream `encode` would consume. Appends this block's bytes
     /// to each of the `shares` entries of `share_blocks`, so a caller
-    /// streams an object block-by-block with bounded memory — the 1 GB-scale
+    /// streams an object block-by-block with bounded memory, the 1 GB-scale
     /// path. Byte-for-byte equivalent to the in-memory
     /// [`YamamotoRamp::encode`] under that contract.
     pub fn encode_block(
@@ -630,7 +630,7 @@ impl YamamotoRamp {
 
     /// Pre-solve recovery for a survivor set: `indices` are 1-based share
     /// indices, at least `recover` of them (exactly `recover` is the
-    /// contract — extras are the caller's redundancy, not checked here).
+    /// contract, extras are the caller's redundancy, not checked here).
     /// Reuse the returned [`RampSolver`] across blocks; that is what makes
     /// streaming recovery linear in the data.
     pub fn solver_for(&self, indices: &[usize]) -> Result<RampSolver, DispersalError> {
@@ -646,7 +646,7 @@ impl YamamotoRamp {
     }
 
     /// Decode from any `recover` surviving shares. `shares` are
-    /// `(index, bytes)` with 1-based indices — which share survived is the
+    /// `(index, bytes)` with 1-based indices, which share survived is the
     /// survivor set, so partial loss costs nothing (the availability story).
     /// Extra shares beyond `recover` are validated but only the first
     /// `recover` are used.
@@ -679,10 +679,10 @@ impl YamamotoRamp {
     /// the full polynomial from any `recover` surviving shares, keep the
     /// secret coordinates, and re-mint all `shares` shares with FRESH masks
     /// from `mask_source` (`groups·t` bytes). The capture race's healing
-    /// step — an O(n) refresh, per Ostrovsky–Yung. Shares from different
+    /// step, an O(n) refresh, per Ostrovsky-Yung. Shares from different
     /// periods never combine: they are evaluations of different polynomials
     /// over the same points, so raw mixed-period decoding yields garbage,
-    /// not the secret — at the client layer the per-share WC-MAC tags are
+    /// not the secret, at the client layer the per-share WC-MAC tags are
     /// period-bound, which turns that garbage path into a loud rejection.
     pub fn reshare(
         &self,
@@ -722,7 +722,7 @@ impl YamamotoRamp {
         Ok(eval_group_major_coeffs(&points, &coeffs, k))
     }
 
-    /// Route (b) of 11 §4: IT-secure distributed repair — regenerate the
+    /// Route (b) of 11 §4: IT-secure distributed repair, regenerate the
     /// lost share `lost_index` (1-based, not among the survivors) from
     /// exactly `recover` survivors via masked contributions. No assembly
     /// ever occurs; see [`masked_repair`] for the construction, the
@@ -748,14 +748,14 @@ impl YamamotoRamp {
         masked_repair(k, &idx, &bytes, lost_index, pair_pad)
     }
 
-    /// Route (a) of 11 §4: hazard-window repair — assemble the secret once
+    /// Route (a) of 11 §4: hazard-window repair, assemble the secret once
     /// at the repair node from ≥ `recover` surviving shares, then re-share
     /// immediately with fresh masks. THE HAZARD: the assembly is a transient
-    /// t-concentration of the secret — dedicated hardware, immediate wipe,
+    /// t-concentration of the secret, dedicated hardware, immediate wipe,
     /// an audit entry, or [`YamamotoRamp::repair_share_masked`] instead.
     /// What this function guarantees: the secret never escapes the call and
     /// its buffer is zeroed before drop. What it cannot guarantee without
-    /// `unsafe` (forbidden crate-wide): allocator reuse of that memory — the
+    /// `unsafe` (forbidden crate-wide): allocator reuse of that memory, the
     /// node's process hygiene is part of the control.
     pub fn repair_by_assembly(
         &self,
@@ -807,26 +807,26 @@ fn validate_share_subset(
 }
 
 /// Route (b) of 11 §4: IT-secure distributed repair via masked contributions
-/// (the same degree-handling machinery BGW uses — no assembly ever occurs).
+/// (the same degree-handling machinery BGW uses, no assembly ever occurs).
 ///
 /// Each of the `k` survivors `j` contributes ONE masked value per group:
 /// `c_j = u_j·f(x_j) ⊕ pad_j`, where `u_j` is the public Lagrange
 /// coefficient of the lost point `x_r` over the survivor points, and
 /// `pad_j = ⊕_{j'≠j} r_{j,j'}` from pairwise one-time pad bytes `r_{j,j'}`
 /// (survivors `j` and `j'` hold the same byte from their pairwise delivered
-/// tape — the pad supply's job, never a local RNG; `pair_pad(pair_id,
+/// tape, the pad supply's job, never a local RNG; `pair_pad(pair_id,
 /// bytes_needed)` supplies each pair's one-time bytes, `pair_id` in the
 /// canonical order (0,1),(0,2),…). The XOR of all
-/// contributions is `Σ_j u_j·f(x_j) ⊕ ⊕_j pad_j = f(x_r) ⊕ 0 = f(x_r)` —
+/// contributions is `Σ_j u_j·f(x_j) ⊕ ⊕_j pad_j = f(x_r) ⊕ 0 = f(x_r)`
 /// exactly the lost share byte.
 ///
 /// Information-theoretic statement (mirrored constructively in the
 /// invariant tests): the transcript's distribution given `f` depends only
-/// on `f(x_r)` — the repairer learns the new share and NOTHING else, since
+/// on `f(x_r)`, the repairer learns the new share and NOTHING else, since
 /// each masked value is one-time-padded and the pads cancel only in the
 /// aggregate (every `r_{j,j'}` lands in exactly two pads).
 ///
-/// Honest cost accounting: `k(k−1)/2` pairwise pad bytes per group — for
+/// Honest cost accounting: `k(k−1)/2` pairwise pad bytes per group, for
 /// the (8,4,10) menu default and a 1 GB object, repairing one lost share
 /// burns ≈ 28·|share| pad bytes across the survivors' pairwise tapes.
 /// Route (a) trades that pad burn for an assembly hazard; route (c) (origin
@@ -918,7 +918,7 @@ fn masked_repair(
     Ok(out)
 }
 
-/// The direct polynomial ramp — the exact construction Lean formalized
+/// The direct polynomial ramp, the exact construction Lean formalized
 /// (`ItPrimitives.Ramp`): `f(x) = mask(x) + x^t·σ(x)` with `deg mask < t`,
 /// `deg σ < ℓ`. Recovery at **ℓ + t** distinct points (`ramp_reconstruct_full`;
 /// the at-ℓ claim is a checked counterexample), perfect below t
@@ -936,7 +936,7 @@ pub struct DirectRamp {
 
 impl DirectRamp {
     /// The formalized menu alternative: (8, 4, 12) at 1.5×, zero loss
-    /// tolerance — dominated for transport (11 §2), kept as F-06's shape.
+    /// tolerance, dominated for transport (11 §2), kept as F-06's shape.
     pub const FORMALIZED_ALTERNATIVE: DirectRamp = DirectRamp {
         recover_width: 8,
         privacy: 4,
@@ -983,7 +983,7 @@ impl DirectRamp {
         Ok(out)
     }
 
-    /// Streaming encode of one block — the direct ramp's counterpart of
+    /// Streaming encode of one block, the direct ramp's counterpart of
     /// [`YamamotoRamp::encode_block`], same contract (every block but the
     /// last is a multiple of ℓ; a final short block's last group is
     /// zero-padded; byte-for-byte equivalent to `encode`).
@@ -1042,7 +1042,7 @@ impl DirectRamp {
     }
 
     /// Decode from any `recovery_threshold` surviving shares (recovery at
-    /// **ℓ + t** — the Lean erratum; at exactly ℓ shares decoding fails).
+    /// **ℓ + t**, the Lean erratum; at exactly ℓ shares decoding fails).
     /// Extra shares beyond the threshold are validated but only the first
     /// `recovery_threshold` are used.
     pub fn decode(
@@ -1070,7 +1070,7 @@ impl DirectRamp {
         Ok(secret)
     }
 
-    /// Proactive share renewal without the secret present (11 §3) — the
+    /// Proactive share renewal without the secret present (11 §3), the
     /// direct ramp's counterpart of [`YamamotoRamp::reshare`], with the same
     /// cross-period discipline (fresh masks, same secret coordinates;
     /// mixed-period shares never combine).
@@ -1114,7 +1114,7 @@ impl DirectRamp {
     }
 
     /// Route (b) of 11 §4: IT-secure distributed repair from exactly
-    /// `recovery_threshold` survivors — see [`YamamotoRamp::repair_share_masked`]
+    /// `recovery_threshold` survivors, see [`YamamotoRamp::repair_share_masked`]
     /// and [`masked_repair`] (the construction is ramp-agnostic: any degree-
     /// `< width` polynomial interpolates the same way).
     pub fn repair_share_masked(
@@ -1136,7 +1136,7 @@ impl DirectRamp {
         masked_repair(need, &idx, &bytes, lost_index, pair_pad)
     }
 
-    /// Route (a) of 11 §4: hazard-window repair — the direct ramp's
+    /// Route (a) of 11 §4: hazard-window repair, the direct ramp's
     /// counterpart of [`YamamotoRamp::repair_by_assembly`] (same guarantees,
     /// same hazard statement).
     pub fn repair_by_assembly(
@@ -1156,22 +1156,22 @@ impl DirectRamp {
     }
 }
 
-/// Rabin information dispersal — the availability layer. Non-systematic
+/// Rabin information dispersal, the availability layer. Non-systematic
 /// Cauchy-MDS encoding: `piece_i = Σ_j a_ij·stripe_j`. n/t× overhead, ANY
 /// `threshold` pieces reassemble, and a captured piece reveals nothing
-/// plaintext-shaped — but IDA has ZERO secrecy of its own and is never
-/// counted as a confidentiality layer (11 §6: "IDA beneath — repair
+/// plaintext-shaped, but IDA has ZERO secrecy of its own and is never
+/// counted as a confidentiality layer (11 §6: "IDA beneath, repair
 /// economics only"). (Lean's `ida_leaks` models the *systematic* placement,
 /// where a captured share IS plaintext; the non-systematic default here
 /// avoids that exposure, which is why it is the default.)
 ///
-/// # Composition order (11 §4 — it matters)
+/// # Composition order (11 §4, it matters)
 ///
 /// IDA sits BENEATH a secrecy layer, erasure-coding the secrecy layer's
 /// SHARES (provider-internal striping, 11 §5's "provider-side internal
 /// sharing"), never the plaintext: erasure-code the shares, never share
 /// the erasure code's output. With that order a captured piece is a masked
-/// fragment of one share (nothing plaintext-shaped; still not secrecy —
+/// fragment of one share (nothing plaintext-shaped; still not secrecy
 /// `threshold` pieces of one share reconstitute that share, and secrecy is
 /// then exactly the secrecy layer's below-`privacy` bound).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -1256,7 +1256,7 @@ impl IdaCodec {
             cols.push(bytes);
         }
         // Exactly the threshold drives the solve; extras are ignored (any t
-        // of n suffices — that is the availability contract).
+        // of n suffices, that is the availability contract).
         rows.truncate(t);
         cols.truncate(t);
         let stripe_len = secret_len.div_ceil(t);
@@ -1279,7 +1279,7 @@ impl IdaCodec {
             for (r, piece) in cols.iter().enumerate() {
                 let a = row[r];
                 if a.0 == 0 {
-                    continue; // public matrix zero — branch is data-independent of secrets
+                    continue; // public matrix zero, branch is data-independent of secrets
                 }
                 let piece = &piece[..stripe_len];
                 for (x, &pb) in stripes[j].iter_mut().zip(piece.iter()) {
@@ -1302,7 +1302,7 @@ mod tests {
     use alloc::vec;
 
     /// Deterministic mask source for tests (the pad supply stands in; see
-    /// the crate docs — masks are fresh per sharing in production).
+    /// the crate docs, masks are fresh per sharing in production).
     fn masks_from(seed: u64) -> impl FnMut(usize) -> Vec<u8> {
         let mut state = seed | 1;
         move |n: usize| {
@@ -1353,7 +1353,7 @@ mod tests {
         // Construct masks for s2 that reproduce shares1 at points P = {1,2,3,4}:
         // h = f2 − f1 must vanish at P and carry Δs in the top L positions.
         // h = v_P · g with deg g ≤ 3; the map g ↦ topL(v_P·g) must be
-        // invertible — build it and solve.
+        // invertible, build it and solve.
         let pts = eval_points(4);
         let mut v_p = vec![Gf8::ONE];
         for &p in &pts {
@@ -1417,14 +1417,14 @@ mod tests {
         };
         let _ = (shares1, shares2_with_same_p);
         // Structural conclusion: for ANY two secrets there exist masks with
-        // identical shares below the privacy threshold — perfect secrecy
+        // identical shares below the privacy threshold, perfect secrecy
         // below 4 shares, the Lean `ramp_perfect_below` property.
     }
 
     #[test]
     fn yamamoto_grace_window_equivocation_dimension() {
         // Consistent-secret set at m shares (privacy < m < recover) is an
-        // affine space of dimension k − m — the linear-algebra form of
+        // affine space of dimension k − m, the linear-algebra form of
         // Yamamoto's equivocation bound ((k−m)/L)·H(X).
         let k = YamamotoRamp::MENU_DEFAULT.recover as usize;
         let points = eval_points(10);

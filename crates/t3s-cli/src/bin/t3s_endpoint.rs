@@ -9,11 +9,11 @@
 // Additional terms apply: use for or on behalf of AI systems, including
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
-//! t3s-endpoint — the demo endpoint.
+//! t3s-endpoint, the demo endpoint.
 //!
 //! Establishes a federated-span session through the demo KDC(s) (split
 //! delivery: the endpoint recombines K = ⊕ shares that no single KDC
-//! holds), prints the session's KSV tag (the 09 §2 item-7 accident check —
+//! holds), prints the session's KSV tag (the 09 §2 item-7 accident check
 //! two endpoints whose KSVs match loaded the same pad stream), then runs
 //! the data plane over a direct TCP link: stdin lines go out OTP-protected
 //! and MAC'd; received frames are verified and opened.
@@ -23,7 +23,7 @@
 //! t3s-endpoint --name B --peer A --kdc 127.0.0.1:7600 --connect 127.0.0.1:7701
 //! ```
 //!
-//! Federation: pass `--kdc` once per KDC process — every node ships its
+//! Federation: pass `--kdc` once per KDC process, every node ships its
 //! own tape and masked share; the first is the coordinator (it confirms
 //! with AUDITKEY + ESTABLISHED).
 //!
@@ -33,9 +33,9 @@
 //!
 //! Demo loss drill (`--demo-drop-frame K --demo-break-after-reads N`,
 //! labeled demo-only): the receiver swallows inbound frame K (simulated
-//! wire loss — nothing accepted, nothing burned on the receive side),
+//! wire loss, nothing accepted, nothing burned on the receive side),
 //! then breaks the link after N inbound reads. Reconnection runs the
-//! transport's resync exchange — the receiver aligns FORWARD from the
+//! transport's resync exchange, the receiver aligns FORWARD from the
 //! peer's ledger state, burning the gap; traffic resumes punctually.
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::PathBuf;
@@ -224,7 +224,7 @@ fn main() {
         arg(&args, "--demo-break-after-reads").and_then(|v| v.parse().ok());
     if drop_frame.is_some() || break_after.is_some() {
         eprintln!(
-            "[{name}] DEMO LOSS DRILL ARMED (drop frame {drop_frame:?}, break after {break_after:?} reads) — demo-only flags",
+            "[{name}] DEMO LOSS DRILL ARMED (drop frame {drop_frame:?}, break after {break_after:?} reads), demo-only flags",
         );
     }
 
@@ -280,7 +280,7 @@ fn main() {
                         bytes.clone().into_boxed_slice(),
                     );
                     // Loader hygiene (the erasure audit's courier duty): both working
-                    // copies are clones now — zero the loader's copy. The
+                    // copies are clones now, zero the loader's copy. The
                     // PERSISTED file is the ledger of record and stays.
                     erase_bytes(&mut bytes);
                     for d in &st.deliveries {
@@ -331,7 +331,7 @@ fn main() {
             match kind {
                 msg::TAPE => {
                     if payload.len() < 24 {
-                        eprintln!("[{name}] malformed TAPE — ignored");
+                        eprintln!("[{name}] malformed TAPE, ignored");
                         continue;
                     }
                     let id = KdcId(payload[0..8].try_into().expect("8 bytes"));
@@ -352,7 +352,7 @@ fn main() {
                             }
                         }
                         eprintln!(
-                            "[{name}] tape {} already held — replay accepted",
+                            "[{name}] tape {} already held, replay accepted",
                             persist::hex(&stream_id.0)
                         );
                         continue;
@@ -381,7 +381,7 @@ fn main() {
                 }
                 msg::DELIVERY => {
                     let Some(share) = parse_delivery(&payload, &name) else {
-                        eprintln!("[{name}] malformed DELIVERY — ignored");
+                        eprintln!("[{name}] malformed DELIVERY, ignored");
                         continue;
                     };
                     let tape_idx = tapes
@@ -415,7 +415,7 @@ fn main() {
                     } else if range_start + 16 + share.masked.len() as u64 <= expected {
                         // Replayed delivery (post-restart): verify against
                         // the PERSISTED bytes (the live stream erased them)
-                        // and unmask from the same source. No ledger event —
+                        // and unmask from the same source. No ledger event
                         // the rebuilt ledger already replayed this range.
                         let dir = state_dir
                             .as_ref()
@@ -448,7 +448,7 @@ fn main() {
                         );
                     } else {
                         panic!(
-                            "delivery at range start {} is neither punctual ({expected}) nor a replay — gap, refusing",
+                            "delivery at range start {} is neither punctual ({expected}) nor a replay, gap, refusing",
                             range_start
                         );
                     }
@@ -468,7 +468,7 @@ fn main() {
                 }
                 msg::ESTABLISHED => {
                     if payload.len() < 16 {
-                        eprintln!("[{name}] malformed ESTABLISHED — ignored");
+                        eprintln!("[{name}] malformed ESTABLISHED, ignored");
                         continue;
                     }
                     let session_id = StreamId(payload[..16].try_into().expect("16"));
@@ -501,12 +501,12 @@ fn main() {
     // KSV: the accident check (09 §2 item 7) under the shared audit key the
     // ceremony delivered. Matching KSVs mean both ends loaded the same pad
     // stream. DEMO-ONLY (symbolic-audit F-1): a KSV is forgeable by reflection and
-    // binds no peer participation — never a production confirmation; the
+    // binds no peer participation, never a production confirmation; the
     // authenticated establishment is the FINISH exchange.
     let audit_key = audit_key.expect("audit key must arrive before ESTABLISHED");
     let ksv = ksv_tag(&k, audit_key);
     eprintln!(
-        "[{name}] KSV {} (demo-only accident check — not an adversarial confirmation)",
+        "[{name}] KSV {} (demo-only accident check, not an adversarial confirmation)",
         persist::hex(&ksv.0)
     );
 
@@ -522,7 +522,7 @@ fn main() {
     let session =
         Session::from_carve(carve, MSGS_PER_EPOCH, TIER_FEDERATED, side).expect("session");
     eprintln!(
-        "[{name}] session open (tier federated, {MSGS_PER_EPOCH} msgs/epoch) — data plane next"
+        "[{name}] session open (tier federated, {MSGS_PER_EPOCH} msgs/epoch), data plane next"
     );
 
     // ---- data plane ------------------------------------------------------
@@ -582,15 +582,12 @@ fn main() {
                         Err(ConnError::Link(_)) => {
                             attempts += 1;
                             if attempts > RECONNECT_TRIES {
-                                eprintln!(
-                                    "[{}] peer unreachable — giving up on this line",
-                                    dp.name
-                                );
+                                eprintln!("[{}] peer unreachable, giving up on this line", dp.name);
                                 break 'feed;
                             }
                             let my_gen = dp.my_gen();
                             if let Some(Err(e)) = dp_reconnect(&dp, my_gen) {
-                                eprintln!("[{}] peer gone ({e}) — stopping", dp.name);
+                                eprintln!("[{}] peer gone ({e}), stopping", dp.name);
                                 break 'feed;
                             }
                         }
@@ -634,7 +631,7 @@ fn main() {
                         reads += 1;
                         if drop_frame == Some(reads) {
                             eprintln!(
-                                "[{}] (demo) dropped inbound frame #{reads} — simulated wire loss; nothing accepted, nothing burned",
+                                "[{}] (demo) dropped inbound frame #{reads}, simulated wire loss; nothing accepted, nothing burned",
                                 dp.name
                             );
                         } else {
@@ -657,7 +654,7 @@ fn main() {
                                 }
                                 Ok(ConnEvent::TierChanged { from, to }) => {
                                     eprintln!(
-                                        "[{}] TIER CHANGE (loud): {from} → {to} — label moved down the ladder",
+                                        "[{}] TIER CHANGE (loud): {from} → {to}, label moved down the ladder",
                                         dp.name
                                     );
                                 }
@@ -665,7 +662,7 @@ fn main() {
                                     eprintln!("[{}] resync handled: {report}", dp.name);
                                 }
                                 Err(ConnError::BudgetExhausted { .. }) => {
-                                    eprintln!("[{}] link budget exhausted — closing", dp.name);
+                                    eprintln!("[{}] link budget exhausted, closing", dp.name);
                                     break;
                                 }
                                 Err(e) => eprintln!("[{}] rejected: {e}", dp.name),
@@ -700,17 +697,14 @@ fn main() {
                             my_gen = gen_now;
                             continue;
                         }
-                        eprintln!(
-                            "[{}] link error: {e} — resyncing from ledger state",
-                            dp.name
-                        );
+                        eprintln!("[{}] link error: {e}, resyncing from ledger state", dp.name);
                         match dp_reconnect(&dp, my_gen) {
                             None => {}
                             Some(Ok(_)) => failed_reconnects = 0,
                             Some(Err(e2)) => {
                                 failed_reconnects += 1;
                                 if sender_done.load(Ordering::SeqCst) || failed_reconnects > 2 {
-                                    eprintln!("[{}] peer gone ({e2}) — closing", dp.name);
+                                    eprintln!("[{}] peer gone ({e2}), closing", dp.name);
                                     break;
                                 }
                             }
@@ -797,7 +791,7 @@ mod acceptance_tests {
             parse_delivery(&good, "a").is_some(),
             "exactly-shaped frame parses"
         );
-        // len claims bytes past the payload — the old code sliced here.
+        // len claims bytes past the payload, the old code sliced here.
         let mut over = vec![0u8; 34 + 4];
         over[32..34].copy_from_slice(&40u16.to_be_bytes());
         assert!(parse_delivery(&over, "a").is_none());

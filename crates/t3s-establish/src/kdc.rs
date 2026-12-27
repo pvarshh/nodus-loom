@@ -1,4 +1,4 @@
-//! The KDC federation — split delivery, no unilateral power (DD-9).
+//! The KDC federation, split delivery, no unilateral power (DD-9).
 //!
 //! A [`KdcNode`] is one federation member. Its tape to an endpoint is a pad
 //! stream the KDC *issues* (it holds the issuer ledger); deliveries through
@@ -8,16 +8,16 @@
 //!
 //! Split generation (15 §3.3, 07 §8, DD-24): for a session key K of |K|
 //! bytes, the federation members contribute shares per the span's
-//! [`SplitStyle`](crate::split::SplitStyle) — threshold polynomials (each
+//! [`SplitStyle`](crate::split::SplitStyle), threshold polynomials (each
 //! member's evaluations, from its OWN entropy source) or the literal v0 XOR
-//! — and every delivery leaves the node XOR-masked under the endpoint's
+//!, and every delivery leaves the node XOR-masked under the endpoint's
 //! tape. Each endpoint recomputes K from the delivered shares. Consequences,
 //! all tested:
 //!
 //! * No KDC holds K: member i knows only its own contribution; K is uniform
 //!   given any proper subset of contributions (I12).
 //! * Tape consumption is O(m·|K|) per endpoint for the XOR style and
-//!   O(m²·|K|) for the threshold style (the DKG construction's price —
+//!   O(m²·|K|) for the threshold style (the DKG construction's price
 //!   flagged in the completion report).
 //! * The ledger double-entries every delivery: custody on the KDC's issuer
 //!   ledger moves only on the endpoint's ACK (`t3s-tape`).
@@ -30,14 +30,14 @@
 //! once. Both sides hold identical byte copies and derive identical regions.
 //!
 //! ```text
-//! [ key: 32 B ]                   the positional affine key (a, b) — read by both sides
+//! [ key: 32 B ]                   the positional affine key (a, b), read by both sides
 //! [ req region: REQ_SLOTS × 16 B ] endpoint→KDC pads (T3S-REQ MACs)
 //! [ delivery region: rest ]        KDC→endpoint strides: tag 16 B + mask bytes
 //! ```
 //!
 //! The key bytes and the req region are ceremony-carved MAC material (the
 //! 32-byte head IS the affine key; the req pads are one-time MAC pads); the
-//! delivery ledger tracks the delivery region only — `issue` covers it from
+//! delivery ledger tracks the delivery region only, `issue` covers it from
 //! region-local zero, and delivery ranges are region-local, so the holder's
 //! punctuality guard (range.base == pointer) walks the delivery strides in
 //! order. Req-pad consumption is deliberately outside the ledger: it is
@@ -55,7 +55,7 @@ use t3s_tape::{ByteRange, EndpointTag, HolderLedger, IssuerLedger};
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash, PartialOrd, Ord)]
 pub struct KdcId(pub [u8; 8]);
 
-/// The |K| of a delivered session pad (15 §3.1: "say 4–16 KB, sized by
+/// The |K| of a delivered session pad (15 §3.1: "say 4-16 KB, sized by
 /// tier"); the skeleton default is the 4 KiB carve layout.
 pub const SESSION_K_BYTES: usize = 4 * 1024;
 
@@ -85,7 +85,7 @@ pub struct MaskedShare {
     pub tag: Tag,
 }
 
-/// Ops/diagnostics view of one tape's consumption state (counters only —
+/// Ops/diagnostics view of one tape's consumption state (counters only
 /// never key bytes; the audit surface for the DD-9 state assertions).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct TapeAudit {
@@ -106,7 +106,7 @@ pub struct KdcTape {
     pub ledger: IssuerLedger,
     /// The MAC key for this tape's direction-separated tags: carved
     /// positionally from the tape head (32 bytes = affine key). The SAME key
-    /// bytes live at the head of the endpoint's copy — possession is the
+    /// bytes live at the head of the endpoint's copy, possession is the
     /// authentication (07).
     tag_key: AffineKey,
     /// Outstanding dispatch sequence per direction (the receiver's ack count).
@@ -148,11 +148,11 @@ impl EndpointTape {
 
     /// Holder-side commission: the ceremony handed us these bytes; build the
     /// holder ledger and the positional MAC key exactly as the issuer did.
-    /// (The 32-byte head IS the key — positional, not derived.)
+    /// (The 32-byte head IS the key, positional, not derived.)
     ///
     /// The delivered tape's storage copy is erased here: the regions above
     /// are COPIES, and the source envelope (which includes the 32-byte MAC
-    /// key head) used to land in freed heap un-zeroed — CT audit CT-5.
+    /// key head) used to land in freed heap un-zeroed, CT audit CT-5.
     pub fn from_delivered(kdc: KdcId, stream_id: StreamId, mut bytes: Box<[u8]>) -> EndpointTape {
         let tag_key = tape_head_key(&bytes);
         let (req_pads, delivery_pads) = split_tape_regions(stream_id, &bytes);
@@ -231,8 +231,8 @@ impl KdcNode {
     /// Commission a tape to `endpoint`: the KDC generates `len` tape bytes,
     /// issues the delivery region in its issuer ledger, and hands the
     /// identical bytes to the endpoint's holder ledger. The hand-off is the
-    /// *ceremony* (07 §6): an institutional act — a courier, an enrollment
-    /// ritual, a QKD link — represented by the returned byte envelope (the
+    /// *ceremony* (07 §6): an institutional act, a courier, an enrollment
+    /// ritual, a QKD link, represented by the returned byte envelope (the
     /// caller plays courier; in the demo that is a localhost TCP write,
     /// labeled honestly as such). No cryptography creates this trust; the
     /// ledger records it from birth.
@@ -338,7 +338,7 @@ impl KdcNode {
         let mut masked = share.to_vec();
         if tape.delivery_pads.xor_into(&mut masked).is_none() {
             // Tape exhausted mid-stride: erase the carved tag pad and the
-            // share copy before unwinding — a bare `?` drops both into freed
+            // share copy before unwinding, a bare `?` drops both into freed
             // heap un-zeroed (erasure review: same class as the sign/verify
             // CT findings).
             tag_pad.erase();
@@ -431,7 +431,7 @@ impl KdcNode {
 
     /// Commission an inter-KDC bridge tape to `peer` (DD-9's federation mesh
     /// edge, 08 §5.1): this node generates the bytes, installs its own side,
-    /// and returns the envelope for the peer's node — the same ceremony
+    /// and returns the envelope for the peer's node, the same ceremony
     /// discipline as [`KdcNode::commission_tape`], KDC to KDC.
     pub fn commission_bridge(
         &mut self,
@@ -486,7 +486,7 @@ impl KdcNode {
     }
 
     /// Honest-state assertion surface for the DD-9 property tests: counters
-    /// only — the node's remaining pad bytes and erasure progress toward
+    /// only, the node's remaining pad bytes and erasure progress toward
     /// `endpoint`. The delivered-key-absence argument lives in the tests
     /// (delivered material + ledger surface), not in any byte readback.
     pub fn tape_audit(&self, endpoint: EndpointTag) -> Option<TapeAudit> {
@@ -510,11 +510,11 @@ impl KdcNode {
 /// is an institutional act (07 §6), and `commission_tape` returns the byte
 /// envelope the human/courier/physical link carries. Wrapping that in a
 /// "Courier" trait would fake a trust property the process boundary does not
-/// have — the demo names its courier honestly (a localhost TCP write).
+/// have, the demo names its courier honestly (a localhost TCP write).
 
 /// An inter-KDC tape (DD-9's mesh edge, 08 §5.1): BRIDGE MACs ride its
-/// direction regions. Layout mirrors an endpoint tape — key head, then two
-/// direction regions — with the regions assigned by CANONICAL PAIR ORDER
+/// direction regions. Layout mirrors an endpoint tape, key head, then two
+/// direction regions, with the regions assigned by CANONICAL PAIR ORDER
 /// (lexicographically smaller KdcId sends from region 1), so both sides
 /// derive identical direction assignments from identical bytes:
 ///
@@ -556,7 +556,7 @@ impl BridgeTape {
             recv_pads: PadStream::new(stream, Box::from(recv_bytes)),
         };
         // The envelope's storage copy (including the 32-byte MAC key head)
-        // is erased now that the regions are copied — CT audit CT-5.
+        // is erased now that the regions are copied, CT audit CT-5.
         erase_bytes(&mut bytes);
         tape
     }
@@ -595,14 +595,14 @@ fn bridge_stream_id(a: KdcId, b: KdcId) -> StreamId {
 /// The endpoint side of the split: unmask every share with its tape copy and
 /// recombine. Consumes the endpoint's tape positionally, ledger-checked
 /// (I4's punctual receive: the range must start exactly at the holder's
-/// pointer; the ACK sequence advances by exactly one — no double custody).
+/// pointer; the ACK sequence advances by exactly one, no double custody).
 pub fn endpoint_receive_share(
     tape: &mut EndpointTape,
     share: &MaskedShare,
 ) -> Result<Vec<u8>, crate::span::SpanError> {
     debug_assert_eq!(tape.stream, share.stream, "share must ride its own tape");
     // Punctual pre-check (I4): the delivery's tag must start exactly at the
-    // holder's pointer. Checked BEFORE anything is consumed — the old code
+    // holder's pointer. Checked BEFORE anything is consumed, the old code
     // consumed the tag + mask pads first and let the ledger's late base
     // check reject, so one replayed captured delivery burned the next
     // stride's pads and desynced the tape past repair. A rejected frame
@@ -622,7 +622,7 @@ pub fn endpoint_receive_share(
     if tape.delivery_pads.xor_into(&mut unmasked).is_none() {
         // Tape exhausted mid-stride: erase the carved tag pad before
         // unwinding. `unmasked` still holds the (attacker-visible) masked
-        // bytes here — the pad slice is the material that must not linger.
+        // bytes here, the pad slice is the material that must not linger.
         tag_pad.erase();
         return Err(crate::span::SpanError::TapeExhausted(tape.stream));
     }
@@ -638,7 +638,7 @@ pub fn endpoint_receive_share(
     if !tape.tag_key.verify_folded(&blocks, pad, &share.tag) {
         // A failed delivery tag must not leave the unmasked share (the
         // key bytes the attacker's forged delivery would have planted)
-        // in freed heap — erase before rejecting. CT audit CT-5.
+        // in freed heap, erase before rejecting. CT audit CT-5.
         erase_bytes(&mut unmasked);
         return Err(crate::span::SpanError::BadDeliveryTag);
     }
@@ -647,7 +647,7 @@ pub fn endpoint_receive_share(
         TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64,
     );
     let seq = tape.next_recv_seq;
-    // From here `unmasked` is the plaintext share — every early return must
+    // From here `unmasked` is the plaintext share, every early return must
     // erase it: a ledger refusal must not leave delivered key material in
     // freed heap.
     if let Err(e) = tape.ledger.receive(range, EndpointTag(share.from.0), seq) {
@@ -662,7 +662,7 @@ pub fn endpoint_receive_share(
     Ok(unmasked)
 }
 
-/// The recombination: K = ⊕ shares (the XorAll style). Pure XOR — the
+/// The recombination: K = ⊕ shares (the XorAll style). Pure XOR, the
 /// split's privacy is information-theoretic, not computational. The
 /// threshold style recombines in [`crate::split::threshold_recombine`].
 pub fn recombine(shares: &[Vec<u8>]) -> Vec<u8> {
@@ -697,12 +697,12 @@ pub struct FinishIdentity {
     /// The peer the proof is addressed to.
     pub peer: EndpointTag,
     /// The SIGNER's direction: `Send` for the requester→peer proof, `Recv`
-    /// for the reverse proof — the slice the proof is signed under.
+    /// for the reverse proof, the slice the proof is signed under.
     pub direction: Direction,
 }
 
 /// The FINISH MAC input: requester ‖ peer, then nonce, then stream id, then
-/// direction ‖ epoch0 ‖ msgs/epoch — four fixed-width 16-byte blocks (the
+/// direction ‖ epoch0 ‖ msgs/epoch, four fixed-width 16-byte blocks (the
 /// tail pads the one-byte direction and two u32 fields with zeros; fixed
 /// widths make the packing injective, no length prefix needed). Binds the
 /// full identity/label tuple so a wire-delivered label or identity cannot be

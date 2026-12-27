@@ -44,7 +44,7 @@ fn audit_key() -> AffineKey {
 }
 
 /// Deterministic xorshift (the mirrors must be reproducible; no external
-/// rng dependency — the dep list is the thesis).
+/// rng dependency, the dep list is the thesis).
 struct Rng(u64);
 
 impl Rng {
@@ -68,7 +68,7 @@ impl Rng {
 
 /// One full double-entry delivery: issue → dispatch → receive → ack. The
 /// issuer counts DISPATCHES (`dispatch_seq`), the holder counts RECEIVES
-/// (`ack_seq`) — the two counters advance independently, exactly like the
+/// (`ack_seq`), the two counters advance independently, exactly like the
 /// wire's two directions.
 fn deliver(
     issuer: &mut IssuerLedger,
@@ -100,7 +100,7 @@ fn conservation_holds_after_every_mutation() {
     for round in 0..200 {
         match rng.below(6) {
             // Full double entry: custody completes (after a resync if an
-            // earlier in-flight loss left the holder behind — the punctual
+            // earlier in-flight loss left the holder behind, the punctual
             // receive guard refuses skips, exactly as the wire does).
             0 | 4 => {
                 if holder.next_offset() < next_base {
@@ -168,7 +168,7 @@ fn conservation_holds_after_every_mutation() {
 /// The 09 property (§1.1): a stolen ledger reveals bounded, countable
 /// compromise. The thief holds the event log and nothing else; from it
 /// alone, the compromise enumerates exactly which pad bytes fell and (for
-/// epoch-stamped consumption) exactly which traffic they protected — the
+/// epoch-stamped consumption) exactly which traffic they protected, the
 /// sum equals the consumed counter and never exceeds the issued budget.
 #[test]
 fn stolen_ledger_reveals_bounded_countable_compromise() {
@@ -176,7 +176,7 @@ fn stolen_ledger_reveals_bounded_countable_compromise() {
     let mut holder = HolderLedger::new(stream());
     let mut wm = ConsumeWatermark::new(0);
 
-    // Three delivered chunks; the holder consumes parts — two via the send
+    // Three delivered chunks; the holder consumes parts, two via the send
     // guard's mirror (epoch-stamped), one generic.
     let mut ack = 1u64;
     for len in [64u64, 128, 256] {
@@ -200,10 +200,10 @@ fn stolen_ledger_reveals_bounded_countable_compromise() {
         .consume(ByteRange::new(192, 32))
         .expect("generic consume");
 
-    // ——— The theft: the attacker walks away with the event log. ———
+    // , ,  The theft: the attacker walks away with the event log. ,
     let stolen_log: Vec<LedgerEvent> = holder.events().to_vec();
 
-    // From the stolen log ALONE, replay reproduces the exact state — so the
+    // From the stolen log ALONE, replay reproduces the exact state, so the
     // enumeration IS the state, not a caller-side summary.
     let reconstructed = HolderLedger::replay(stream(), &stolen_log).expect("replay from theft");
     assert_eq!(reconstructed.counters, holder.counters);
@@ -242,7 +242,7 @@ fn stolen_ledger_reveals_bounded_countable_compromise() {
         );
     }
     // And conservation closes on the stolen state: consumed + reserved +
-    // destroyed == received — no unaccounted material the thief could claim.
+    // destroyed == received, no unaccounted material the thief could claim.
     let hc = reconstructed.counters;
     assert_eq!(hc.received, hc.consumed + hc.reserved + hc.destroyed);
 }
@@ -308,7 +308,7 @@ fn watermark_rejects_replayed_skipped_and_lagging_consumption() {
     assert_eq!(wm.watermark(), Some((1, 3)));
 
     // record_frame is atomic on the pre-check: an invalid OTP slice refuses
-    // BOTH slices — the tag slice is not burned by a frame that never flew.
+    // BOTH slices, the tag slice is not burned by a frame that never flew.
     let before = holder.counters.consumed;
     assert!(holder.can_consume(ByteRange::new(999, 16)).is_err());
     let mut wm2 = ConsumeWatermark::new(64);
@@ -359,7 +359,7 @@ fn watermark_rejects_replayed_skipped_and_lagging_consumption() {
     assert_eq!(wm_b.watermark(), Some((0, 0)));
 }
 
-/// Supersession lifecycle (09 §3): the announcement retires the stream —
+/// Supersession lifecycle (09 §3): the announcement retires the stream
 /// in-flight material is assume-lost (drained as `Superseded`), new use is
 /// refused on both sides, and destruction under two-person certificate
 /// remains the close path. Conservation holds through the whole lifecycle,
@@ -415,7 +415,7 @@ fn supersession_freezes_the_lifecycle() {
         Err(ConservationError::AlreadySuperseded)
     ));
 
-    // The holder freezes too — once ITS OWN supersession lands (the
+    // The holder freezes too, once ITS OWN supersession lands (the
     // announcement rides the 07 identity layer; the ledger enforces the
     // artifact, not the announcement's transport): no more receives, no
     // more consumption.
@@ -536,7 +536,7 @@ fn cert_chain_is_tamper_evident() {
     ));
 
     // Tamper 1: a spliced-in re-sealed certificate (different range) breaks
-    // the link walk — its predecessor's tag is not what its MAC covers.
+    // the link walk, its predecessor's tag is not what its MAC covers.
     let forged = DestructionCert::seal(
         101,
         stream(),

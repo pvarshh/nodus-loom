@@ -1,4 +1,4 @@
-//! The GROUP-EPOCH delivery manifest (16 §3.2) — the payload that rides the
+//! The GROUP-EPOCH delivery manifest (16 §3.2), the payload that rides the
 //! wire-v0 `GroupEpoch` frame (`t3s-transport::FrameType::GroupEpoch`).
 //!
 //! The manifest is the delivery authority's signed-in-fact MAC'd statement of
@@ -11,17 +11,17 @@
 //! └──────────────┴─────────┴────────────┴──────────────┴───────┴─────────┴──────────────────────┘
 //! ```
 //!
-//! * `membership_version` is the ACL version the epoch is BOUND to at init —
+//! * `membership_version` is the ACL version the epoch is BOUND to at init
 //!   the manifest IS the wire form of `GroupState::ep_bound` (the model
 //!   contract's `RecipientsOf(e) = listHist[epBound[e]]`).
 //! * `material_len` fixes the deterministic carve layout (per-sender tagpad
 //!   slices of `material_len / n`; the attribution grid's `n²` blocks) before
-//!   any bytes are carved — the layout is a wire-level commitment.
+//!   any bytes are carved, the layout is a wire-level commitment.
 //! * Recipients are strictly ascending; decode enforces it (duplicates and
 //!   disorder would fork the carve layout).
 //! * flags bit 0 (`MANIFEST_FLAG_PREP`): prep slices ride with this
 //!   delivery (16 §3.2's 0-RTT group opens). Unknown bits are hard parse
-//!   errors — the same forward-compatible strictness as the frame envelope.
+//!   errors, the same forward-compatible strictness as the frame envelope.
 //!
 //! Parsing is strict: truncation, trailing bytes, unknown flags, member-count
 //! mismatches are all hard errors (28 §4's tiny-parser rule).
@@ -57,7 +57,7 @@ pub struct EpochManifest {
 }
 
 impl EpochManifest {
-    /// Build the manifest for an initialized epoch from the model state —
+    /// Build the manifest for an initialized epoch from the model state
     /// the wire form of `recipients_of(e)` + `bound_version(e)`.
     pub fn for_epoch(
         group_id: [u8; 16],

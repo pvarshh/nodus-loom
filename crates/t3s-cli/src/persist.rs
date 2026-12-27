@@ -1,7 +1,7 @@
 //! Persistence for the demo: restartable endpoint tapes and KDC
 //! establishment records, as plain append-once files under a state dir.
 //!
-//! Scope (honest v0): this is the CLI wave's persistence — the bytes and
+//! Scope (honest v0): this is the CLI wave's persistence, the bytes and
 //! the consumed pointers survive a restart, and the holder ledger is
 //! rebuilt by replaying the recorded delivery ranges through
 //! `HolderLedger::receive/consume` in order (fork-freedom by construction:
@@ -10,7 +10,7 @@
 //!
 //! Nothing here is a protocol artifact: these files are DEMO state on one
 //! machine. Key material at rest is a deployment concern (see
-//! docs/deployment-readiness.md) — the demo writes it in the clear and says
+//! docs/deployment-readiness.md), the demo writes it in the clear and says
 //! so, loudly, in the runbook.
 #![forbid(unsafe_code)]
 
@@ -26,7 +26,7 @@ const KDC_MAGIC: [u8; 4] = *b"T3SK";
 /// Demo names are short; the wire never sees them (control channel only).
 const MAX_NAME: usize = 32;
 
-/// One delivery recorded on the endpoint side (range + origin — enough to
+/// One delivery recorded on the endpoint side (range + origin, enough to
 /// replay the holder ledger).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RecordedDelivery {
@@ -126,7 +126,7 @@ pub fn write_tape_bytes(dir: &Path, stream: &StreamId, bytes: &[u8]) -> Result<(
 }
 
 /// Read a persisted tape's original bytes (replayed deliveries verify and
-/// unmask against these — the live stream has erased them).
+/// unmask against these, the live stream has erased them).
 pub fn read_tape_bytes(dir: &Path, stream: &StreamId) -> Result<Vec<u8>, String> {
     fs::read(endpoint_tape_bytes_path(dir, stream)).map_err(|e| e.to_string())
 }
@@ -318,7 +318,7 @@ pub fn read_establishments(dir: &Path) -> Result<Vec<EstablishmentRecord>, Strin
     Ok(out)
 }
 
-/// The KDC's session counter, persisted across restarts (never reused —
+/// The KDC's session counter, persisted across restarts (never reused
 /// session ids are monotone like everything else here).
 pub fn write_session_seq(dir: &Path, seq: u64) -> Result<(), String> {
     fs::create_dir_all(dir).map_err(|e| e.to_string())?;

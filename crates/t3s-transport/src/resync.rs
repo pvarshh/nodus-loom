@@ -1,20 +1,20 @@
 //! The wire-level resync protocol (15 §4, 09 §3; `PadTapeRatchet.Resync`).
 //!
-//! A desynced direction cannot pass its own punctual gate — that gate is
-//! exactly what a lagging receiver fails — so the resync exchange must ride
+//! A desynced direction cannot pass its own punctual gate, that gate is
+//! exactly what a lagging receiver fails, so the resync exchange must ride
 //! material that is NOT under the slot discipline. That material is the
 //! carve's **audit pad** (`session::Session::audit_pad`), whose documented
 //! job is ledger-event MACs, "reconciliation receipts" included. Both
 //! endpoints hold identical audit-pad bytes and consume them in ONE global
 //! order (every audit MAC in the session takes the next 16-byte slice,
 //! whoever emits it; the peer verifies with the very same slice). A counter
-//! mismatch is a loud halt, never a silent drift — the audit channel has no
+//! mismatch is a loud halt, never a silent drift, the audit channel has no
 //! resync of its own because it IS the resync channel; recovery there is
 //! re-establishment.
 //!
 //! Exchange shape (both frames carry the sender's FULL two-direction ledger
 //! state, so one round trip repairs either direction regardless of who
-//! speaks first; alignment is idempotent — forward-only, saturating):
+//! speaks first; alignment is idempotent, forward-only, saturating):
 //!
 //! ```text
 //! behind side ── ResyncReq(my LedgerState) ────▶ ahead side
@@ -24,15 +24,15 @@
 //!            move the pointer; never rewind, never re-deliver.
 //! ```
 //!
-//! The records lost in the gap stay lost — recovery is retransmission at
+//! The records lost in the gap stay lost, recovery is retransmission at
 //! the application layer over FRESH pad slots (IMPL-NOTES deviation 5: pad
 //! parity is an invariant, never a rewind). The burned bytes are reported
 //! back for the ledger write-off ([`ResyncReport::burned_tagpad`] /
 //! [`ResyncReport::burned_otp`]).
 //!
-//! Replay/staleness defenses, in order: (1) the WC tag — a replayed frame
+//! Replay/staleness defenses, in order: (1) the WC tag, a replayed frame
 //! verifies against an already-consumed audit slice and fails; (2) the
-//! echoed `req_id` — a caller may ignore reqs with a non-increasing id;
+//! echoed `req_id`, a caller may ignore reqs with a non-increasing id;
 //! (3) alignment itself is forward-only, so a stale ACCEPTED state can
 //! never move a pointer backward (worst case it burns nothing).
 use alloc::vec::Vec;
@@ -43,13 +43,13 @@ use crate::wire::{decode_frame, encode_frame, Frame, FrameType};
 
 /// The ledger-state block one resync frame carries:
 /// `req_id u32 ‖ send_total u32 ‖ send_otp_off u64 ‖ recv_total u32 ‖
-///  recv_otp_off u64` — little-endian, fixed width, no trailing bytes.
+///  recv_otp_off u64`, little-endian, fixed width, no trailing bytes.
 pub const STATE_BLOCK_LEN: usize = 4 + STATE_LEN;
 /// The state block without the req_id prefix.
 const STATE_LEN: usize = 4 + 8 + 4 + 8;
 
 /// One endpoint's ledger state (the counters ARE the ledger pointers, spec
-/// §5 — `send_total` positions the send tagpad at `send_total·16`).
+/// §5, `send_total` positions the send tagpad at `send_total·16`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct LedgerState {
     /// Total records this side has sent on its send direction.
@@ -122,7 +122,7 @@ impl fmt::Display for ResyncReport {
             self.peer.recv_otp_offset,
             self.burned_tagpad,
             self.burned_otp,
-            if self.aligned { " — aligned" } else { " — in sync" }
+            if self.aligned { ", aligned" } else { ", in sync" }
         )
     }
 }
@@ -162,7 +162,7 @@ fn encode_resync_frame(
     Ok(encode_frame(&frame, &tag))
 }
 
-/// Align THIS side forward from the PEER's ledger state — the in-process
+/// Align THIS side forward from the PEER's ledger state, the in-process
 /// form (tests, and callers that hold both endpoints). Same burn-forward
 /// semantics as the wire path; never rewinds.
 pub fn resync_to_peer_counts(
@@ -209,7 +209,7 @@ pub fn resync_to_peer_counts(
 /// Handle one inbound resync frame: strict-parse, verify under the shared
 /// audit counter, THEN align forward where behind. Rejection paths move no
 /// state except the audit-pad slice a failed verify burns (the same
-/// one-time discipline as data tags — an attacker can spend one audit slice
+/// one-time discipline as data tags, an attacker can spend one audit slice
 /// per attempt, and the counter moves on both sides only in lockstep).
 pub fn handle_resync(
     session: &mut Session,
@@ -248,7 +248,7 @@ pub fn handle_resync_frame(
     let peer = LedgerState::decode(&frame.payload[4..])?;
     // Verify BEFORE any alignment (a forged or replayed frame must not move
     // a pointer). A failed verify burns its audit slice exactly as a
-    // successful one does — the counter stays in lockstep.
+    // successful one does, the counter stays in lockstep.
     let blocks = t3s_core::mac::message_blocks(&frame.mac_input());
     let ok = session
         .audit_verify(&blocks, &tag)

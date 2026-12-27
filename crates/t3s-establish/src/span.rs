@@ -1,7 +1,7 @@
 //! The three establishment spans (15 §3) behind one uniform contract.
 //!
-//! Every span ends in the same artifact — a fresh pad carved into the
-//! session layout — so records, epochs, and manifests are span-agnostic.
+//! Every span ends in the same artifact, a fresh pad carved into the
+//! session layout, so records, epochs, and manifests are span-agnostic.
 //! The spans here are **in-process state machines**: the flows are fully
 //! implemented and ledger-checked, and the transport/CLI layers cut them at
 //! message boundaries for the network demo (see docs/implementation-spec.md
@@ -12,7 +12,7 @@
 //! persistence, and federation routing attach here without changing the
 //! carve contract.
 //!
-//! Every session and prep slot carries an [`EpochLabel`] — the epoch policy
+//! Every session and prep slot carries an [`EpochLabel`], the epoch policy
 //! the delivered material opens under. The transport send guard's label must
 //! match its pointer by construction (PadTapeRatchet 1.9), so establishment
 //! supplies the label; transport never guesses it.
@@ -34,10 +34,10 @@ use t3s_tape::EndpointTag;
 
 /// The default epoch policy delivered with every session: 16 messages per
 /// direction per epoch. At the default layout each direction's tagpad holds
-/// 1024/16 = 64 messages — 4 full epochs before re-delivery.
+/// 1024/16 = 64 messages, 4 full epochs before re-delivery.
 pub const DEFAULT_MSGS_PER_EPOCH: u32 = 16;
 
-/// Which span fed the carve — the end-to-end tier label (R7: "every byte in
+/// Which span fed the carve, the end-to-end tier label (R7: "every byte in
 /// flight knows its own security tier"; 15 §6's fallback ladder).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
 pub enum Tier {
@@ -49,7 +49,7 @@ pub enum Tier {
     Physics,
     /// Migration only: material delivered through an unmasked computational
     /// tunnel BEFORE a T2 signal. Loudly labeled; after the signal it is
-    /// burned, not downgraded (R-03) — `WriteOffReason::BurnedOnSignal`.
+    /// burned, not downgraded (R-03), `WriteOffReason::BurnedOnSignal`.
     InterimT2Labeled,
     /// Last resort of the ladder: plaintext with a loud announcement.
     /// A session must never be built at this tier by accident.
@@ -84,7 +84,7 @@ impl core::fmt::Display for Tier {
 
 /// The epoch label delivered material rides with: which stream it opens, at
 /// which epoch index, under which per-epoch message window. The transport
-/// guard is built from this — the label cannot be guessed or drift.
+/// guard is built from this, the label cannot be guessed or drift.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct EpochLabel {
     pub stream_id: StreamId,
@@ -98,11 +98,11 @@ pub struct EstablishedSession {
     pub carve: SessionCarve,
     pub tier: Tier,
     pub layout: CarveLayout,
-    /// The epoch policy this session's material opens under — rides with the
+    /// The epoch policy this session's material opens under, rides with the
     /// delivered material (the transport send guard's input).
     pub label: EpochLabel,
     /// Key-verification tag (09 §2 item 7): both endpoints recompute it over
-    /// their recombined/carved K and compare — catches mislabeled or
+    /// their recombined/carved K and compare, catches mislabeled or
     /// divergent material (the mundane failure that kills deployments). Not
     /// an adversarial check; a checksum discipline under an audit key.
     pub ksv: Option<Tag>,
@@ -120,7 +120,7 @@ pub enum SpanError {
     TapeExhausted(StreamId),
     TagpadExhausted,
     BadDeliveryTag,
-    /// A delivery whose recorded base is not the holder's pointer — replay
+    /// A delivery whose recorded base is not the holder's pointer, replay
     /// or reorder, rejected before any pad is consumed (I4's punctual
     /// receive, mirrored from the transport's RecvGuard).
     NonPunctualDelivery {
@@ -133,7 +133,7 @@ pub enum SpanError {
     SelfSession,
     FinishFailed,
     /// The requested prep depth exceeds the window bound (15 §5: stored prep
-    /// is m × |K| — bounded by design).
+    /// is m × |K|, bounded by design).
     PrepWindowTooDeep {
         requested: usize,
         max: usize,
@@ -160,8 +160,8 @@ impl core::fmt::Display for SpanError {
             SpanError::NoBridgeTape(a, b) => {
                 write!(f, "no bridge tape from KDC {:?} to {:?}", a.0, b.0)
             }
-            SpanError::TapeExhausted(s) => write!(f, "tape {} exhausted — halt and resync", s),
-            SpanError::TagpadExhausted => write!(f, "tagpad exhausted — halt and resync"),
+            SpanError::TapeExhausted(s) => write!(f, "tape {} exhausted, halt and resync", s),
+            SpanError::TagpadExhausted => write!(f, "tagpad exhausted, halt and resync"),
             SpanError::BadDeliveryTag => write!(f, "delivery MAC failed"),
             SpanError::NonPunctualDelivery { got, expected } => {
                 write!(
@@ -204,12 +204,12 @@ impl From<CarveError> for SpanError {
 
 /// KSV discipline (09 §2 item 7): a MAC-checksum of the pad under an audit
 /// key with a fixed public pad. This is an *accident* detector, not an
-/// adversarial verifier — the fixed pad means it is not a one-time MAC; the
+/// adversarial verifier, the fixed pad means it is not a one-time MAC; the
 /// one-time-tag discipline for adversarial authentication stays in the
 /// session MACs.
 ///
 /// **DEMO-ONLY, never a production confirmation path (symbolic-audit F-1):** a KSV
-/// binds the pad bytes, not the peer's participation — it carries no
+/// binds the pad bytes, not the peer's participation, it carries no
 /// session identity or direction, so an on-path adversary can reflect the
 /// initiator's own KSV and make the initiator commit without the responder
 /// having verified anything (`docs/symbolic/t3s-federated-diag-ksvonly.pv`
@@ -222,7 +222,7 @@ pub fn ksv_tag(pad: &[u8], audit_key: AffineKey) -> Tag {
 /// Mutual FINISH (15 §3.3's last step): each endpoint signs a fresh nonce
 /// under its carved send-key; the peer verifies under the matching receive
 /// slice. Both directions. The proofs ride the strict wire form
-/// ([`crate::wire::finish_encode`]/[`finish_decode`]) — the in-process flow
+/// ([`crate::wire::finish_encode`]/[`finish_decode`]), the in-process flow
 /// exercises exactly the bytes the transport layer will cut.
 fn mutual_finish(
     sess_a: &mut EstablishedSession,
@@ -253,7 +253,7 @@ fn mutual_finish(
     // Direction discipline (transport's `Side` docs, 09 §2): tagpad_send
     // protects initiator→responder, tagpad_recv responder→initiator. The
     // verifier holds the IDENTICAL slice bytes and verifies under the
-    // SIGNER's direction key — the skeleton verified under the opposite
+    // SIGNER's direction key, the skeleton verified under the opposite
     // slice's key, which could never pass (found by this wave's tests; the
     // spine's tests never drove establish_pair).
     //
@@ -261,11 +261,11 @@ fn mutual_finish(
     // of the carve into the SessionMac it returns (the carve keeps an empty
     // placeholder), and dropping that MAC erases everything left
     // (`PadStream::drop`). Every proof MAC is therefore restored into its
-    // carve the moment its last use ends — without the restore the sessions
+    // carve the moment its last use ends, without the restore the sessions
     // this function returns hold EMPTY tagpads and `Session::from_carve`
     // fails with TagpadExhausted (review-crypto F3; regression-tested in
     // t3s-cli's `establishment_to_session` test). On the error paths the
-    // MACs drop and erase — correct, because a failed establishment
+    // MACs drop and erase, correct, because a failed establishment
     // discards both sessions. (Merge resolution: the spec-conformance sweep's
     // identity contexts combined with the crypto review's restore discipline.)
     let mut mac_a = sess_a.carve.session_mac(Direction::Send)?;
@@ -328,13 +328,13 @@ pub trait EstablishmentSpan {
 }
 
 // ---------------------------------------------------------------------------
-// Span A — the local ring (15 §3.2)
+// Span A, the local ring (15 §3.2)
 // ---------------------------------------------------------------------------
 
 /// Shared combinatorial ring material: both endpoints hold identical copies
 /// of the same ring pad; a session carves the next slice from both copies in
 /// lockstep. Mutual authentication is a WC-MAC challenge under the carved
-/// session key — no directory contact, no metadata (15 §3.2). Possession IS
+/// session key, no directory contact, no metadata (15 §3.2). Possession IS
 /// the authentication (07 §3); freshness is the monotone ring pointer both
 /// copies consume in lockstep; the directory's role (the possession graph)
 /// is the out-of-band fact that the two copies are identical.
@@ -439,7 +439,7 @@ impl EstablishmentSpan for RingSpan {
 }
 
 // ---------------------------------------------------------------------------
-// Span B — the federated split-delivery KDC handshake (15 §3.3, DD-9)
+// Span B, the federated split-delivery KDC handshake (15 §3.3, DD-9)
 // ---------------------------------------------------------------------------
 
 /// The internet-default span. Owns the KDC nodes (each with its own entropy
@@ -455,11 +455,11 @@ pub struct FederatedSpan {
     /// audit pad discipline of 09 §3).
     pub audit_key: AffineKey,
     /// The split-delivery share construction (DD-9 / DD-24). v0 default:
-    /// [`SplitStyle::XorAll`] — the recorded literal flow (IMPL-NOTES
+    /// [`SplitStyle::XorAll`], the recorded literal flow (IMPL-NOTES
     /// deviation 6) and the tape-cheapest path the demo and benches size
     /// for. The production design default per DD-24 is
     /// [`SplitStyle::Threshold`]; opt in via [`FederatedSpan::with_split_style`]
-    /// (it costs n·|K| per node-endpoint per session — resize tape budgets
+    /// (it costs n·|K| per node-endpoint per session, resize tape budgets
     /// before flipping the fleet default).
     pub split_style: SplitStyle,
     /// The epoch policy stamped on every session and prep slot.
@@ -511,7 +511,7 @@ impl FederatedSpan {
 
     /// Commission tapes: every KDC generates tape material from its own
     /// source and hands the identical bytes to the endpoint via the ceremony
-    /// abstraction (07 §6). The endpoint's holder ledger records receipt —
+    /// abstraction (07 §6). The endpoint's holder ledger records receipt
     /// custody moves on the ceremony's ACK. The in-process commission drops
     /// the returned byte envelopes and erases them (CT audit CT-5): the
     /// holder tapes hold their copies now, and the envelope carries the
@@ -549,7 +549,7 @@ impl FederatedSpan {
         }
     }
 
-    /// Zero every unmasked share buffer in place (the recombine inputs) —
+    /// Zero every unmasked share buffer in place (the recombine inputs)
     /// they drop right after; without this the delivered key's ingredients
     /// land in freed heap (CT audit CT-5).
     fn erase_share_set(shares: &mut [Vec<u8>]) {
@@ -559,7 +559,7 @@ impl FederatedSpan {
     }
 
     /// 15 §3.3 step 1: build the T3S-REQ the entry flow starts with. The
-    /// nonce IS the session stream id — it binds the request to the session
+    /// nonce IS the session stream id, it binds the request to the session
     /// it opens; freshness comes from the positional REQ pad, not the nonce.
     fn build_req(&self, a: EndpointTag, b: EndpointTag, id: StreamId) -> ReqMessage {
         let threshold_cap = match self.split_style {
@@ -579,9 +579,9 @@ impl FederatedSpan {
     /// each endpoint's side of the ledger. Shared by establish_pair and
     /// prep_deliver. Dispatches on the span's [`SplitStyle`]:
     ///
-    /// * `XorAll` — each KDC generates a full-size uniform share from its
+    /// * `XorAll`, each KDC generates a full-size uniform share from its
     ///   OWN source; the endpoint recombines K = ⊕ shares.
-    /// * `Threshold { t }` — each KDC generates per-byte degree-(t−1)
+    /// * `Threshold { t }`, each KDC generates per-byte degree-(t−1)
     ///   polynomials from its OWN source and ships its n evaluations masked;
     ///   the endpoint assembles F(j) = ⊕_i f_i(j) and recovers K = F(0) by
     ///   Lagrange over t of the n columns (DD-24; dealer-free: no KDC sees
@@ -596,7 +596,7 @@ impl FederatedSpan {
         let mut masked_a: Vec<MaskedShare> = Vec::with_capacity(n);
         let mut masked_b: Vec<MaskedShare> = Vec::with_capacity(n);
         for i in 0..n {
-            // Each KDC generates its share from ITS OWN source — entropy
+            // Each KDC generates its share from ITS OWN source, entropy
             // diversity is the split's security parameter (08 §5).
             let payload = match self.split_style {
                 SplitStyle::XorAll => self.kcds[i].random_share(k_len)?,
@@ -700,7 +700,7 @@ impl EstablishmentSpan for FederatedSpan {
         let id = self.next_session_id();
         // 15 §3.3 step 1: T3S-REQ {A, B, nonce, caps, epoch_count} signed
         // under T_A (the requester's tape to the entry KDC, kcds[0]) and
-        // verified there — the message-level flow the transport layer cuts.
+        // verified there, the message-level flow the transport layer cuts.
         let req = self.build_req(a, b, id);
         let wire_req = {
             let entry_kdc = self.kcds[0].id;
@@ -743,14 +743,14 @@ impl EstablishmentSpan for FederatedSpan {
 }
 
 // ---------------------------------------------------------------------------
-// Span C — physics-supplied (15 §3.4)
+// Span C, physics-supplied (15 §3.4)
 // ---------------------------------------------------------------------------
 
 /// Pairs provisioned with physics-fed pads consume them directly, KDC-free.
 /// In-process, one [`KeySource`] fill represents the pair's shared physical
-/// delivery (both ends hold the same pad — the courier/QKD link's product).
+/// delivery (both ends hold the same pad, the courier/QKD link's product).
 /// The pluggable source is the DD-5 seam: QKD/SKG drivers land here (see
-/// [`crate::source::QkdSource`] / [`crate::source::SkgSource`] — both
+/// [`crate::source::QkdSource`] / [`crate::source::SkgSource`], both
 /// honestly SIMULATED until the certified drivers land).
 pub struct PhysicsSpan {
     pub source: Box<dyn KeySource>,

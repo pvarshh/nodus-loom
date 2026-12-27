@@ -18,7 +18,7 @@
 //! The records carry no MAC of their own: the log's integrity story is
 //! replay + load-time conservation checks plus the IT-authenticated
 //! artifacts it references (destruction certificates). A deployment that
-//! wants per-record authentication MACs each record under its audit pad —
+//! wants per-record authentication MACs each record under its audit pad
 //! the format is fixed-width, so the MAC input is unambiguous.
 use crate::ledger::{
     ByteRange, ConservationError, EventKind, HolderLedger, IssuerLedger, LedgerEvent,
@@ -561,7 +561,7 @@ mod tests {
     fn replay_refuses_unrepresentable_ranges() {
         // Fuzzer-found (campaign 12-25): a corrupted log whose range end
         // (base + len) overflows u64 must be a clean conservation error in
-        // replay — never a panic (debug) and never a silent wrap (release,
+        // replay, never a panic (debug) and never a silent wrap (release,
         // which would corrupt the conservation identity).
         let bytes = encode_log(&[ev(
             1,

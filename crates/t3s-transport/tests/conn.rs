@@ -68,7 +68,7 @@ fn pump(session: &mut Session, budgets: &mut Budgets, stream: &mut TcpStream) ->
 
 /// RECONNECT-FROM-LEDGER-STATE: the sender runs ahead (the receiver lost
 /// records), the link dies, a fresh stream is established, and BOTH sides
-/// run the resync exchange over it — the receiver aligns forward, burning
+/// run the resync exchange over it, the receiver aligns forward, burning
 /// the gap, and traffic resumes punctually on the new link.
 #[test]
 fn reconnect_resyncs_from_ledger_state_over_tcp() {
@@ -120,7 +120,7 @@ fn reconnect_resyncs_from_ledger_state_over_tcp() {
         ConnEvent::Data(p) => assert_eq!(p, vec![0xEE; 8]),
         other => panic!("expected data, got {other:?}"),
     }
-    // The lost record stays lost — nothing re-delivered it.
+    // The lost record stays lost, nothing re-delivered it.
     assert_eq!(b.total_accepted(), 4);
     assert_eq!(a.total_sent(), 4);
 }
@@ -140,7 +140,7 @@ fn bad_frame_budget_tears_the_link_down() {
     send_data(&mut a, &mut c, &[1; 4], Protection::MacOnly).expect("send");
     let _ = pump(&mut b, &mut budgets, &mut s);
 
-    // Garbage frames (bad magic) — strikes 1..=3 are survivable errors.
+    // Garbage frames (bad magic), strikes 1..=3 are survivable errors.
     // The garbage goes through the PEER's end (c); s is the receiver.
     for strike in 1..=3 {
         c.write_all(&[0x05, 0x00, 0x00, 0x00, 9, 9, 9, 9, 9])
@@ -166,7 +166,7 @@ fn bad_frame_budget_tears_the_link_down() {
             "got {err:?}"
         );
     }
-    // The fourth strike kills the link (no read needed — the dispatch is
+    // The fourth strike kills the link (no read needed, the dispatch is
     // fed the garbage directly).
     let _ = c.write_all(&[0x05, 0x00, 0x00, 0x00, 9, 9, 9, 9, 9]);
     let err = dispatch_buffer(&mut b, &mut budgets, &[9; 9], None::<&mut TcpStream>)
@@ -234,7 +234,7 @@ fn resync_budget_bounds_the_exchange() {
     let (_c, _s) = socketpair();
 
     // First two exchanges are fine (a req each; no peer reply needed for
-    // the budget to move — handle counts the frame).
+    // the budget to move, handle counts the frame).
     for i in 1..=2u32 {
         let req = t3s_transport::encode_resync_req(&mut a, i).expect("req");
         dispatch_buffer(&mut b, &mut budgets, &req, None::<&mut TcpStream>)

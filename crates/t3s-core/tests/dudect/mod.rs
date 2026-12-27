@@ -42,7 +42,7 @@ pub fn welch_t(s0: &[f64], s1: &[f64]) -> f64 {
     (m0 - m1) / se
 }
 
-/// Deterministic xorshift64* — class inputs only; the TIMING signal is real.
+/// Deterministic xorshift64*, class inputs only; the TIMING signal is real.
 pub struct Xs(u64);
 impl Xs {
     pub fn next_u64(&mut self) -> u64 {
@@ -58,8 +58,8 @@ impl Xs {
 /// One fixed-vs-random dudect comparison.
 ///
 /// `setup(rng, class)` builds the per-sample input for class 0 (fixed) or
-/// class 1 (random) — untimed. `run(input)` performs `batch` repetitions of
-/// the operation under test — timed. Samples of the two classes are
+/// class 1 (random), untimed. `run(input)` performs `batch` repetitions of
+/// the operation under test, timed. Samples of the two classes are
 /// interleaved in a randomized order; the pooled times are cropped at
 /// `keep_pct`; the return is the Welch t of the cropped classes.
 pub fn dudect_round<P, S, R>(

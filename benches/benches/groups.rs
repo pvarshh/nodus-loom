@@ -9,11 +9,11 @@
 // Additional terms apply: use for or on behalf of AI systems, including
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
-//! Group fan-out scaling — delivery epochs at n members (29 §5's stage-5
+//! Group fan-out scaling, delivery epochs at n members (29 §5's stage-5
 //! metrics; OQ-26's delivery trees amortize the O(n) volume, and this bench
 //! is the baseline they must beat). Measured work: init epoch + deliver to
 //! all members + open (the delivery event's bookkeeping cost, possession
-//! logic only — material bytes ride the delivery layer).
+//! logic only, material bytes ride the delivery layer).
 use std::hint::black_box;
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion, Throughput};
@@ -44,7 +44,7 @@ fn bench_groups(c: &mut Criterion) {
             );
         });
         // The membership-change cost: removal closes stale epochs (the
-        // composeFloor jump) — measured as one removal + re-open cycle.
+        // composeFloor jump), measured as one removal + re-open cycle.
         group.bench_function(format!("epoch-with-removal-{n}"), |b| {
             b.iter_batched(
                 || {

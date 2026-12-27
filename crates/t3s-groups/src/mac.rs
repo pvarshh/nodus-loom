@@ -1,4 +1,4 @@
-//! The membership-MAC runtime (DD-13's default row) — per-sender tagpad
+//! The membership-MAC runtime (DD-13's default row), per-sender tagpad
 //! slices carved positionally from the delivered epoch material.
 //!
 //! # The construction
@@ -6,17 +6,17 @@
 //! Every member holds an identical copy of the epoch's delivered pad. The
 //! deterministic layout divides it into `n` equal contiguous slices, one per
 //! member in **sorted `MemberId` order** (the same order the delivery
-//! manifest commits to — both endpoints apply the rule identically; there is
+//! manifest commits to, both endpoints apply the rule identically; there is
 //! no derivation, only positional carving, DD-12). Member `s`'s slice:
 //!
 //! ```text
 //! [ a: 16B | b: 16B | tagpad: slice_len − 32 B, consumed 16 B per message ]
 //! ```
 //!
-//! The first 32 bytes ARE the affine hash key `(a, b)` ∈ GF(2^128)² — the
+//! The first 32 bytes ARE the affine hash key `(a, b)` ∈ GF(2^128)², the
 //! same positional rule `t3s-core`'s `SessionCarve::session_mac` applies to
 //! pairwise sessions. A group message from `s` is tagged
-//! `tag = fold_at_key(a, blocks(epoch, s, counter, payload)) ⊕ b ⊕ pad` —
+//! `tag = fold_at_key(a, blocks(epoch, s, counter, payload)) ⊕ b ⊕ pad`
 //! the Lean `polyFamily` form at the secret key element `a` with the affine
 //! mask `b` (every block keyed, substitution forgery ≤ n/q), with `pad` the
 //! next 16 bytes of `s`'s slice at the sender's monotone counter.
@@ -27,7 +27,7 @@
 //! member's `(a, b)` and tagpad: any member can produce a tag under any
 //! claimed identity. The tag authenticates *membership* (possession of the
 //! epoch material), never the sender. Recipients verify under the CLAIMED
-//! sender's slice at the claimed counter — a valid tag proves "some current
+//! sender's slice at the claimed counter, a valid tag proves "some current
 //! member sent this", which is the deniable default the design *chooses*.
 //! True attribution is the opt-in [`crate::AttributionPads`] mode (n× tag
 //! cost); attribution-critical statements route through the committee hook
@@ -37,11 +37,11 @@
 //!
 //! Consumption is positional by `(epoch, sender, counter)`: each sender's
 //! slice advances one tag (16 B) per message, strictly in order; exhaustion
-//! refuses (`TagpadExhausted`) — the halt-and-resync condition, never a
+//! refuses (`TagpadExhausted`), the halt-and-resync condition, never a
 //! reuse. The receiver's expected counter is punctual (accept only the exact
 //! expected value; replay and gaps are rejected untouched); a failed verify
 //! burns its slice and advances the pointer exactly as a success does (pad
-//! parity across endpoints is an invariant — IMPL-NOTES deviation 5).
+//! parity across endpoints is an invariant, IMPL-NOTES deviation 5).
 //!
 //! Erasure honesty: this bookkeeping type derives pads positionally from the
 //! delivered material and does not own a member's physical copy; in
@@ -63,12 +63,12 @@ pub const SLICE_MIN: usize = KEY_LEN + TAG_LEN;
 /// Per-sender tagpad slices for ONE delivery epoch.
 ///
 /// Clone-friendly bookkeeping: every endpoint derives the same slices from
-/// identical delivered bytes. Pad reads are pure derivations — the pointer
+/// identical delivered bytes. Pad reads are pure derivations, the pointer
 /// discipline (not buffer zeroing) carries NO-REUSE; see [`GroupTagpads::pad_at`].
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupTagpads {
     epoch: u64,
-    /// Sorted ascending — the carve order the manifest commits to.
+    /// Sorted ascending, the carve order the manifest commits to.
     members: Vec<MemberId>,
     slice_len: usize,
     material: Vec<u8>,
@@ -117,12 +117,12 @@ impl GroupTagpads {
         self.epoch
     }
 
-    /// The carve order (sorted members) — the manifest's recipient order.
+    /// The carve order (sorted members), the manifest's recipient order.
     pub fn members(&self) -> &[MemberId] {
         &self.members
     }
 
-    /// Erase this copy's material in place — the deployment copy's erasure
+    /// Erase this copy's material in place, the deployment copy's erasure
     /// duty (review-systems R-6). Callers must drop the object afterwards:
     /// the pointer discipline documents NO-REUSE, but erased bytes cannot
     /// serve pads, and the model's erasure-at-open needs a byte-level hook.
@@ -159,7 +159,7 @@ impl GroupTagpads {
     ///
     /// Deliberately a pure derivation, NOT a consuming read: in deployment
     /// every member holds an identical delivered copy and zeroizes behind
-    /// its OWN pointer (hardware-enforced erasure, 09 §2's premise) — this
+    /// its OWN pointer (hardware-enforced erasure, 09 §2's premise), this
     /// bookkeeping object serves the protocol-level view, where several
     /// readers legitimately derive the same position. NO-REUSE is enforced
     /// by the pointer discipline (monotone send counters, punctual receive
@@ -168,7 +168,7 @@ impl GroupTagpads {
     pub fn pad_at(&self, sender: MemberId, counter: u64) -> Option<[u8; TAG_LEN]> {
         let (start, end) = self.slice_range(sender)?;
         // Fully checked: a counter near usize::MAX / TAG_LEN must be an
-        // exhaustion (`None`), never an overflowing add — in release builds
+        // exhaustion (`None`), never an overflowing add, in release builds
         // the old `start + KEY_LEN + counter*16` could wrap back into the
         // slice and serve the KEY bytes as a "pad" (review-systems R-8).
         let off = start
@@ -185,14 +185,14 @@ impl GroupTagpads {
     /// The tag under the sender's slice at `counter` for `payload`.
     ///
     /// `tag = fold_at_key(a, blocks(epoch, sender, counter, payload)) ⊕ b ⊕
-    /// pad` — the Lean `polyFamily` Horner form AT the secret key element
+    /// pad`, the Lean `polyFamily` Horner form AT the secret key element
     /// `a` (every block keyed; substitution forgery ≤ n/q via
     /// `polyFamily_substitution_ratio`), with the affine mask `b` and the
     /// one-time pad. n = 3 + payload blocks; the single-block case is the
     /// exact `affineFamily` (≤ 1/q).
     ///
-    /// (The first draft multiplied the PUBLIC fold by `a` once —
-    /// `a·fold ⊕ b ⊕ pad` — which is a probability-1 substitution forgery
+    /// (The first draft multiplied the PUBLIC fold by `a` once
+    /// `a·fold ⊕ b ⊕ pad`, which is a probability-1 substitution forgery
     /// for any payload spanning ≥ 2 blocks: bit 0 of block n−2 plus bit 1 of
     /// block n−1 cancel the public fold exactly. The keyed fold is the
     /// core-audit fix mirrored here; the regression test below pins it.)
@@ -218,7 +218,7 @@ impl GroupTagpads {
 
     /// Recompute the expected tag under the claimed sender's slice at
     /// `counter` and compare in constant time. Consumes the pad exactly as
-    /// [`GroupTagpads::tag`] does — a failed verify burns its slice.
+    /// [`GroupTagpads::tag`] does, a failed verify burns its slice.
     pub fn verify(
         &mut self,
         sender: MemberId,
@@ -232,7 +232,7 @@ impl GroupTagpads {
 }
 
 /// Attribution-critical statements are attested by the officers committee /
-/// notary ring (DD-10's machinery — adopt, not build; the committee's MPC
+/// notary ring (DD-10's machinery, adopt, not build; the committee's MPC
 /// runs over tapes this crate does not model).
 ///
 /// The hook is the whole first-wave deliverable on this row: a group configured
@@ -259,7 +259,7 @@ mod tests {
     }
 
     fn material(n: usize, slice_len: usize) -> Vec<u8> {
-        // Deterministic test material — never a production entropy claim.
+        // Deterministic test material, never a production entropy claim.
         (0..n * slice_len)
             .map(|i| (i as u8).wrapping_mul(31).wrapping_add(7))
             .collect()
@@ -303,7 +303,7 @@ mod tests {
         assert!(recv_copy.verify(m(1), 0, b"hello group", &tag).unwrap());
         // The claimed sender's slot is position-bound: the same payload at
         // the next counter verifies under a DIFFERENT pad (fresh one-time
-        // material — no reuse).
+        // material, no reuse).
         let tag2 = sender_copy.tag(m(1), 1, b"hello group").unwrap();
         assert_ne!(tag, tag2, "fresh pad per counter");
         assert!(recv_copy.verify(m(1), 1, b"hello group", &tag2).unwrap());
@@ -328,7 +328,7 @@ mod tests {
         // DD-13's deniability, as a property: m2 can produce a tag that
         // verifies under m1's claimed identity, because every member carves
         // the full pad. This is the design's CHOICE (membership-MAC), not a
-        // bug — attribution needs the opt-in mode.
+        // bug, attribution needs the opt-in mode.
         let mut m2 = GroupTagpads::carve(0, &material(3, 64), &[m(1), m(2), m(3)]).unwrap();
         let mut recv = m2.clone();
         let forged_as_m1 = m2.tag(m(1), 0, b"claimed identity").unwrap();
@@ -371,19 +371,19 @@ mod tests {
         let mut pads = GroupTagpads::carve(0, &material(2, 64), &[m(1), m(2)]).unwrap();
         let mut recv = pads.clone();
         let tag = pads.tag(m(2), 0, b"payload").unwrap();
-        // Verifying at the WRONG counter recomputes under a different pad —
+        // Verifying at the WRONG counter recomputes under a different pad
         // mismatch (the pointer discipline at the channel level makes this
         // unreachable in honest flows; this pins the layout's position
         // binding).
         assert!(!recv.verify(m(2), 1, b"payload", &tag).unwrap());
-        // The honest counter still verifies — derivations do not destroy
+        // The honest counter still verifies, derivations do not destroy
         // each other; erasure is the deployment copy's concern.
         assert!(recv.verify(m(2), 0, b"payload", &tag).unwrap());
     }
 
     #[test]
     fn senders_have_independent_tag_streams() {
-        // Two senders at the same counter burn DIFFERENT slices — the group
+        // Two senders at the same counter burn DIFFERENT slices, the group
         // analog of the direction-split OTP rule (IMPL-NOTES deviation 3).
         let mut pads = GroupTagpads::carve(0, &material(2, 64), &[m(1), m(2)]).unwrap();
         let t1 = pads.tag(m(1), 0, b"same").unwrap();
@@ -411,7 +411,7 @@ mod review_systems_tests {
         // review-systems R-8: the old unchecked `start + KEY_LEN + counter*16`
         // wrapped in release builds for counters near usize::MAX / TAG_LEN,
         // mapping back INTO the slice (serving the key bytes as a "pad" and
-        // bypassing exhaustion). Checked arithmetic must refuse — in BOTH
+        // bypassing exhaustion). Checked arithmetic must refuse, in BOTH
         // profiles, which this test pins (it panics on the old debug build
         // and mis-verifies on the old release build).
         let mut pads = GroupTagpads::carve(0, &material(2 * 64), &[m(1), m(2)]).unwrap();

@@ -1,4 +1,4 @@
-//! Group fan-out scaling bench — delivery epochs at 100/1000 members.
+//! Group fan-out scaling bench, delivery epochs at 100/1000 members.
 //!
 //! Criterion lives only in the manifest-locked `t3s-benches` crate (the
 //! waves never edit manifests), so this file measures with `std::time` and
@@ -9,14 +9,14 @@
 //! cargo bench -p t3s-groups
 //! ```
 //!
-//! Measured work (possession logic only — material bytes ride the delivery
+//! Measured work (possession logic only, material bytes ride the delivery
 //! layer):
 //! * `epoch-delivery-open`: init + deliver to all members + open (the
 //!   delivery event's bookkeeping cost, 16 §3.2's routine).
 //! * `epoch-with-removal`: the same, plus one removal and a fresh epoch
 //!   (the compose-floor jump and the post-change re-delivery).
 //! * `delivery-tree-plan`: the OQ-26 plan (slots, edges, masks) at fanout
-//!   4/16/64 — the OQ-26 optimization's baseline bookkeeping.
+//!   4/16/64, the OQ-26 optimization's baseline bookkeeping.
 //! * `membership-mac-tag`: per-sender tagpad carve + one tag + one verify
 //!   (the DD-13 default's per-message runtime cost).
 //! * `attribution-layout`: the n² grid carve (the opt-in row's material

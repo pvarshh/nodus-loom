@@ -1,8 +1,8 @@
-//! GF(2^8) — the small field the dispersal layer and threshold split-delivery
-//! share. Polynomial basis over the Reed–Solomon irreducible polynomial
+//! GF(2^8), the small field the dispersal layer and threshold split-delivery
+//! share. Polynomial basis over the Reed-Solomon irreducible polynomial
 //! `x^8 + x^4 + x^3 + x^2 + 1` (0x11D, reduction constant 0x1D). Table-free
 //! Russian-peasant multiplication: `no_std` friendly, no lazy statics, and
-//! constant-time in the data-independent sense (no secret-dependent branches —
+//! constant-time in the data-independent sense (no secret-dependent branches
 //! the loops run over fixed iteration counts of the operands' bits).
 //!
 //! This is arithmetic, not cryptography: no external crate is involved, and
@@ -29,7 +29,7 @@ impl Gf8 {
     /// Carry-less multiplication with on-the-fly reduction.
     ///
     /// Constant-time form: exactly 8 iterations (no early exit on zero
-    /// operands — the loop count must not depend on the data), with every
+    /// operands, the loop count must not depend on the data), with every
     /// accumulate and reduce step mask-selected rather than branched.
     pub fn mul(self, other: Gf8) -> Gf8 {
         let (mut a, mut b) = (self.0, other.0);
@@ -74,7 +74,7 @@ impl Gf8 {
     }
 
     /// Lagrange interpolation: evaluate the unique polynomial of degree
-    /// `< points.len()` passing through `(points[i], values[i])` — at zero
+    /// `< points.len()` passing through `(points[i], values[i])`, at zero
     /// when used for Shamir-style constant-term recovery.
     pub fn lagrange_at_zero(points: &[Gf8], values: &[Gf8]) -> Gf8 {
         let mut acc = Gf8::ZERO;
@@ -102,7 +102,7 @@ impl Gf8 {
     }
 }
 
-/// Distinct nonzero evaluation points `1..=n` (n ≤ 255) — the fixed point
+/// Distinct nonzero evaluation points `1..=n` (n ≤ 255), the fixed point
 /// set every sharing construction in this workspace uses, so share indices
 /// are wire-stable.
 pub fn eval_points(n: usize) -> alloc::vec::Vec<Gf8> {
@@ -143,7 +143,7 @@ mod tests {
 
     /// The reference multiply: the plain branched early-exit form the
     /// production mask-selected loop replaced. Exhaustive over all 65536
-    /// operand pairs — the rewrite may not change a single result.
+    /// operand pairs, the rewrite may not change a single result.
     fn mul_reference(a: u8, b: u8) -> u8 {
         let (mut a, mut b) = (a, b);
         let mut p: u8 = 0;

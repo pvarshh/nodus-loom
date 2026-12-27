@@ -1,4 +1,4 @@
-// TLS 1.3 baseline harness — the deployed-reality comparator for the t3s
+// TLS 1.3 baseline harness, the deployed-reality comparator for the t3s
 // benchmark-comparison matrix (benches/compare/RESULTS.md).
 //
 // stdlib-only (no third-party deps) so the numbers depend on exactly one
@@ -6,7 +6,7 @@
 // group 73% of top sites negotiate, per the 2026 TLS telemetry dashboards)
 // is Go crypto/tls's DEFAULT preferred key-exchange group since Go 1.24, so
 // an unrestricted handshake here reproduces the deployed reality on this
-// Mac. The `group` flag restricts both sides to one CurveID — a successful
+// Mac. The `group` flag restricts both sides to one CurveID, a successful
 // handshake under the restriction is the proof the group was negotiated
 // (crypto/tls does not expose the negotiated group on ConnectionState).
 //
@@ -14,7 +14,7 @@
 //   handshake  N fresh full handshakes over loopback TCP, split into the
 //              TCP-dial cost and the TLS-handshake cost (min/p50/p95).
 //   resume     N resumed handshakes via the client session cache (TLS 1.3
-//              PSK resumption, 1-RTT — no early data; Go stream TLS has no
+//              PSK resumption, 1-RTT, no early data; Go stream TLS has no
 //              0-RTT path, that row is measured by openssl_bench.c).
 //   bulk       established connection, payload echoed through the TLS layer
 //              (client→server→client) until -total MiB; prints payload
@@ -463,7 +463,7 @@ func echoFullServer(ln net.Listener, cert tls.Certificate, size int) {
 
 // runWire counts exactly what crosses the TCP socket for ONE known payload
 // in ONE direction (client→server, echo deferred until the full payload is
-// read so nothing interleaves with the counted write) — the measured
+// read so nothing interleaves with the counted write), the measured
 // record-framing overhead. TLS 1.3 math check: 5-byte legacy header +
 // 1-byte inner content type + 16-byte AEAD tag = 22 B per record.
 func runWire(cert tls.Certificate) {

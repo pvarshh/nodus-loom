@@ -1,5 +1,5 @@
 /*
- * openssl_bench.c — OpenSSL 4.1.1 TLS 1.3 baseline harness (client+server
+ * openssl_bench.c, OpenSSL 4.1.1 TLS 1.3 baseline harness (client+server
  * in one process, forked server role, TCP loopback) for the t3s comparison
  * matrix rows that Go's crypto/tls cannot measure:
  *
@@ -78,7 +78,7 @@ static SSL_CTX *server_ctx(const char *cert, const char *key, const char *group,
 		if (SSL_CTX_set_recv_max_early_data(ctx, 16384) != 1) die("recv max early");
 		/* in-memory ticket anti-replay filter rejects a ticket's first
 		 * re-observation; with one fresh ticket per connection the
-		 * filter still trips in this tight loop — disable it (documented
+		 * filter still trips in this tight loop, disable it (documented
 		 * in RESULTS.md; real deployments accept the first use) */
 		SSL_CTX_set_options(ctx, SSL_OP_NO_ANTI_REPLAY);
 	}
@@ -232,7 +232,7 @@ int main(int argc, char **argv) {
 		if (getenv("OBENCH_TRACE")) fprintf(stderr, "iter %d: SSL_connect\n", i);
 		if (mode == 3 && sess) {
 			/* 0-RTT path: per SSL_write_early_data(3) this must be
-			 * the FIRST IO call on the connection — it starts the
+			 * the FIRST IO call on the connection, it starts the
 			 * handshake itself; SSL_connect afterwards completes. */
 			size_t sent = 0;
 			while (sent < (size_t)size) {

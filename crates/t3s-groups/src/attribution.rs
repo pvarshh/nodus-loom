@@ -1,11 +1,11 @@
-//! Per-sender attribution pads (DD-13's opt-in row) — the n× price made
+//! Per-sender attribution pads (DD-13's opt-in row), the n× price made
 //! material.
 //!
 //! A sender appends a tag under a pad shared with *each* recipient
 //! (equivalently: recipients hold per-sender verification pads distributed at
-//! join — 16 §4's table). Only the sender and that one recipient hold the
+//! join, 16 §4's table). Only the sender and that one recipient hold the
 //! pad, so a verified tag IS an attribution: no third member could have
-//! produced it. Cost: `n` tags per message — the price table's "fine for
+//! produced it. Cost: `n` tags per message, the price table's "fine for
 //! small groups, prohibitive for large ones" made concrete here as the n²
 //! pad layout the epoch material must carry.
 //!
@@ -22,7 +22,7 @@
 //! ```
 //!
 //! The fold point is the SECRET per-pair key element carved from the block
-//! head — the Lean `polyFamily` form (every block keyed; substitution
+//! head, the Lean `polyFamily` form (every block keyed; substitution
 //! forgery ≤ n/q), the same positional rule `GroupTagpads` and
 //! `SessionCarve::session_mac` apply to their slice heads. A one-time pad
 //! authenticates only when the hash that precedes it is KEYED.
@@ -30,7 +30,7 @@
 //! (An earlier draft used a PUBLIC unkeyed fold, `fold(epoch, s, counter,
 //! payload) ⊕ pad`. That leaked the one-time pad itself: an on-path attacker
 //! who suppresses one delivered message recovers `P = tag ⊕ fold(m)` and
-//! substitutes any payload at the same counter with probability 1 — and the
+//! substitutes any payload at the same counter with probability 1, and the
 //! public fold's bit-flip collision pair (bit 0 of block n−2, bit 1 of
 //! block n−1) forges outright without any interception. The claimed
 //! "no third member could have produced it" did not hold. Review-crypto
@@ -40,7 +40,7 @@
 //! ("n tags per message") is unchanged.
 //!
 //! Layout honesty at scale: at `n = 10³` and 48-byte blocks the grid is
-//! 48 MB per epoch — the `crates/t3s-groups/benches/fanout.rs` bench reports
+//! 48 MB per epoch, the `crates/t3s-groups/benches/fanout.rs` bench reports
 //! the sizing so the "prohibitive for large ones" line stays measured rather
 //! than rhetorical.
 #![allow(dead_code)]
@@ -61,7 +61,7 @@ pub const ATTR_BLOCK_MIN: usize = ATTR_KEY_HEAD + TAG_LEN;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct AttributionPads {
     epoch: u64,
-    /// Sorted ascending — the carve order (sender-major, recipient-minor).
+    /// Sorted ascending, the carve order (sender-major, recipient-minor).
     members: Vec<MemberId>,
     block_len: usize,
     material: Vec<u8>,
@@ -135,7 +135,7 @@ impl AttributionPads {
     }
 
     /// The per-pair affine key `(a, b)` carved from the head of block
-    /// `(s, r)` — the same positional rule as `GroupTagpads::key_of`.
+    /// `(s, r)`, the same positional rule as `GroupTagpads::key_of`.
     fn key_of(
         &self,
         sender: MemberId,
@@ -158,7 +158,7 @@ impl AttributionPads {
     }
 
     /// Sender `s`'s one-time pad toward recipient `r` at counter `c`
-    /// (16 bytes), derived positionally (pure derivation — see
+    /// (16 bytes), derived positionally (pure derivation, see
     /// `GroupTagpads::pad_at` for the erasure-per-copy note).
     pub fn pad_at(
         &self,
@@ -169,7 +169,7 @@ impl AttributionPads {
         let (block_start, end) = self.block_range(sender, recipient)?;
         // The pads begin AFTER the block's per-pair key head (the crypto review's
         // 48-byte layout); the systems review's checked arithmetic below is written
-        // against that base (merge resolution — the auto-merge had kept the
+        // against that base (merge resolution, the auto-merge had kept the
         // pre-keying base and the pads overlapped the key bytes).
         let base = block_start + ATTR_KEY_HEAD;
         // Fully checked (review-systems R-8, as `GroupTagpads::pad_at`): a
@@ -209,7 +209,7 @@ impl AttributionPads {
     }
 
     /// Verify as recipient `r`: recompute and compare in constant time
-    /// (`ct_eq`, matching `GroupTagpads::verify` — the doc previously
+    /// (`ct_eq`, matching `GroupTagpads::verify`, the doc previously
     /// claimed a constant-time compare while the code used plain `==`,
     /// review-systems R-9). Pad consumption is the channel's punctual
     /// pointer (`GroupChannel::receive`), not a state change here.
@@ -247,7 +247,7 @@ mod tests {
         let mut bob = pads.clone();
         let mut eve = pads.clone();
         // m1 sends to m2: only m2's tag verifies; m3's slot (a third party
-        // holding the same epoch material) CANNOT verify it — the tag under
+        // holding the same epoch material) CANNOT verify it, the tag under
         // (m1→m2)'s pad does not match the (m1→m3) recomputation.
         let tag_to_m2 = pads.tag(m(1), m(2), 0, b"attributed").unwrap();
         assert!(bob
@@ -279,7 +279,7 @@ mod tests {
     /// Review-crypto regression (the core-audit defect class this crate inherited):
     /// under the public unkeyed fold, bit 0 of block n−2 plus bit 1 of
     /// block n−1 cancelled the fold exactly, so the observed tag verified
-    /// for the substituted payload with probability 1 — no interception
+    /// for the substituted payload with probability 1, no interception
     /// needed. The keyed fold must reject it deterministically.
     #[test]
     fn two_block_bit_flip_substitution_is_rejected() {
@@ -304,7 +304,7 @@ mod tests {
     }
 
     /// Review-crypto regression: under the public unkeyed fold,
-    /// `tag(m) ⊕ tag(m') = fold(m) ⊕ fold(m')` for EVERY key and pad — an
+    /// `tag(m) ⊕ tag(m') = fold(m) ⊕ fold(m')` for EVERY key and pad, an
     /// on-path attacker who suppresses one delivered message recovers the
     /// pad and substitutes any payload at the same counter with probability
     /// 1. The keyed fold makes the tag difference a polynomial in the

@@ -1,12 +1,12 @@
 #!/bin/zsh
-# run-all.sh — the full side-by-side matrix from docs/benchmark-comparison.md
+# run-all.sh, the full side-by-side matrix from docs/benchmark-comparison.md
 # on one machine. Everything local, $0 route: no installs, no network fetches
 # beyond what the toolchains already have. df-gated like every other script
 # in benches/compare (aborts under 2 GiB free on the data volume).
 #
 # Produces the same sections as compare-logs/final-runs.log
 # (the session this doc's numbers came from). Expect the same shapes, not the
-# same digits — session-to-session swings of ±tens of percent (up to ~2×) are
+# same digits, session-to-session swings of ±tens of percent (up to ~2×) are
 # documented on this device.
 set -euo pipefail
 

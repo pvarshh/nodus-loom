@@ -4,7 +4,7 @@
 //! acceptance (measured linear algebra vs the closed form), the three repair
 //! routes of 11 §4, the mobile-adversary re-sharing discipline (11 §3), and
 //! the DD-9 jurisdictional client properties (11 §5). Deterministic PRNG
-//! inputs — these are semantic-mirror tests, not entropy tests.
+//! inputs, these are semantic-mirror tests, not entropy tests.
 
 use t3s_core::field::FieldElem;
 use t3s_core::mac::{AffineKey, Tag};
@@ -101,7 +101,7 @@ fn subset_of(shares: &[Vec<u8>], mask: u32, one_based: bool) -> Vec<(usize, &[u8
 /// `ramp_dispersal_recovery_count`/`_prob` for the direct ramp at a
 /// loss-tolerant shape (ℓ,t,n) = (4,2,7): enumerate ALL 2⁷ channel-outcome
 /// patterns, decode each, and check the recoverable count against the exact
-/// binomial complement — and every outcome's decodability against |S| ≥ ℓ+t.
+/// binomial complement, and every outcome's decodability against |S| ≥ ℓ+t.
 #[test]
 fn f06_direct_ramp_recovery_count_exact_formula() {
     let ramp = DirectRamp {
@@ -143,7 +143,7 @@ fn f06_direct_ramp_recovery_count_exact_formula() {
 }
 
 /// The formalized alternative (8,4,12) at 1.5×: recovery threshold 12 = n,
-/// so EXACTLY ONE of the 2¹² outcomes (all shares survive) is recoverable —
+/// so EXACTLY ONE of the 2¹² outcomes (all shares survive) is recoverable
 /// the zero-loss-tolerance fact that dominates it for transport (11 §2).
 #[test]
 fn f06_formalized_alternative_single_recoverable_outcome() {
@@ -176,7 +176,7 @@ fn f06_formalized_alternative_single_recoverable_outcome() {
 
 /// The Yamamoto menu default recovers at ℓ = 8 (not ℓ+t): over all 2¹⁰
 /// outcomes the recoverable count is the binomial complement at threshold 8
-/// — 56 = C(10,8)+C(10,9)+C(10,10) — and the probability is 7/128.
+///, 56 = C(10,8)+C(10,9)+C(10,10), and the probability is 7/128.
 #[test]
 fn f06_yamamoto_menu_recovery_count() {
     let ramp = YamamotoRamp::MENU_DEFAULT;
@@ -215,9 +215,9 @@ fn f06_yamamoto_menu_recovery_count() {
 // ---------------------------------------------------------------------------
 
 /// The measured equivocation (kernel projection rank) equals the closed-form
-/// `grace_leak_profile` at EVERY capture count, for several (ℓ, t) shapes —
+/// `grace_leak_profile` at EVERY capture count, for several (ℓ, t) shapes
 /// the bound's constants, verified with no slack. Below t the leak is zero
-/// (ratio 1:1), in the grace window it is ((k−m)/L)·H(X) — growing with m —
+/// (ratio 1:1), in the grace window it is ((k−m)/L)·H(X), growing with m
 /// and at k nothing remains.
 #[test]
 fn grace_leak_measured_matches_closed_form_everywhere() {
@@ -397,7 +397,7 @@ fn repair_masked_contributions_regenerate_exactly() {
 /// value. Two ramp polynomials agreeing at the lost point x_r (one built by
 /// a mask-only perturbation h vanishing at x_r, secret coordinates untouched)
 /// produce contributions that differ under the same pads, yet (i) their
-/// XOR-aggregates are identical — the repaired share — and (ii) the SAME
+/// XOR-aggregates are identical, the repaired share, and (ii) the SAME
 /// transcript is consistent with either polynomial under refitted pads
 /// (p'_j = p_j ⊕ u_j·(f − f')(x_j)); the refit is always solvable because
 /// the refitted pads have even parity. The repairer learns the new share
@@ -421,7 +421,7 @@ fn repair_masked_transcript_simulation_property() {
         }
         pads.push(row);
     }
-    // h: a degree-<t mask perturbation vanishing at x_r — h = q·(x − x_r)
+    // h: a degree-<t mask perturbation vanishing at x_r, h = q·(x − x_r)
     // with deg q ≤ 2, so h's coefficients live only in the mask coordinates
     // and h(x_r) = 0.
     let xr = Gf8(lost as u8);
@@ -553,7 +553,7 @@ fn repair_by_assembly_roundtrip() {
     assert_ne!(fresh, shares, "fresh masks re-randomize the share set");
 }
 
-/// Route (c): origin re-upload is plain `encode` with fresh masks — the
+/// Route (c): origin re-upload is plain `encode` with fresh masks, the
 /// archival default. Roundtrip through the re-encoded set.
 #[test]
 fn repair_origin_reupload_roundtrip() {
@@ -572,7 +572,7 @@ fn repair_origin_reupload_roundtrip() {
 // ---------------------------------------------------------------------------
 
 /// The codec-level reshare keeps the secret and re-randomizes the masks;
-/// raw mixed-period shares decode to something that is NOT the secret —
+/// raw mixed-period shares decode to something that is NOT the secret
 /// which is exactly why the client binds tags to the period.
 #[test]
 fn reshare_renews_shares_and_mixing_periods_is_not_recovery() {
@@ -773,7 +773,7 @@ fn providers_10_four_jurisdictions() -> Vec<ProviderRef> {
 
 /// Placement maximizes jurisdiction diversity: with J ≥ n distinct regimes
 /// every share lands alone; legal compulsion on any ONE provider (DD-9)
-/// yields ≤ 1 share — below the privacy threshold, so the seized material
+/// yields ≤ 1 share, below the privacy threshold, so the seized material
 /// decrypts to nothing.
 #[test]
 fn dd9_single_jurisdiction_compulsion_yields_nothing() {
@@ -1007,7 +1007,7 @@ fn ida_beneath_ramp_composition() {
     assert_eq!(back, secret);
 
     // The beneath-composition: erasure-code the ramp SHARES (never the
-    // plaintext — 11 §4's order matters).
+    // plaintext, 11 §4's order matters).
     let ramp = YamamotoRamp::MENU_DEFAULT;
     let inner: Vec<u8> = (0..64u32).map(|i| (i * 31 + 3) as u8).collect();
     let ramp_shares = ramp.encode(&inner, &mut masks_from(56)).expect("encode");
@@ -1174,7 +1174,7 @@ fn length_mismatch_is_a_loud_error() {
 }
 
 /// The solver is survivor-set-agnostic: a noncontiguous survivor set
-/// (shares 1,3,5,7,2,4,6,8 — distinct indices in any order) still recovers.
+/// (shares 1,3,5,7,2,4,6,8, distinct indices in any order) still recovers.
 #[test]
 fn solver_survivor_set_agnostic() {
     let ramp = YamamotoRamp::MENU_DEFAULT;

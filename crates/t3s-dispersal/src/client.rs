@@ -12,12 +12,12 @@
 //! # Pad discipline (positional, one-time)
 //!
 //! Share `j`'s tag pad lives at byte offset `16·j` of the audit pad stream
-//! — a positional rule both endpoints apply identically, like every other
+//!, a positional rule both endpoints apply identically, like every other
 //! offset in this stack (the offset is never carried on the wire). Signing
 //! consumes the stream monotonically; verification aligns FORWARD to
 //! `16·j`, burning the gap left by unavailable providers (the ledger's
 //! resync discipline, I7: align forward, burn the gap, never rewind) and
-//! failing once the stream is past the position — one verification pass per
+//! failing once the stream is past the position, one verification pass per
 //! delivered stream region; re-verification needs a fresh region. Tag pads
 //! are also PERIOD-bound: the tag input binds the object id, the manifest's
 //! re-sharing period, and the share bytes, so a share rolled back from an
@@ -82,7 +82,7 @@ pub struct ShareLocator {
     pub share_index: usize,
 }
 
-/// The dispersal manifest — the handshake's product for dispersed bulk
+/// The dispersal manifest, the handshake's product for dispersed bulk
 /// (15 §7): which share went where, under what parameters, with what tag.
 /// `period` counts proactive re-sharings (11 §3): tags bind it, so shares
 /// from an earlier period cannot ride a later manifest.
@@ -113,7 +113,7 @@ impl Manifest {
     /// This is the `t3s-tape` integration seam: the encoding mirrors the
     /// `DestructionCert` canonical-bytes discipline (fixed-width fields,
     /// injective by construction, length-prefixed by `message_blocks`), so a
-    /// future `ManifestSealed` ledger event is a formality — seal these
+    /// future `ManifestSealed` ledger event is a formality, seal these
     /// blocks, append, replay checks them. (This crate has no t3s-tape
     /// dependency edge; the shapes are kept aligned instead of entangled.)
     pub fn message_blocks(&self) -> Vec<FieldElem> {
@@ -157,7 +157,7 @@ impl Manifest {
 
     /// Seal the manifest under the audit key (the [`crate::client::ManifestSeal`]
     /// rides the ledger event; the auditor verifies with the key and the
-    /// recorded one-time pad — the `DestructionCert::seal`/`verify` pattern).
+    /// recorded one-time pad, the `DestructionCert::seal`/`verify` pattern).
     pub fn seal(&self, audit_key: AffineKey, audit_pad: Tag) -> ManifestSeal {
         ManifestSeal {
             pad: audit_pad,
@@ -167,7 +167,7 @@ impl Manifest {
 }
 
 /// A sealed manifest: the one-time audit pad slice plus the WC tag over the
-/// manifest's canonical blocks — exactly what a ledger event carries.
+/// manifest's canonical blocks, exactly what a ledger event carries.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ManifestSeal {
     pub pad: Tag,
@@ -198,14 +198,14 @@ fn tag_from_pad(mut pad: PadSlice) -> Tag {
 
 /// Share `j`'s tag pad, positionally: advance the stream to byte offset
 /// `16·j`, burning any gap left by unavailable providers (align forward,
-/// burn the gap, never rewind — I7's discipline applied to verification),
+/// burn the gap, never rewind, I7's discipline applied to verification),
 /// then take 16 bytes. `None` once the stream is exhausted or already past
 /// the position: one verification pass per delivered stream region.
 fn pad_for_share(stream: &mut PadStream, share_slot: usize) -> Option<PadSlice> {
     let target = 16 * share_slot as u64;
     while stream.next_offset() < target {
         // Burn: the gap's pads are never reused. The slice is erased before
-        // it drops — `PadSlice` has no `Drop`, so a bare `map(|_| ())` left
+        // it drops, `PadSlice` has no `Drop`, so a bare `map(|_| ())` left
         // burned pad material in freed heap (erasure review, same class as
         // `SessionMac::burn`).
         stream.take(16).map(|mut gap| gap.erase())?;
@@ -216,7 +216,7 @@ fn pad_for_share(stream: &mut PadStream, share_slot: usize) -> Option<PadSlice> 
     stream.take(16)
 }
 
-/// The tag input for share `j`: object id ‖ period ‖ share bytes — period
+/// The tag input for share `j`: object id ‖ period ‖ share bytes, period
 /// binding makes rollback across re-sharings detectable.
 fn tag_input(object_id: &[u8; 16], period: u64, share: &[u8]) -> Vec<u8> {
     let mut input = Vec::with_capacity(16 + 8 + share.len());
@@ -336,7 +336,7 @@ impl DispersalClient {
     /// the client's provider list). Verifies every used share's tag against
     /// `mac_pads` (the verifier's copy of the same delivered pad stream,
     /// consumed positionally at 16·j with forward gap-burning) before
-    /// decoding — anti-rollback and tamper detection ride the MAC, and a
+    /// decoding, anti-rollback and tamper detection ride the MAC, and a
     /// period mismatch fails verification even for byte-identical shares.
     pub fn recover(
         &self,
@@ -348,7 +348,7 @@ impl DispersalClient {
     ) -> Result<Vec<u8>, DispersalError> {
         // Manifest shape check (review-systems R-4): `share_tags[share_i]`
         // below indexed placement positions without validating the tag
-        // list's length — a corrupt or hostile manifest (stored bytes reach
+        // list's length, a corrupt or hostile manifest (stored bytes reach
         // this path directly, exactly like a hostile ledger log) panicked
         // the recovery path instead of refusing.
         if manifest.share_tags.len() != manifest.placement.len() {
@@ -404,12 +404,12 @@ impl DispersalClient {
 
     /// Proactive re-sharing (11 §3): verify the surviving shares' tags under
     /// the manifest's CURRENT period, re-mint all shares with fresh masks
-    /// (same secret — the codec's [`crate::codec::YamamotoRamp::reshare`]/direct
+    /// (same secret, the codec's [`crate::codec::YamamotoRamp::reshare`]/direct
     /// counterpart), tag them under `mac_pads_new` at period+1, and return
     /// the next manifest. The mobile adversary must capture within ONE
     /// period to matter: old- and new-period shares never combine (new tags
     /// fail old-period verification and vice versa), and the cadence itself
-    /// — quarterly archival, daily hot — is the operator's security
+    ///, quarterly archival, daily hot, is the operator's security
     /// parameter, not a constant here.
     ///
     /// IDA manifests are refused: re-sharing is a SECRECY-layer operation

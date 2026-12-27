@@ -1,23 +1,23 @@
-//! Entropy sources — the pluggable bottom of the whole stack (Layer 0).
+//! Entropy sources, the pluggable bottom of the whole stack (Layer 0).
 //!
 //! Rule (04 §3.1, 06 §2.3/§5): physical entropy only; anything stretched
 //! computationally dies with the premise. Every source plugs into
 //! [`KeySource`]; the session contract consumes source output only after it
-//! has been certified and ledgered from birth (31's four-stage chain —
+//! has been certified and ledgered from birth (31's four-stage chain
 //! generation → certification → combination → ledger-from-birth; the
 //! certification stage is a deployment artifact, not code).
 //!
 //! Honesty labels (claim classification per the repo contract):
-//! * [`OsRngSource`] — the OS CSPRNG. **This is a simulator of the physics
+//! * [`OsRngSource`], the OS CSPRNG. **This is a simulator of the physics
 //!   supply for development and CI.** It is not certified physical entropy;
 //!   it sits behind the same trait so that swapping in a QKD/SKG/ceremony
 //!   driver (ETSI GS QKD 014-shaped, DD-5) changes nothing above it.
-//! * [`ConcatSource`] — multi-source XOR combination (04 §3.1's own design
+//! * [`ConcatSource`], multi-source XOR combination (04 §3.1's own design
 //!   element): an adversarial source XOR-combined with an independent honest
-//!   source yields uniform output — the chain-rule defense (F-11). Its
+//!   source yields uniform output, the chain-rule defense (F-11). Its
 //!   security rests on the *independence premise*, which is empirical and
 //!   continuously tested in deployment; this crate cannot test it.
-//! * [`DeterministicSource`] — a seeded xorshift. **TEST AND DEMO ONLY.**
+//! * [`DeterministicSource`], a seeded xorshift. **TEST AND DEMO ONLY.**
 //!   It exists so benchmarks and the localhost demo are reproducible; using
 //!   it for production key material would be a catastrophic footgun, and the
 //!   name is the only guard. It is deliberately loud.
@@ -32,7 +32,7 @@ use core::fmt;
 pub enum Provenance {
     /// Certified physical entropy (QRNG, SKG, PLS, ceremony hardware).
     PhysicalCertified,
-    /// The OS CSPRNG — a development simulator of the physics supply.
+    /// The OS CSPRNG, a development simulator of the physics supply.
     OsRngSimulator,
     /// XOR-combination of N ≥ 2 sources (per-source provenance recorded
     /// out of band).
@@ -49,7 +49,7 @@ impl fmt::Display for Provenance {
                 write!(f, "OS-RNG (development simulator of the physics supply)")
             }
             Provenance::Combined => write!(f, "combined (XOR of independent sources)"),
-            Provenance::TestDeterministic => write!(f, "DETERMINISTIC — TEST/DEMO ONLY"),
+            Provenance::TestDeterministic => write!(f, "DETERMINISTIC, TEST/DEMO ONLY"),
         }
     }
 }
@@ -83,7 +83,7 @@ pub trait KeySource: Send {
     }
 }
 
-/// The OS CSPRNG backend (`getrandom`) — the default [`KeySource`].
+/// The OS CSPRNG backend (`getrandom`), the default [`KeySource`].
 ///
 /// **Honest scope:** this is a development/CI simulator of the physics
 /// supply, not a certified entropy source. It exists so the whole stack is
@@ -103,7 +103,7 @@ impl KeySource for OsRngSource {
 }
 
 /// XOR-combination of n sources (04 §3.1). Output is uniform if any ONE
-/// source is honest and independent of the rest — the structural answer to
+/// source is honest and independent of the rest, the structural answer to
 /// backdoored or weakened sources (31's "combine until no single trust
 /// failure reaches the output"). Fills sequentially from each source to keep
 /// peak memory at one buffer.
@@ -143,7 +143,7 @@ impl KeySource for ConcatSource {
 /// 14 §6: QKD enters as a key source behind one interface, never as a KDF
 /// input).
 ///
-/// **TODO(SIM):** the link is a SIMULATOR — each `enc_keys` fetch is served
+/// **TODO(SIM):** the link is a SIMULATOR, each `enc_keys` fetch is served
 /// by an inner [`KeySource`] (default [`OsRngSource`]). Production replaces
 /// the inner source with the certified ETSI 014 client (GET
 /// `.../{sae_a}/{sae_b}/enc_keys` against the KMS, keys of `key_size` bytes,
@@ -218,7 +218,7 @@ impl KeySource for QkdSource {
     fn fill(&mut self, out: &mut [u8]) -> Result<(), EntropyError> {
         // One "enc_keys" fetch per key_size chunk; each fetch mints a key id
         // (TODO(SIM): the link is the OS CSPRNG behind the 014-shaped
-        // interface — the certified driver replaces the inner source only).
+        // interface, the certified driver replaces the inner source only).
         for chunk in out.chunks_mut(self.key_size) {
             self.link.fill(chunk)?;
             self.keys_served += 1;
@@ -232,7 +232,7 @@ impl KeySource for QkdSource {
 
     fn describe(&self) -> alloc::string::String {
         alloc::format!(
-            "QkdSource(ETSI GS QKD 014-shaped link, SIMULATED — TODO(SIM), SAE {:?} ↔ {:?})",
+            "QkdSource(ETSI GS QKD 014-shaped link, SIMULATED, TODO(SIM), SAE {:?} ↔ {:?})",
             self.local_sae,
             self.remote_sae
         )
@@ -244,7 +244,7 @@ impl KeySource for QkdSource {
 /// **TODO(SIM):** each fill consumes one reconciliation window (the channel
 /// measurement + information reconciliation + privacy amplification
 /// pipeline's product, modeled as `window_bytes` per fill served by the
-/// inner source — default [`OsRngSource`]). Production swaps in the SKG
+/// inner source, default [`OsRngSource`]). Production swaps in the SKG
 /// driver behind the same [`KeySource`] trait; the stub cannot claim
 /// certification, so provenance stays [`Provenance::OsRngSimulator`].
 pub struct SkgSource {
@@ -309,13 +309,13 @@ impl KeySource for SkgSource {
 
     fn describe(&self) -> alloc::string::String {
         alloc::format!(
-            "SkgSource(channel-measurement SKG, SIMULATED — TODO(SIM), {}-byte windows)",
+            "SkgSource(channel-measurement SKG, SIMULATED, TODO(SIM), {}-byte windows)",
             self.window_bytes
         )
     }
 }
 
-/// Seeded xorshift — **TEST/DEMO ONLY** (see module docs).
+/// Seeded xorshift, **TEST/DEMO ONLY** (see module docs).
 pub struct DeterministicSource {
     state: u64,
 }
@@ -387,10 +387,7 @@ mod tests {
             "same seed ⟹ same stream (that is the point: reproducible tests)"
         );
         assert_eq!(s1.provenance(), Provenance::TestDeterministic);
-        assert_eq!(
-            s1.provenance().to_string(),
-            "DETERMINISTIC — TEST/DEMO ONLY"
-        );
+        assert_eq!(s1.provenance().to_string(), "DETERMINISTIC, TEST/DEMO ONLY");
     }
 
     #[test]

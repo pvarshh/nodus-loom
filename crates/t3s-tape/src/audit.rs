@@ -3,7 +3,7 @@
 //! 09 §3's reconciliation audits and 09 §1.1's compromise accounting,
 //! rendered. The `t3s-cli` wave (row 7) calls these and prints; everything
 //! they report is already derived from the ledgers' public snapshots, so a
-//! report is a pure function of ledger state — deterministic, no I/O, no
+//! report is a pure function of ledger state, deterministic, no I/O, no
 //! ambient trust.
 use crate::ledger::{ConsumptionStamp, HolderLedger, IssuerLedger};
 use crate::reconcile::{reconcile, Discrepancy};
@@ -42,7 +42,7 @@ pub fn issuer_audit(issuer: &IssuerLedger) -> String {
 }
 
 /// One-sided holder report: counters, conservation, and the compromise
-/// accounting — every consumption event enumerated (09 §1.1: the stolen
+/// accounting, every consumption event enumerated (09 §1.1: the stolen
 /// ledger's damage is finite, countable, auditable).
 pub fn holder_audit(holder: &HolderLedger) -> String {
     let c = holder.counters;
@@ -141,18 +141,18 @@ pub fn audit_report(issuer: &IssuerLedger, holder: &HolderLedger) -> String {
 fn describe_discrepancy(d: &Discrepancy) -> String {
     match d {
         Discrepancy::IssuerAhead { range } => format!(
-            "{} delivered on the issuer ledger, denied by the holder's — double-entry break, route to the audit process",
+            "{} delivered on the issuer ledger, denied by the holder's, double-entry break, route to the audit process",
             range
         ),
         Discrepancy::HolderAhead { range } => format!(
-            "{} received by the holder, never acked by the issuer — double-entry break, route to the audit process",
+            "{} received by the holder, never acked by the issuer, double-entry break, route to the audit process",
             range
         ),
         Discrepancy::UnauthorizedConsumption { range } => {
-            format!("{} consumed without a covering delivery — theft signal", range)
+            format!("{} consumed without a covering delivery, theft signal", range)
         }
         Discrepancy::OverlapDetected { where_, range } => {
-            format!("overlap detected in {} at {} — reuse; the ledger itself is suspect", where_, range)
+            format!("overlap detected in {} at {}, reuse; the ledger itself is suspect", where_, range)
         }
     }
 }

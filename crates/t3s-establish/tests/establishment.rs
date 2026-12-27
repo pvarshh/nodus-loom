@@ -1,6 +1,6 @@
 //! Establishment invariant mirrors (docs/implementation-spec.md §6, row 3):
 //! I4 (punctual delivery), I12 (no KDC holds K), I2's OneTimePrep, and the
-//! DD-9/DD-24 split-delivery construction — reduced bounds plus randomized
+//! DD-9/DD-24 split-delivery construction, reduced bounds plus randomized
 //! deep runs, per IMPL-NOTES deviation 11's mirror posture.
 use t3s_core::carve::CarveLayout;
 use t3s_core::field::FieldElem;
@@ -45,7 +45,7 @@ fn federated_with(tape_len: usize) -> FederatedSpan {
 }
 
 // ---------------------------------------------------------------------------
-// I12 — no KDC holds K (XorAll: the recorded v0 flow)
+// I12, no KDC holds K (XorAll: the recorded v0 flow)
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -60,7 +60,7 @@ fn xor_split_delivers_one_key_and_no_kdc_holds_it() {
     assert_eq!(sess_a.label.msgs_per_epoch, sess_b.label.msgs_per_epoch);
 
     // The DD-9 state assertion, on the honest surface: every KDC consumed
-    // its delivery strides (erased behind the pointer — the share bytes are
+    // its delivery strides (erased behind the pointer, the share bytes are
     // gone from node state) and no node holds readable pad material at the
     // delivered offsets. Delivered masked shares are the only copy of the
     // split on the wire; the recombined K exists only at the endpoints.
@@ -80,7 +80,7 @@ fn xor_split_delivers_one_key_and_no_kdc_holds_it() {
 }
 
 // ---------------------------------------------------------------------------
-// I12 + DD-24 — the threshold split: t-of-n, dealer-free
+// I12 + DD-24, the threshold split: t-of-n, dealer-free
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -97,7 +97,7 @@ fn threshold_split_establishes_matching_keys_both_ends() {
         .expect("threshold establish");
     assert_eq!(sess_a.ksv, sess_b.ksv, "same recombined K at both ends");
     assert_eq!(sess_a.label, sess_b.label);
-    // The REQ pad was consumed by the flow's signed+verified T3S-REQ — at
+    // The REQ pad was consumed by the flow's signed+verified T3S-REQ, at
     // the entry KDC (kcds[0]) only; the other nodes see no REQ in-process.
     let audit = span.kcds[0].tape_audit(ep(1)).expect("tape");
     assert!(
@@ -108,7 +108,7 @@ fn threshold_split_establishes_matching_keys_both_ends() {
 
 #[test]
 fn threshold_split_survives_one_kdc_down_and_refuses_subthreshold() {
-    // n=3, t=2: one KDC down leaves an active set of 2 — still ≥ t (08 §5.1's
+    // n=3, t=2: one KDC down leaves an active set of 2, still ≥ t (08 §5.1's
     // "available if 1 is down").
     let nodes = (1..=3u8).map(kdc).collect();
     let mut span = FederatedSpan::new(nodes, LAYOUT, AUDIT)
@@ -194,7 +194,7 @@ fn threshold_split_survives_one_kdc_down_and_refuses_subthreshold() {
 }
 
 // ---------------------------------------------------------------------------
-// I4 — punctual delivery (ledger guard + message-level replay)
+// I4, punctual delivery (ledger guard + message-level replay)
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -215,12 +215,12 @@ fn deliveries_are_punctual_and_double_custody_is_refused() {
         let tapes = span.endpoint_tapes.get_mut(&ep(1)).expect("tapes");
         endpoint_receive_share(&mut tapes[0], &first).expect("in-order delivery accepted");
         endpoint_receive_share(&mut tapes[0], &second).expect("second delivery accepted in order");
-        // Replay of the first: the holder pointer moved — the MAC verifies
+        // Replay of the first: the holder pointer moved, the MAC verifies
         // against the wrong pad slice and the ledger would refuse the range.
         endpoint_receive_share(&mut tapes[0], &first).expect_err("replay is not punctual");
     }
     // No-double-custody on the issuer side: acking the same range twice is
-    // refused (I6 — the transfer completes exactly once).
+    // refused (I6, the transfer completes exactly once).
     span.kcds[0]
         .ack_delivery(ep(1), &first)
         .expect("first ack moves custody");
@@ -235,15 +235,15 @@ fn deliveries_are_punctual_and_double_custody_is_refused() {
 #[test]
 fn reordered_delivery_is_rejected_without_burning_pads() {
     // REVIEW-CRYPTO REWRITE (was `reordered_delivery_burns_pads_and_is_
-    // recoverable_only_by_resync`): a reorder is NOT PUNCTUAL — the
-    // delivery's recorded base is not the holder's pointer — so the
+    // recoverable_only_by_resync`): a reorder is NOT PUNCTUAL, the
+    // delivery's recorded base is not the holder's pointer, so the
     // transport RecvGuard discipline (spec §5: "replay, duplicate, reorder,
     // stale epoch all rejected without touching state") must apply BEFORE
     // any consumption. The old code consumed the tag + mask pads first and
     // let the ledger's late base check reject, so ONE replayed captured
     // delivery burned the next stride's pads and desynced the tape past
     // repair (the review-crypto finding this test now pins the fix for).
-    // Deviation 5's burn-on-fail is untouched where it belongs — a PUNCTUAL
+    // Deviation 5's burn-on-fail is untouched where it belongs, a PUNCTUAL
     // frame with a bad tag still burns its stride
     // (`punctual_delivery_with_bad_tag_still_burns_its_stride` below).
     let mut span = federated_with(16 * 1024);
@@ -264,7 +264,7 @@ fn reordered_delivery_is_rejected_without_burning_pads() {
             pointer,
             "a rejected reorder must consume nothing"
         );
-        // The in-order delivery still verifies — no pad parity break, no
+        // The in-order delivery still verifies, no pad parity break, no
         // resync needed (the old behavior made the first delivery lost too).
         let opened = endpoint_receive_share(&mut tapes[0], &first)
             .expect("in-order delivery still verifies");
@@ -281,7 +281,7 @@ fn reordered_delivery_is_rejected_without_burning_pads() {
 fn punctual_delivery_with_bad_tag_still_burns_its_stride() {
     // Deviation 5's burn-on-fail applies to PUNCTUAL frames: a delivery at
     // the correct position with a corrupted body fails its MAC and burns its
-    // tag + mask stride exactly as an accepted one would have — acceptance
+    // tag + mask stride exactly as an accepted one would have, acceptance
     // state never depends on attacker-chosen outcomes.
     let mut span = federated_with(16 * 1024);
     let k_len = LAYOUT.total();
@@ -308,7 +308,7 @@ fn punctual_delivery_with_bad_tag_still_burns_its_stride() {
 }
 
 // ---------------------------------------------------------------------------
-// Prep — 15 §5: bounded batch delivery, one-time open, epoch labels
+// Prep, 15 §5: bounded batch delivery, one-time open, epoch labels
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -384,7 +384,7 @@ fn every_span_stamps_its_epoch_label() {
 }
 
 // ---------------------------------------------------------------------------
-// Span A — ring lockstep (possession × freshness; the directory is the
+// Span A, ring lockstep (possession × freshness; the directory is the
 // out-of-band fact that both copies are identical)
 // ---------------------------------------------------------------------------
 
@@ -400,7 +400,7 @@ fn ring_carves_in_lockstep_and_exhausts_loudly() {
     let (a, b) = span.establish_pair(ep(1), ep(2)).expect("first session");
     assert_eq!(a.stream_id, b.stream_id);
     assert_eq!(a.tier, Tier::Ring);
-    assert!(a.ksv.is_none(), "ring sessions have no audit key — no KSV");
+    assert!(a.ksv.is_none(), "ring sessions have no audit key, no KSV");
     // The second session has no full carve left: loud exhaustion, no partial.
     assert!(matches!(
         span.establish_pair(ep(1), ep(2)),
@@ -414,7 +414,7 @@ fn ring_carves_in_lockstep_and_exhausts_loudly() {
 }
 
 // ---------------------------------------------------------------------------
-// Span C — physics sources (DD-5's pluggable seam), honestly SIMULATED
+// Span C, physics sources (DD-5's pluggable seam), honestly SIMULATED
 // ---------------------------------------------------------------------------
 
 #[test]
@@ -466,7 +466,7 @@ fn threshold_prep_batches_recombine_consistently() {
 
 #[test]
 fn random_source_feeds_the_whole_stack() {
-    // The OS-RNG simulator (getrandom) behind every span — the development
+    // The OS-RNG simulator (getrandom) behind every span, the development
     // stand-in for the physics supply.
     let nodes = (1..=3u8)
         .map(|i| KdcNode::new(KdcId([i; 8]), Box::new(OsRngSource)))

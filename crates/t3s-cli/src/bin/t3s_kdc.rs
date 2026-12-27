@@ -9,19 +9,19 @@
 // Additional terms apply: use for or on behalf of AI systems, including
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
-//! t3s-kdc — the demo Key Delivery Committee.
+//! t3s-kdc, the demo Key Delivery Committee.
 //!
 //! Two topologies:
 //!
-//! * **Single-process (default)** — hosts the demo federation (3 logical
+//! * **Single-process (default)**, hosts the demo federation (3 logical
 //!   KDC nodes in ONE process; the collapse is deliberate and documented:
 //!   the seam `KdcNode` is what scales out). Serves the split-delivery
 //!   establishment flow of 15 §3.3.
-//! * **Federated (`--node-index N`)** — one KDC node per PROCESS, a real
+//! * **Federated (`--node-index N`)**, one KDC node per PROCESS, a real
 //!   federation across localhost ports. The coordinator (`--node-index 0`,
 //!   with `--kdc-peer HOST:PORT` for each peer) receives the endpoints'
 //!   ESTABLISH, bridges to the peers (`BRIDGE` over the KDC↔KDC links),
-//!   and every node — local or remote — generates its own share from its
+//!   and every node, local or remote, generates its own share from its
 //!   own entropy source and ships it XOR-masked straight to the endpoints.
 //!   No node ever holds K (DD-9 / I12); the demo transcript proves it.
 //!
@@ -40,12 +40,12 @@
 //!
 //! Entropy: `--seed N` gives a deterministic demo (reproducible
 //! transcripts); `--os-rng` uses the OS CSPRNG behind the same KeySource
-//! trait. Both are development simulators of the physics supply — see
+//! trait. Both are development simulators of the physics supply, see
 //! docs/deployment-readiness.md.
 //!
 //! Persistence (`--state-dir DIR`): the audit key, the session counter and
 //! one record per establishment (this process's masked deliveries) survive
-//! a restart; a re-ESTABLISH for a known pair replays the record — no fresh
+//! a restart; a re-ESTABLISH for a known pair replays the record, no fresh
 //! entropy spent, no tape re-commissioned. See crates/t3s-cli/RUNBOOK.md.
 use std::collections::{HashMap, HashSet};
 use std::net::{TcpListener, TcpStream};
@@ -138,13 +138,13 @@ fn main() {
             eprintln!("[kdc] loaded persisted audit key");
         }
         loaded_records = persist::read_establishments(dir).unwrap_or_else(|e| {
-            eprintln!("[kdc] establishment records unreadable ({e}) — ignoring");
+            eprintln!("[kdc] establishment records unreadable ({e}), ignoring");
             Vec::new()
         });
     }
     if !loaded_records.is_empty() {
         eprintln!(
-            "[kdc] loaded {} persisted establishment record(s) — re-ESTABLISH replays them (no fresh entropy)",
+            "[kdc] loaded {} persisted establishment record(s), re-ESTABLISH replays them (no fresh entropy)",
             loaded_records.len()
         );
     }
@@ -223,7 +223,7 @@ fn main() {
         {
             let mut n = conn_count.lock().expect("count");
             if *n >= MAX_CONNECTIONS {
-                eprintln!("[kdc] connection cap {MAX_CONNECTIONS} reached — refusing");
+                eprintln!("[kdc] connection cap {MAX_CONNECTIONS} reached, refusing");
                 continue;
             }
             *n += 1;
@@ -297,7 +297,7 @@ fn serve_coordinator_link(
         }
         // BRIDGE{req_id(4) ‖ session(16) ‖ a ‖ b ‖ audit_key(32)}
         let Some((req_id, session, a, b, audit_key)) = parse_bridge(&payload) else {
-            eprintln!("[kdc] malformed BRIDGE — ignored");
+            eprintln!("[kdc] malformed BRIDGE, ignored");
             continue;
         };
         eprintln!("[kdc] bridge received: {a} ↔ {b} (req {req_id})");
@@ -465,7 +465,7 @@ fn serve_endpoint(
     }
     let name = String::from_utf8_lossy(&payload).to_string();
     if name.len() > MAX_NAME_LEN {
-        eprintln!("[{peer_addr}] name too long — refused");
+        eprintln!("[{peer_addr}] name too long, refused");
         return;
     }
     eprintln!("[kdc] endpoint '{name}' connected from {peer_addr}");
@@ -493,7 +493,7 @@ fn serve_endpoint(
         };
         served_messages += 1;
         if served_messages > MAX_MESSAGES_PER_CONN {
-            eprintln!("[kdc] {name}: message cap exceeded — closing");
+            eprintln!("[kdc] {name}: message cap exceeded, closing");
             return;
         }
         match kind {
@@ -550,7 +550,7 @@ fn serve_endpoint(
                     // A fresh establishment is the coordinator's to drive;
                     // this node's BRIDGE will arrive on its own link.
                     eprintln!(
-                        "[kdc] {name}: no record here and not the coordinator — awaiting bridge"
+                        "[kdc] {name}: no record here and not the coordinator, awaiting bridge"
                     );
                 }
             }
@@ -566,7 +566,7 @@ fn serve_endpoint(
                         }
                     }
                 } else {
-                    eprintln!("[kdc] RELAY received in the federated topology — not routed (data plane is direct)");
+                    eprintln!("[kdc] RELAY received in the federated topology, not routed (data plane is direct)");
                 }
             }
             _ => eprintln!("[kdc] unknown message type {kind} from {name}"),
@@ -665,7 +665,7 @@ fn establish(
     {
         let mut seen = established.lock().map_err(|_| "poisoned".to_string())?;
         if !seen.insert(key.clone()) {
-            eprintln!("[kdc] establishment for {key} already in flight/done — ignoring duplicate");
+            eprintln!("[kdc] establishment for {key} already in flight/done, ignoring duplicate");
             return Ok(());
         }
     }
@@ -684,7 +684,7 @@ fn establish(
     };
 
     // 1. Commission a tape per (local node, endpoint); keep the byte
-    //    envelopes — the demo KDC plays courier with them (a localhost TCP
+    //    envelopes, the demo KDC plays courier with them (a localhost TCP
     //    write, which is exactly as trustworthy as the machine: labeled,
     //    not hidden). Remote peers commission on BRIDGE.
     let mut envelopes: HashMap<String, Vec<(KdcId, StreamId, Vec<u8>)>> = HashMap::new();
@@ -718,7 +718,7 @@ fn establish(
         }
     }
     // Courier erase duty (erasure-audit routing): the envelopes are delivered
-    // material the KDC never reads again — zero them so full tape bytes do
+    // material the KDC never reads again, zero them so full tape bytes do
     // not linger in freed heap past the hand-off. (The payload copies above
     // are transient stack/heap buffers freed with the message.)
     for list in envelopes.values_mut() {
@@ -729,7 +729,7 @@ fn establish(
 
     // 3. Split generation + masked delivery: each LOCAL member generates
     //    ONE share from its OWN source and ships it XOR-masked to BOTH
-    //    endpoints (the 15 §3.3 flow — the same s_i recombines at both
+    //    endpoints (the 15 §3.3 flow, the same s_i recombines at both
     //    ends). No node ever holds K.
     let mut for_a: Vec<persist::KdcDelivery> = Vec::new();
     let mut for_b: Vec<persist::KdcDelivery> = Vec::new();
@@ -753,7 +753,7 @@ fn establish(
             ship_delivery(writers, b, &mb)?;
         }
 
-        // Persist THIS process's deliveries — the restart replay record.
+        // Persist THIS process's deliveries, the restart replay record.
         if let Some(dir) = state_dir {
             let rec = persist::EstablishmentRecord {
                 req_id,
@@ -817,7 +817,7 @@ fn establish(
 
     // 5. The shared audit key rides ahead of ESTABLISHED so both endpoints
     //    compute comparable KSVs (ceremony-delivered material like
-    //    everything else — the demo KDC ships it because the demo's
+    //    everything else, the demo KDC ships it because the demo's
     //    ceremony IS the localhost link itself).
     {
         let g = fed.lock().map_err(|_| "poisoned".to_string())?;
@@ -881,7 +881,7 @@ fn ep_tag(name: &str) -> EndpointTag {
 /// Strict BRIDGE payload parse:
 /// `req_id(4) ‖ session(16) ‖ a-len(1) ‖ a ‖ b-len(1) ‖ b ‖ audit_key(32)`.
 /// The old shallow check (`payload.len() < 54`) let a name length byte claim
-/// bytes past the payload — a slice panic in the peer-link thread
+/// bytes past the payload, a slice panic in the peer-link thread
 /// (review-systems R-2); the thread died silently and only the
 /// coordinator's PEER_CONFIRM_TIMEOUT recovered the flow.
 fn parse_bridge(payload: &[u8]) -> Option<(u32, StreamId, String, String, [u8; 32])> {

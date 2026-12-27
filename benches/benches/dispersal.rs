@@ -9,7 +9,7 @@
 // Additional terms apply: use for or on behalf of AI systems, including
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
-//! Dispersal encode/recover — the availability engine's codec rates, plus
+//! Dispersal encode/recover, the availability engine's codec rates, plus
 //! the overhead identities at menu parameters (29 §5's stage-4 metrics; the
 //! grace-window LEAK quantification against OQ-21 is the specialist
 //! acceptance test, not a micro-benchmark).
@@ -17,12 +17,12 @@
 //! Two layers live here:
 //!
 //! * criterion micro-benchmarks at 64 KiB (the in-memory API) and 1 MiB
-//!   (the streaming block API — `encode_block` + a pre-solved `RampSolver`,
+//!   (the streaming block API, `encode_block` + a pre-solved `RampSolver`,
 //!   the production path's shape);
 //! * a ONE-SHOT 1 GB-scale encode/recover run over temp FILES, gated behind
 //!   `T3S_DISPERSAL_1GB=1` so a casual `cargo bench` never writes gigabytes
 //!   on a disk-capped machine. The shares land under `$CARGO_TARGET_DIR`
-//!   (fallback: the OS temp dir) and are deleted when the run ends —
+//!   (fallback: the OS temp dir) and are deleted when the run ends
 //!   set the variable only with ~3.5 GiB free (10 × ~256 MiB share files
 //!   for the (8,4,10) menu default).
 use std::hint::black_box;
@@ -32,7 +32,7 @@ use criterion::{criterion_group, criterion_main, BatchSize, Criterion, Throughpu
 use t3s_dispersal::codec::{IdaCodec, YamamotoRamp};
 
 /// TODO(SIM): LCG mask source standing in for the delivered pad supply
-/// (Layer 0) — tests and benchmarks only.
+/// (Layer 0), tests and benchmarks only.
 fn masks(seed: u64) -> impl FnMut(usize) -> Vec<u8> {
     let mut state = seed | 1;
     move |n: usize| {
@@ -48,7 +48,7 @@ fn masks(seed: u64) -> impl FnMut(usize) -> Vec<u8> {
 }
 
 /// TODO(SIM): deterministic chunk generator standing in for the object
-/// bytes — xorshift, reproducible across the encode and recover passes.
+/// bytes, xorshift, reproducible across the encode and recover passes.
 struct ChunkGen(u64);
 impl ChunkGen {
     fn fill(&mut self, buf: &mut [u8]) {
@@ -169,7 +169,7 @@ fn bench_dispersal(c: &mut Criterion) {
 /// files are removed at the end, including on a failed run.
 fn bench_1gb_stream() {
     let ramp = YamamotoRamp::MENU_DEFAULT;
-    const CHUNK: usize = 4 * 1024 * 1024; // 4 MiB blocks — group-aligned (ℓ = 4)
+    const CHUNK: usize = 4 * 1024 * 1024; // 4 MiB blocks, group-aligned (ℓ = 4)
                                           // Object size: 1024 MiB by default; T3S_DISPERSAL_1GB_MB=<mib> down-scales
                                           // for disk-capped machines (the streaming rate is scale-independent, so
                                           // the throughput figures carry over).

@@ -1,6 +1,6 @@
 //! Review-crypto regression: an oversized `send_record` must be refused
 //! BEFORE consuming the message slot or any pad. The old code consumed the
-//! slot, sealed the OTP, and signed before any length check — a payload over
+//! slot, sealed the OTP, and signed before any length check, a payload over
 //! the wire v0 record cap burned a message slot, OTP pad, and tag pad on a
 //! frame every peer must reject (the header's u16 pay_len cannot describe
 //! it; the link's 64 KiB cap refuses the rest), desyncing the session into a

@@ -9,10 +9,10 @@
 // Additional terms apply: use for or on behalf of AI systems, including
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
-//! WC-MAC tag rate — the universal-hash cost model (29 §2's NH kernel,
+//! WC-MAC tag rate, the universal-hash cost model (29 §2's NH kernel,
 //! replaced by the actual GF(2^128) families the transport signs with).
-//! Honest framing per 29 §3: bandwidth overhead is 1.6–3.2% (16 B tags on
-//! 1–2 KB payloads); CPU cost is the GF(2^128) multiply-add chain here.
+//! Honest framing per 29 §3: bandwidth overhead is 1.6-3.2% (16 B tags on
+//! 1-2 KB payloads); CPU cost is the GF(2^128) multiply-add chain here.
 //!
 //! Measured medians, spine device (Apple M-series, rustc 1.99.0, release,
 //! criterion defaults, blocks precomputed), first full run 2026-12-24
@@ -23,18 +23,18 @@
 //! * `poly-sign-64B`     (5 blocks)    640 ns/tag
 //! * `affine-folded-1500B` (95 blk)    11.9 µs/tag  (~123 MB/s payload)
 //! * `poly-sign-1500B`     (95 blk)    15.8 µs/tag  (~91 MB/s payload)
-//! * `affine-folded-8192B` (513 blk)   147 µs/tag   — high run-to-run
-//!   variance on this device (168–290 ns/block across runs); per-block cost
-//!   stays one masked multiply (~110–290 ns/block).
+//! * `affine-folded-8192B` (513 blk)   147 µs/tag  , high run-to-run
+//!   variance on this device (168-290 ns/block across runs); per-block cost
+//!   stays one masked multiply (~110-290 ns/block).
 //! * `poly-sign-8192B`     (513 blk)   95.7 µs/tag
 //! * `message-blocks-encode-1500B`     0.49 µs     (length-prefix + pad)
 //! * `session-mac-1500B` (full record path: pad carve + erase + fold)
-//!                                     12.8 µs/tag  — pad accounting is
+//!                                     12.8 µs/tag , pad accounting is
 //!                                       noise against the multiply chain.
-//! The folded path is linear in blocks at ~125–290 ns/block = one masked
+//! The folded path is linear in blocks at ~125-290 ns/block = one masked
 //! multiply per block. 29 §2's contrast baseline is the NH kernel at
 //! ~0.64 ns/byte; the honest claim is parity of the security primitive,
-//! not a speed win — the data path is memory-bound, the MAC is not.
+//! not a speed win, the data path is memory-bound, the MAC is not.
 
 use std::hint::black_box;
 
@@ -86,7 +86,7 @@ fn bench_mac(c: &mut Criterion) {
         });
     });
     // The GF(2^128) multiply itself (the primitive the tag rate decomposes
-    // into; mask-selected, branch-free — see field.rs's DD-22 note).
+    // into; mask-selected, branch-free, see field.rs's DD-22 note).
     group.bench_function("gf2128-mul", |b| {
         let a = FieldElem(0xdead_beef_cafe_f00d_1234_5678_9abc_def0);
         let m = FieldElem(0x0f0f_0f0f_f0f0_f0f0_5555_5555_aaaa_aaaa);
@@ -95,7 +95,7 @@ fn bench_mac(c: &mut Criterion) {
         });
     });
     // The full per-record session path: carve the next 16-byte one-time pad
-    // (monotone take + erase) AND fold-and-mask the payload — the cost a
+    // (monotone take + erase) AND fold-and-mask the payload, the cost a
     // transport record actually pays per direction.
     let payload: Vec<u8> = (0..1500).map(|i| i as u8).collect();
     let blocks = message_blocks(&payload);

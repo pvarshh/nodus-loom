@@ -1,5 +1,5 @@
 #!/bin/zsh
-# run-openssl-bench.sh — build + run the OpenSSL 4.1.1 baseline harness.
+# run-openssl-bench.sh, build + run the OpenSSL 4.1.1 baseline harness.
 # Pins /opt/homebrew/opt/openssl@4/bin/openssl (OpenSSL 4.1.1, darwin64-arm64).
 # Everything local: no network fetches, $0 route. df-gated like every other
 # script in benches/compare (abort if the data volume has < 2 GiB free).

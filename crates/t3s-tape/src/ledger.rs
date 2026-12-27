@@ -2,7 +2,7 @@
 //!
 //! Conservation (F-05) is a RUNTIME invariant here, not an audit-time hope:
 //! every mutating operation re-verifies the identity against the range sets
-//! before returning, and a broken check POISONS the ledger — further
+//! before returning, and a broken check POISONS the ledger, further
 //! mutations are refused (`is_poisoned`) instead of compounding a corrupt
 //! state. Every operation validates everything before mutating anything: a
 //! refused event leaves no partial application behind.
@@ -28,7 +28,7 @@ impl ByteRange {
 
     /// The exclusive end. Saturating: a range whose `base + len` overflows
     /// u64 cannot exist in a real pad stream, and the ledger must never
-    /// panic on hostile bytes (a corrupted log reaches replay directly) —
+    /// panic on hostile bytes (a corrupted log reaches replay directly)
     /// geometry stays total here, and `ConservationError::RangeOverflow`
     /// rejects such ranges at apply time before any accounting runs.
     pub fn end(&self) -> u64 {
@@ -90,17 +90,17 @@ pub enum EventKind {
         epoch: u32,
     },
     /// The holder ACKed the delivery: custody moves NOW, on both ledgers
-    /// (double entry). At most once per (range, seq) — NoDoubleCustody.
+    /// (double entry). At most once per (range, seq), NoDoubleCustody.
     DeliveryAcked {
         range: ByteRange,
         from: EndpointTag,
         seq: u64,
     },
     /// The holder consumed the range (it is gone; erase-after-consume).
-    /// Generic consumption: deliveries, masking, audit pads — material spent
+    /// Generic consumption: deliveries, masking, audit pads, material spent
     /// without a frame identity. Still countable, still bounded (09 §1.1).
     Consumed { range: ByteRange },
-    /// The holder consumed the range while protecting frame `(epoch, seq)` —
+    /// The holder consumed the range while protecting frame `(epoch, seq)`
     /// the send guard's ledger mirror (`ConsumeWatermark`). Epoch-stamped
     /// consumption is what makes a stolen ledger say EXACTLY which traffic
     /// fell (09 §1.1's volume-bounded, countable compromise).
@@ -136,7 +136,7 @@ pub struct LedgerEvent {
 
 /// Issuer-side derived counters. The conservation identity (F-05):
 /// `issued == acked + outstanding + lost` where `lost = written_off`
-/// (destroyed-without-ack ranges are written off first — destruction
+/// (destroyed-without-ack ranges are written off first, destruction
 /// requires either consumption or a write-off).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct IssuerCounters {
@@ -194,7 +194,7 @@ impl HolderCounters {
 /// the same delivered pad stream, so possession of the pad is the audit
 /// authority. Build only via [`DestructionCert::seal`] (or a
 /// [`CertChain`](crate::ledger::CertChain), which chains each certificate to
-/// its predecessor's tag — the audit chain is itself IT-authenticated).
+/// its predecessor's tag, the audit chain is itself IT-authenticated).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct DestructionCert {
     pub id: DestructionCertId,
@@ -218,7 +218,7 @@ pub struct DestructionCert {
 pub enum DestructionError {
     /// Two-person control violated: the same witness signed twice.
     WitnessesNotDistinct,
-    /// The range being destroyed still has unburned, unaccounted custody —
+    /// The range being destroyed still has unburned, unaccounted custody
     /// consume it or write it off first; destruction never paper-overs
     /// missing accounting.
     RangeStillActive,
@@ -268,7 +268,7 @@ impl DestructionCert {
     }
 
     /// The chain-aware constructor (`CertChain` only): the MAC covers
-    /// `prev_link` — the predecessor's tag — so the certificate list is a
+    /// `prev_link`, the predecessor's tag, so the certificate list is a
     /// tamper-evident chain of custody.
     pub(crate) fn seal_with_link(
         id: DestructionCertId,
@@ -330,7 +330,7 @@ impl RangeSet {
         self.0.iter().any(|e| e.overlaps(&r))
     }
 
-    /// Insert unless overlapping an existing range. Returns false on overlap —
+    /// Insert unless overlapping an existing range. Returns false on overlap
     /// the structural NO-REUSE check at the ledger level.
     fn insert(&mut self, r: ByteRange) -> bool {
         if self.would_overlap(r) {
@@ -373,16 +373,16 @@ impl RangeSet {
 pub enum ResyncOutcome {
     /// The holder pointer jumped forward to the issuer's; `burned` is the
     /// gap that is now assume-lost material (written off on the issuer side
-    /// by the caller — `write_off_outstanding_within`).
+    /// by the caller, `write_off_outstanding_within`).
     Aligned { burned: ByteRange },
-    /// Pointers already agree (or the request was behind — a rewind, which
+    /// Pointers already agree (or the request was behind, a rewind, which
     /// is refused by returning this and touching nothing).
     AlreadyInSync,
 }
 
 /// What a consumption event records about the pad's purpose. Both stamps are
 /// countable compromise (09 §1.1); `Frame` additionally says WHICH traffic
-/// fell — the (epoch, seq) of the record this pad protected.
+/// fell, the (epoch, seq) of the record this pad protected.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ConsumptionStamp {
     /// Consumed without a frame identity (deliveries, masking, audit pads).
@@ -411,10 +411,10 @@ pub struct ConsumptionRecord {
 ///
 /// * the first recorded slot sets the watermark;
 /// * after that, only the exact next slot (`seq == watermark.seq + 1`) is
-///   accepted — a skip is out-of-ledger consumption, the exact shape of the
+///   accepted, a skip is out-of-ledger consumption, the exact shape of the
 ///   TLC-caught silent-skips hazard (`EpochLabelMatchesPointers`);
-/// * a slot at or behind the watermark is replay/reuse — refused;
-/// * a fresh slot under a lagging epoch label is refused — the label can
+/// * a slot at or behind the watermark is replay/reuse, refused;
+/// * a fresh slot under a lagging epoch label is refused, the label can
 ///   never move backward while the sequence advances.
 ///
 /// A refused record applies NOTHING (the watermark advances only after the
@@ -466,7 +466,7 @@ impl ConsumeWatermark {
     /// when the record rode the OTP allowance, its slice too. Both ranges
     /// are validated against the holder BEFORE either is applied; if the
     /// OTP slice is refused after the tag slice applied, the tag slice
-    /// stays consumed — a burned slice is a ledger-visible loss, never a
+    /// stays consumed, a burned slice is a ledger-visible loss, never a
     /// rewind (the MAC-failure rule, IMPL-NOTES deviation 5).
     pub fn record_frame(
         &mut self,
@@ -535,7 +535,7 @@ pub struct IssuerLedger {
     superseded: bool,
 }
 
-/// Reject any event carrying a range whose end is not representable — the
+/// Reject any event carrying a range whose end is not representable, the
 /// first line of both ledgers' `apply`. A live ledger can never mint one
 /// (ranges index real pad streams), so seeing one means hostile log bytes
 /// or a hostile caller. Refusing here keeps the accounting exact: with
@@ -611,7 +611,7 @@ impl IssuerLedger {
         self.destroyed.0.clone()
     }
 
-    /// Dispatched-but-unacked ranges (in flight or lost — the resync burn's
+    /// Dispatched-but-unacked ranges (in flight or lost, the resync burn's
     /// raw material).
     pub fn outstanding_ranges(&self) -> Vec<ByteRange> {
         self.outstanding.0.clone()
@@ -629,7 +629,7 @@ impl IssuerLedger {
     }
 
     /// Write off every outstanding (dispatched, unacked) range intersecting
-    /// `window` — the issuer side of a resync burn. Returns the bytes lost.
+    /// `window`, the issuer side of a resync burn. Returns the bytes lost.
     pub fn write_off_outstanding_within(
         &mut self,
         window: ByteRange,
@@ -671,7 +671,7 @@ impl IssuerLedger {
     }
 
     /// The state transition behind one event: validate EVERYTHING, then
-    /// mutate — a rejected event leaves no partial application. Replay and
+    /// mutate, a rejected event leaves no partial application. Replay and
     /// the public operations share this path, so a replayed log satisfies
     /// exactly the guards the live ledger enforced when it recorded it.
     fn apply(&mut self, kind: &EventKind) -> Result<(), ConservationError> {
@@ -795,7 +795,7 @@ impl IssuerLedger {
         }
     }
 
-    /// Mint a range into existence. Overlapping issue = structural reuse —
+    /// Mint a range into existence. Overlapping issue = structural reuse
     /// rejected (NO-REUSE at the ledger level; the audit would catch a
     /// violating implementation, this one refuses).
     pub fn issue(&mut self, range: ByteRange) -> Result<(), ConservationError> {
@@ -808,7 +808,7 @@ impl IssuerLedger {
     }
 
     /// Dispatch a delivery (a ledger event on the sender's end only; custody
-    /// stays until the ACK — CustodyLedger's design pin). `seq` is the
+    /// stays until the ACK, CustodyLedger's design pin). `seq` is the
     /// receiver's expected sequence (its ack count). A retry after a contact
     /// gap re-dispatches the same outstanding range at the same seq; new
     /// material after a write-off rides a fresh range (PadTapeRatchet's
@@ -839,7 +839,7 @@ impl IssuerLedger {
     }
 
     /// The holder's ACK: custody moves (double entry completes). Duplicate
-    /// ACKs for an already-acked range are rejected — the transfer completes
+    /// ACKs for an already-acked range are rejected, the transfer completes
     /// exactly once (NoDoubleCustody).
     pub fn ack(
         &mut self,
@@ -872,7 +872,7 @@ impl IssuerLedger {
 
     /// Certify destruction of a written-off range (bookkeeping side; the
     /// certificate's two-person discipline was enforced at [`DestructionCert::seal`]).
-    /// Double destruction is refused — each burned byte closes exactly once.
+    /// Double destruction is refused, each burned byte closes exactly once.
     pub fn destroy(
         &mut self,
         range: ByteRange,
@@ -938,7 +938,7 @@ impl IssuerLedger {
     /// carries the full event history and continues appending after it.
     /// Sequence numbers must be continuous from 1; conservation is verified
     /// at the end, so a corrupt or forked log refuses to load. Certificates
-    /// are re-linked by id — their MACs verify against the auditor's key out
+    /// are re-linked by id, their MACs verify against the auditor's key out
     /// of band.
     pub fn replay(
         stream: StreamId,
@@ -987,7 +987,7 @@ pub struct HolderLedger {
     /// The replay watermark: highest ACKed seq per endpoint.
     acked_seq: Vec<(EndpointTag, u64)>,
     /// The holder's expected-next pointer. Advanced by punctual receives and
-    /// by resync (forward only, never rewound — `ResyncRestamps`' safety
+    /// by resync (forward only, never rewound, `ResyncRestamps`' safety
     /// form: nothing re-delivered is ever stamped behind this).
     pointer: u64,
     /// Quarantine flag (see [`IssuerLedger::is_poisoned`]).
@@ -1051,7 +1051,7 @@ impl HolderLedger {
         self.superseded
     }
 
-    /// Every consumption event on the log, in order — the stolen-ledger
+    /// Every consumption event on the log, in order, the stolen-ledger
     /// enumeration (09 §1.1): exactly which bytes fell, on what. The sum of
     /// the record lengths equals `counters.consumed`, always.
     pub fn consumption_records(&self) -> Vec<ConsumptionRecord> {
@@ -1202,7 +1202,7 @@ impl HolderLedger {
     /// Accept a delivery: custody moves HERE (this event IS the ACK the
     /// issuer's ledger records). Punctuality (PadTapeRatchet's
     /// `ReceiveDelivery` guard): the range must start exactly at the holder's
-    /// pointer — in order, no skip, no repeat. Duplicate (from, seq) ACKs are
+    /// pointer, in order, no skip, no repeat. Duplicate (from, seq) ACKs are
     /// rejected (NoDoubleCustody); the seq must advance by exactly one.
     pub fn receive(
         &mut self,
@@ -1269,7 +1269,7 @@ impl HolderLedger {
     }
 
     /// Epoch-stamped consumption (the send guard's ledger mirror): records
-    /// `ConsumedAt { range, epoch, seq }` — the pad bytes that protected
+    /// `ConsumedAt { range, epoch, seq }`, the pad bytes that protected
     /// frame `(epoch, seq)`, for the countable-compromise accounting. The
     /// (epoch, seq) watermark discipline lives in [`ConsumeWatermark`] (one
     /// per pad window); the byte-level no-reuse guard lives HERE (any
@@ -1289,7 +1289,7 @@ impl HolderLedger {
     }
 
     /// Destroy reserved material under two-person control (unconsumed
-    /// material must be destroyed, not silently dropped — the audit trail
+    /// material must be destroyed, not silently dropped, the audit trail
     /// closes). Allowed after supersession: this IS the lifecycle's close.
     pub fn destroy(
         &mut self,
@@ -1313,7 +1313,7 @@ impl HolderLedger {
         self.finish_mutation()
     }
 
-    /// Supersede the stream (09 §3): the holder stops serving it — no more
+    /// Supersede the stream (09 §3): the holder stops serving it, no more
     /// receives, no more consumption (compromise-alert material is burned,
     /// not spent; R-03). Reserved material closes under destruction
     /// certificate (two-person); resyncs are refused at the wrapper.
@@ -1345,7 +1345,7 @@ impl HolderLedger {
         Ok(())
     }
 
-    /// Replay an event log into a fresh ledger (fork-freedom, holder side —
+    /// Replay an event log into a fresh ledger (fork-freedom, holder side
     /// see [`IssuerLedger::replay`]; same continuity and load-time
     /// conservation checks). Issuer-side events in the log are a hard error.
     pub fn replay(
@@ -1387,7 +1387,7 @@ impl HolderLedger {
 /// itself IT-authenticated"). Each certificate's MAC covers its
 /// predecessor's tag, so the sequence is tamper-evident end to end: drop,
 /// reorder, splice, or re-seal any link and the walk fails. Each link
-/// consumes the next 16-byte slice of the audit pad — one-time, positional,
+/// consumes the next 16-byte slice of the audit pad, one-time, positional,
 /// like every other pad consumption in the economy.
 pub struct CertChain {
     stream: StreamId,
@@ -1461,7 +1461,7 @@ impl CertChain {
             Tag(pad),
         )?;
         // Erase this append's working copies of the one-time audit pad
-        // slice — the slice was never erased here before the CT audit
+        // slice, the slice was never erased here before the CT audit
         // (finding CT-4): the PadSlice and the stack copy both went to
         // the heap/stack un-zeroed. The certificate's own `pad` field is
         // the shared artifact and travels by design.
@@ -1517,7 +1517,7 @@ pub enum ConservationError {
     RangeNotOutstanding(ByteRange),
     /// A range whose end is not representable (`base + len` overflows u64):
     /// hostile log bytes or a hostile live call. Refused before any
-    /// accounting — disjoint, representable ranges are exactly what bounds
+    /// accounting, disjoint, representable ranges are exactly what bounds
     /// every counter by u64::MAX and keeps the arithmetic below
     /// overflow-free.
     RangeOverflow(ByteRange),
@@ -1552,13 +1552,13 @@ pub enum ConservationError {
     CounterLogMismatch,
     EventNotIssuerSide(u64),
     EventNotHolderSide(u64),
-    /// The event log's sequence numbers are not continuous from 1 — the log
+    /// The event log's sequence numbers are not continuous from 1, the log
     /// is truncated, spliced, or forked; refuse to load.
     EventSeqGap {
         got: u64,
         expected: u64,
     },
-    /// A resync event would move the holder pointer backward — a rewind,
+    /// A resync event would move the holder pointer backward, a rewind,
     /// which the ledger never takes (`ResyncRestamps`).
     ResyncRewind {
         aligned_to: u64,
@@ -1577,7 +1577,7 @@ pub enum ConservationError {
         got: (u32, u64),
         watermark: (u32, u64),
     },
-    /// A consumption slot that skips the watermark's next sequence —
+    /// A consumption slot that skips the watermark's next sequence
     /// out-of-ledger consumption (the silent-skips hazard's ledger form).
     ConsumptionNotPunctual {
         got: (u32, u64),
@@ -1632,7 +1632,7 @@ impl fmt::Display for ConservationError {
                 )
             }
             ConservationError::ConsumeWithoutDelivery(r) => {
-                write!(f, "consumption without delivery at {} — theft signal", r)
+                write!(f, "consumption without delivery at {}, theft signal", r)
             }
             ConservationError::DestroyRequiresWriteOff(r) => {
                 write!(f, "destroy requires prior write-off at {}", r)
@@ -1687,7 +1687,7 @@ impl fmt::Display for ConservationError {
             ConservationError::ConsumptionBehindWatermark { got, watermark } => {
                 write!(
                     f,
-                    "consumption {:?} at or behind watermark {:?} — replay",
+                    "consumption {:?} at or behind watermark {:?}, replay",
                     got, watermark
                 )
             }
@@ -1719,7 +1719,7 @@ mod review_systems_tests {
     #[test]
     fn watermark_at_seq_max_never_reaches_the_add() {
         // review-systems: `ConsumeWatermark::check` computes `ws + 1` only
-        // AFTER the `seq <= ws` early return — at ws = u64::MAX every
+        // AFTER the `seq <= ws` early return, at ws = u64::MAX every
         // follow-up seq is behind the watermark, so the plain add is
         // unreachable and cannot overflow. This test pins the guard ORDER:
         // hoisting or reordering `ws + 1` would reintroduce the fuzzer's

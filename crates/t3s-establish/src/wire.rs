@@ -1,4 +1,4 @@
-//! Message-level encodings for the establishment flow (15 §3.3) — the
+//! Message-level encodings for the establishment flow (15 §3.3), the
 //! payload each establishment control frame carries inside wire v0's frame
 //! envelope (`FrameType::Req/Bridge/Delivery/Finish` in t3s-transport; the
 //! frame and its outer tag are transport's, the message contents and their
@@ -7,7 +7,7 @@
 //!
 //! Strict parsing throughout (28 §4's tiny-parser rule): truncation,
 //! trailing bytes, oversized lengths, and unknown capability bits are hard
-//! errors. Every MAC'd message consumes its tape's positional 16-byte pad —
+//! errors. Every MAC'd message consumes its tape's positional 16-byte pad
 //! a replayed or reordered message verifies against the WRONG pad and is
 //! rejected (REPLAY-IMPOSSIBLE at the message level; I2/I4's mirror).
 use crate::kdc::{EndpointTape, FinishProof, KdcId, KdcNode, MaskedShare};
@@ -18,7 +18,7 @@ use t3s_core::pad::StreamId;
 use t3s_tape::EndpointTag;
 
 const TAG_LEN: usize = 16;
-/// The frame envelope bounds its payload at u16 — no establishment message
+/// The frame envelope bounds its payload at u16, no establishment message
 /// may exceed it (the link's 64 KiB cap is tighter still).
 const MAX_MESSAGE_LEN: usize = u16::MAX as usize;
 
@@ -44,7 +44,7 @@ impl core::fmt::Display for MsgError {
             MsgError::TooLong { got, max } => write!(f, "message too long: {got} > {max}"),
             MsgError::UnknownCaps(c) => write!(f, "unknown capability bits: 0x{c:02x}"),
             MsgError::BadTag => write!(f, "message MAC failed"),
-            MsgError::MacExhausted => write!(f, "tape MAC pads exhausted — halt and resync"),
+            MsgError::MacExhausted => write!(f, "tape MAC pads exhausted, halt and resync"),
         }
     }
 }
@@ -58,7 +58,7 @@ impl From<MsgError> for SpanError {
 }
 
 // ---------------------------------------------------------------------------
-// T3S-REQ {A, B, nonce, caps, epoch_count} — WC-MAC over tape T_A
+// T3S-REQ {A, B, nonce, caps, epoch_count}, WC-MAC over tape T_A
 // ---------------------------------------------------------------------------
 
 /// Requester capabilities (wire v0 bitfield; unknown bits are parse errors,
@@ -80,7 +80,7 @@ impl ReqCaps {
 
 /// 15 §3.3 step 1: `A → KDC_A T3S-REQ {A, B, nonce_A, caps, epoch_count}`,
 /// MAC'd under the requester's tape `T_A` (positional 16-byte pad under the
-/// tape's affine key). The nonce is the request's identity — it binds the
+/// tape's affine key). The nonce is the request's identity, it binds the
 /// REQ to the session stream it opens; freshness comes from the positional
 /// pad, never from the nonce's entropy.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -154,7 +154,7 @@ impl ReqMessage {
 
     /// KDC side: decode and verify under the requester's tape. The positional
     /// pad is consumed whether the verify passes or fails (pad parity is an
-    /// invariant, not a hope — IMPL-NOTES deviation 5's discipline).
+    /// invariant, not a hope, IMPL-NOTES deviation 5's discipline).
     pub fn decode_verify(wire: &[u8], node: &mut KdcNode) -> Result<ReqMessage, MsgError> {
         let (msg, tag) = Self::decode(wire)?;
         let preimage = msg.preimage();
@@ -169,7 +169,7 @@ impl ReqMessage {
 }
 
 // ---------------------------------------------------------------------------
-// T3S-BRIDGE {A, B, req_id} — WC-MAC over inter-KDC tape T_AB
+// T3S-BRIDGE {A, B, req_id}, WC-MAC over inter-KDC tape T_AB
 // ---------------------------------------------------------------------------
 
 /// 15 §3.3 step 2: `KDC_A → KDC_B T3S-BRIDGE {A, B, req_id}`, MAC'd under
@@ -251,12 +251,12 @@ impl BridgeMessage {
 }
 
 // ---------------------------------------------------------------------------
-// DELIVERY — the masked split-delivery share (tape MAC rides inside)
+// DELIVERY, the masked split-delivery share (tape MAC rides inside)
 // ---------------------------------------------------------------------------
 
 /// The on-wire form of one masked share (`from ‖ to ‖ stream ‖ base ‖ len ‖
 /// masked ‖ tag`). The tag IS the delivery's WC-MAC under the endpoint tape
-/// `T_{x,i}` — computed positionally in [`crate::kdc::KdcNode::deliver_share`],
+/// `T_{x,i}`, computed positionally in [`crate::kdc::KdcNode::deliver_share`],
 /// verified positionally in [`crate::kdc::endpoint_receive_share`]; this
 /// encoding only carries it. Byte order: little-endian scalars (wire v0's
 /// convention); the demo's BE demo-protocol encoding is separate (IMPL-NOTES
@@ -322,11 +322,11 @@ pub fn delivery_decode(wire: &[u8]) -> Result<MaskedShare, MsgError> {
 }
 
 // ---------------------------------------------------------------------------
-// T3S-FINISH — the mutual MAC proof + epoch confirmation
+// T3S-FINISH, the mutual MAC proof + epoch confirmation
 // ---------------------------------------------------------------------------
 
 /// 15 §3.3's last step on the wire: the FINISH MAC proof plus the **epoch
-/// confirmation** — the epoch label AND both endpoint identities ride with
+/// confirmation**, the epoch label AND both endpoint identities ride with
 /// the delivered material so the transport send guard's label matches its
 /// pointer by construction and the proof binds who proved to whom
 /// (PadTapeRatchet 1.9 / `EpochLabelMatchesPointers`; the guard lives in
@@ -443,14 +443,14 @@ mod tests {
         assert_eq!(decoded, msg);
         let verified = ReqMessage::decode_verify(&wire, &mut node).expect("verify");
         assert_eq!(verified, msg);
-        // Replay: the same wire form verifies against the NEXT pad — reject.
+        // Replay: the same wire form verifies against the NEXT pad, reject.
         assert!(matches!(
             ReqMessage::decode_verify(&wire, &mut node),
             Err(MsgError::BadTag)
         ));
         // The replay BURNED a pad on the KDC side (deviation 5's discipline:
         // the verify consumes positionally regardless of outcome), so the
-        // next honest message — signed with the pad the replay consumed —
+        // next honest message, signed with the pad the replay consumed
         // no longer verifies. Pad parity is an invariant, not a hope: the
         // DoS tradeoff is bounded (one pad per forged punctual frame) and
         // recovery is re-commission/resync, never a rewind.

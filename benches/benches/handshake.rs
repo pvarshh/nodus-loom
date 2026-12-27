@@ -52,7 +52,7 @@ fn fresh_federated() -> FederatedSpan {
     // 64 KiB per endpoint tape: the merged tape v1 layout costs a full-size
     // share (16 B tag + |K| mask ≈ 4.1 KiB) per split delivery, and the
     // batch8 prep scenario needs the standing session plus 8 × |K| stored
-    // prep (≈ 37 KiB) — the spine's 8 KiB commission exhausted the tape
+    // prep (≈ 37 KiB), the spine's 8 KiB commission exhausted the tape
     // (routed in the establishment notes: commission sizes move with the tape layout).
     span.commission(ep(1), 64 * 1024).expect("commission a");
     span.commission(ep(2), 64 * 1024).expect("commission b");
@@ -110,7 +110,7 @@ fn bench_handshake(c: &mut Criterion) {
         });
     });
 
-    // 0-RTT prep: batch-deliver m prep epochs (15 §5), then open one — the
+    // 0-RTT prep: batch-deliver m prep epochs (15 §5), then open one, the
     // open is the flight-1 cost.
     group.bench_function("prep-open-after-batch8", |b| {
         b.iter_batched(

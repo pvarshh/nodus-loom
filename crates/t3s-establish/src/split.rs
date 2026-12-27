@@ -1,4 +1,4 @@
-//! The split-delivery share construction — the `SplitStyle` seam (DD-9, DD-24).
+//! The split-delivery share construction, the `SplitStyle` seam (DD-9, DD-24).
 //!
 //! DD-24's resolution: split delivery's share construction is **t-of-n
 //! threshold secret-sharing** (Shamir-class IT sharing over GF(2^8): any t
@@ -7,22 +7,22 @@
 //! (b) the data-path pad. This module implements both styles against the
 //! same no-single-KDC-holds-K test (I12):
 //!
-//! * [`SplitStyle::Threshold`] — dealer-free (DKG-style). Each KDC i
+//! * [`SplitStyle::Threshold`], dealer-free (DKG-style). Each KDC i
 //!   generates its own random degree-(t−1) polynomial per secret byte from
 //!   its OWN entropy source and ships its evaluations `f_i(1..=n)` to each
 //!   endpoint, masked per-tape. No KDC ever sees another's polynomial, so
 //!   no KDC holds the joint secret: the endpoint assembles
 //!   `F(j) = ⊕_i f_i(j)` and recovers `K = F(0)` by Lagrange over any t of
 //!   the n assembled columns. One honest KDC's polynomial makes F uniform,
-//!   so t−1 colluding KDCs (who know their own polynomials — hence their
-//!   contributions `c_i = f_i(0)` — completely) leave K IT-uniform.
+//!   so t−1 colluding KDCs (who know their own polynomials, hence their
+//!   contributions `c_i = f_i(0)`, completely) leave K IT-uniform.
 //!   Availability: with one KDC down, the active set is n−1 ≥ t and
-//!   `F′(j) = ⊕_{i active} f_i(j)` is still degree-(t−1) — any t of the n
+//!   `F′(j) = ⊕_{i active} f_i(j)` is still degree-(t−1), any t of the n
 //!   assembled columns recover the key. The key is *defined by delivery*
 //!   (no K is agreed before the shares ship), so both endpoints must observe
 //!   the same active set; a split observation produces different keys and
 //!   the FINISH MACs fail loudly, never silently.
-//! * [`SplitStyle::XorAll`] — 15 §3.3's literal v0 flow (n-of-n XOR).
+//! * [`SplitStyle::XorAll`], 15 §3.3's literal v0 flow (n-of-n XOR).
 //!   IT-perfect against any proper-subset collusion; no availability margin
 //!   (every share is required). Kept as the recorded v0 behavior and the
 //!   tape-cheapest style (|K| per node-endpoint per session, vs n·|K| for
@@ -30,7 +30,7 @@
 //!
 //! Cost note (flagged to the spine in the completion report): 08 §4's linear
 //! tape pricing holds for the XOR style; the threshold style costs n·|K|
-//! per (KDC, endpoint) per session — the DKG construction's intrinsic price
+//! per (KDC, endpoint) per session, the DKG construction's intrinsic price
 //! for dealer-free threshold recovery.
 use crate::source::{EntropyError, KeySource};
 use alloc::vec::Vec;
@@ -53,10 +53,10 @@ pub enum SplitStyle {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SplitError {
-    /// Fewer active contributions than the threshold needs — the delivery
+    /// Fewer active contributions than the threshold needs, the delivery
     /// federation shrank below t (08 §5.1's qualified-set floor).
     UnderThreshold { active: usize, threshold: usize },
-    /// A contribution is not n·|K| — it did not ride this construction.
+    /// A contribution is not n·|K|, it did not ride this construction.
     LengthMismatch { got: usize, expected: usize },
     /// The (t, n) shape is outside GF(2^8)'s capacity (1 ≤ t ≤ n ≤ 255);
     /// release-checked, not a debug_assert (review-systems R-7).
@@ -64,7 +64,7 @@ pub enum SplitError {
 }
 
 /// One KDC's threshold contribution: `evals[j] = f_i(j+1)` for `j in 0..n`,
-/// each `k_len` bytes — per-byte degree-(t−1) polynomials over GF(2^8) whose
+/// each `k_len` bytes, per-byte degree-(t−1) polynomials over GF(2^8) whose
 /// coefficients all come from THIS node's own entropy source. Coefficient
 /// degree 0 (`f_i(0)`) is the node's contribution to the delivered key and
 /// never leaves the node in the clear (only evaluations ship, masked).
@@ -77,7 +77,7 @@ pub fn threshold_evals_from(
     // Release-checked (review-systems R-7): eval_points(n) duplicates point
     // 0 for n > 255 (`i as u8` wraps), which makes the Lagrange coefficients
     // silently wrong in release builds (inverse(0) → 0 folds the term to
-    // zero) — a debug_assert alone left release misconfigurations undetected.
+    // zero), a debug_assert alone left release misconfigurations undetected.
     if t == 0 || t > n || n > 255 {
         return Err(EntropyError(
             "t-of-n needs 1 ≤ t ≤ n ≤ 255 (GF(2^8) evaluation points)",
@@ -126,7 +126,7 @@ fn lagrange_constants_at_zero(points: &[Gf8]) -> Vec<Gf8> {
 }
 
 /// Recombine a threshold delivery. `contribs[i]` is endpoint-unmasked
-/// contribution of KDC i — the n·k_len-byte evaluation vector
+/// contribution of KDC i, the n·k_len-byte evaluation vector
 /// `f_i(1) ‖ … ‖ f_i(n)`. Assembles `F(j) = ⊕_i f_i(j)` for the first t
 /// positions and recovers `K = F(0)` by Lagrange (any t of the n assembled
 /// columns work; the first t is the deterministic choice both endpoints
@@ -187,7 +187,7 @@ mod tests {
 
     /// Replay the exact coefficient draw of `threshold_evals_from`: it fills
     /// t·k_len bytes, degree-major (deg 0 first). Degree 0 is the key
-    /// contribution — the expected recombination target.
+    /// contribution, the expected recombination target.
     fn expected_contribution(seed: u64, k_len: usize) -> Vec<u8> {
         let mut probe = DeterministicSource::seeded(seed);
         let mut c0 = vec![0u8; k_len];
@@ -200,7 +200,7 @@ mod tests {
         let k_len = 128;
         for &(t, n) in &[(1usize, 2usize), (2, 3), (3, 5)] {
             // n nodes each contribute their own polynomial from their own
-            // seeded source; K = ⊕_i f_i(0) — no dealer held it.
+            // seeded source; K = ⊕_i f_i(0), no dealer held it.
             let seeds: Vec<u64> = (0..n).map(|i| 100 + i as u64).collect();
             let contribs: Vec<Vec<u8>> = seeds
                 .iter()
@@ -238,13 +238,13 @@ mod tests {
         let c1 = expected_contribution(11, k_len);
         let c2 = expected_contribution(12, k_len);
         let expect: Vec<u8> = c1.iter().zip(&c2).map(|(a, b)| a ^ b).collect();
-        assert_eq!(k, expect, "K = ⊕ c_i — no dealer held it");
-        // Availability: KDC 2 down — the two survivors still deliver (t=2 of
+        assert_eq!(k, expect, "K = ⊕ c_i, no dealer held it");
+        // Availability: KDC 2 down, the two survivors still deliver (t=2 of
         // n=3; the assembled columns from the active set recombine).
         let k_down =
             threshold_recombine(&[f1.clone(), f2.clone()], k_len, t, n).expect("active set");
         assert_eq!(k_down, k);
-        // Under threshold: one contribution alone (t−1 < t) is refused —
+        // Under threshold: one contribution alone (t−1 < t) is refused
         // and would be uniform even if attempted.
         assert!(matches!(
             threshold_recombine(&[f1.clone()], k_len, t, n),
@@ -256,7 +256,7 @@ mod tests {
         // t−1 assembled columns cannot be K (they interpolate a different
         // polynomial): here a single column IS degenerate, so assert the
         // proper subset of CONTRIBUTIONS (both c's known) never equals K
-        // when one is missing — the IT argument, mirrored structurally.
+        // when one is missing, the IT argument, mirrored structurally.
         let subset = threshold_recombine(&[f1.clone(), f1.clone()], k_len, t, n).expect("dup col");
         assert_ne!(subset, k, "any proper subset of contributions misses K");
     }
@@ -284,7 +284,7 @@ mod tests {
             })
         ));
         // The qualified-set floor: ONE active contribution with t=2 is
-        // refused — with a single contributor the "joint" key would be that
+        // refused, with a single contributor the "joint" key would be that
         // node's own constant term, which the node itself knows (DD-9's
         // privacy needs ≥ t contributors).
         assert!(matches!(

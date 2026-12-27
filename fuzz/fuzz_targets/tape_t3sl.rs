@@ -10,14 +10,14 @@
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
 //! Fuzz target: the T3SL v1 event-log codec and the ledger replay it feeds
-//! (`t3s-tape::store` + `t3s-tape::ledger`) — the persistence /
+//! (`t3s-tape::store` + `t3s-tape::ledger`), the persistence /
 //! replay / corruption surface.
 //!
 //! Oracles:
 //! 1. Canonical bytes: the format is fixed-width and injective, so a log
 //!    that decodes must re-encode to the very bytes it came from.
 //! 2. Replay: both ledger views (issuer, holder) must consume the decoded
-//!    log with a clean result or a clean error — never a panic.
+//!    log with a clean result or a clean error, never a panic.
 
 #![no_main]
 use libfuzzer_sys::fuzz_target;

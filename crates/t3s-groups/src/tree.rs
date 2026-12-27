@@ -1,34 +1,34 @@
-//! Delivery trees (OQ-26) — the fan-out bookkeeping any multicast topology
+//! Delivery trees (OQ-26), the fan-out bookkeeping any multicast topology
 //! for group epochs must satisfy.
 //!
 //! Doc 16 §3.2: for large groups the federation delivers epoch material via
-//! a multicast tree — the root masks material per subtree, and subtree
+//! a multicast tree, the root masks material per subtree, and subtree
 //! leaders relay by **mask re-combination in place** (each hop computes
 //! child-mask = parent-mask ⊕ own-mask and swaps masks without ever
-//! observing unmasked material — no relay node ever holds the epoch key;
+//! observing unmasked material, no relay node ever holds the epoch key;
 //! the erratum-corrected mechanism, I-D §5.2 IM1). The topology OPTIMIZATION
 //! (fanout, depth, leader placement) is the
 //! open question OQ-26; this type pins the part that is not open:
 //!
 //! * **Determinism:** members in sorted `MemberId` order occupy the BFS
-//!   slots of a `fanout`-ary tree rooted at the delivery authority — every
+//!   slots of a `fanout`-ary tree rooted at the delivery authority, every
 //!   endpoint derives the same plan from the same member list (the manifest's
 //!   order).
 //! * **Coverage:** every current member is delivered to exactly once (each
 //!   non-root node has exactly one parent; the edge set is the plan).
 //! * **FS exclusion is structural:** the plan is built from the CURRENT
-//!   member list, so a removed member is in no subtree — the mail stops
+//!   member list, so a removed member is in no subtree, the mail stops
 //!   because there is no route, not because a route was filtered.
 //! * **Mask accounting is possession-indexed:** edge `c` (child slot,
 //!   1-based, BFS) uses the relay-mask slice at byte range
-//!   `[16(c−1), 16c)` of the epoch's relay-mask region — a leader holds its
+//!   `[16(c−1), 16c)` of the epoch's relay-mask region, a leader holds its
 //!   incoming mask plus its children's outgoing masks (prep-delivered with
 //!   its epoch material) and re-masks without any key surgery.
 //!
 //! The interactive-group scale target (16 §5): O(n × |K|) total tape volume
 //! per epoch is inherent (every member receives the material); the tree
 //! amortizes the AUTHORITY's direct load to `fanout` sends and bounds latency
-//! by depth ⌊log_fanout n⌋ — the numbers the fan-out bench reports.
+//! by depth ⌊log_fanout n⌋, the numbers the fan-out bench reports.
 #![allow(dead_code)]
 
 use crate::{GroupError, MemberId};
@@ -108,12 +108,12 @@ impl DeliveryTree {
     }
 
     /// The edge's relay-mask slice index (0-based, into the epoch's
-    /// relay-mask region — 16 bytes per edge, BFS edge order).
+    /// relay-mask region, 16 bytes per edge, BFS edge order).
     pub fn mask_index(&self, member: MemberId) -> Result<u64, GroupError> {
         Ok(self.slot_of(member)? as u64 - 1)
     }
 
-    /// The full edge set: `(source, recipient)` for every member — the
+    /// The full edge set: `(source, recipient)` for every member, the
     /// coverage enumeration (exactly `n` edges, each member once).
     pub fn edges(&self) -> Vec<(DeliverySource, MemberId)> {
         self.members
@@ -210,7 +210,7 @@ mod tests {
 
     #[test]
     fn removed_members_have_no_route_built_from_the_current_list() {
-        // The plan is built from state.members() — the FS exclusion is that
+        // The plan is built from state.members(), the FS exclusion is that
         // the removed member is simply not in the input list.
         let mut g = crate::GroupState::new(members(3), members(3), 4, 4);
         g.remove_member(m(2)).unwrap();
@@ -219,7 +219,7 @@ mod tests {
         assert_eq!(tree.len(), 2);
         assert!(
             tree.slot_of(m(2)).is_err(),
-            "removed member has no slot — no route exists"
+            "removed member has no slot, no route exists"
         );
     }
 

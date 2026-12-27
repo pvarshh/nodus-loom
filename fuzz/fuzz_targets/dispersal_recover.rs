@@ -16,7 +16,7 @@
 //! ```text
 //!   [0]        codec selector (mod 3: 0 = IDA, 1 = Yamamoto, 2 = Direct);
 //!              bit 7 also selects a HOSTILE manifest secret_len for the
-//!              client path (u64::MAX − data[1]) — the compromised-ledger
+//!              client path (u64::MAX − data[1]), the compromised-ledger
 //!              manifest regime
 //!   [1]        threshold / recover
 //!   [2]        privacy / recover_width
@@ -27,7 +27,7 @@
 //!   remainder  share payload bytes, split evenly across the provided shares
 //! ```
 //! The codec-level decode must return the secret or a clean error on any
-//! input — never panic, never allocate unboundedly. The client-level
+//! input, never panic, never allocate unboundedly. The client-level
 //! recover path runs with honestly-signed tags under the same pad stream,
 //! so hostile manifests with matching tags reach the codec (the real
 //! compromised-ledger attack). A panic anywhere is a bug.

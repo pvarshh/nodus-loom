@@ -11,15 +11,15 @@
 
 //! Fuzz target: resync message handling (`t3s-transport::resync`).
 //!
-//! Input layout: `[wire bytes][24-byte peer LedgerState]` — the tail is
+//! Input layout: `[wire bytes][24-byte peer LedgerState]`, the tail is
 //! `send_total u32 LE ‖ send_otp_offset u64 LE ‖ recv_total u32 LE ‖
 //! recv_otp_offset u64 LE`.
 //!
 //! Two paths per input, both on a fresh deterministic session:
 //! 1. the wire path (`handle_resync`): strict parse, audit verify, then
-//!    alignment — any error is fine, a panic is a bug;
+//!    alignment, any error is fine, a panic is a bug;
 //! 2. the in-process alignment path (`resync_to_peer_counts`) with a
-//!    hostile peer ledger state: must burn forward or fail cleanly —
+//!    hostile peer ledger state: must burn forward or fail cleanly
 //!    never panic, never rewind.
 //!
 //! Seed frames are signed by the RESPONDER half of the same deterministic

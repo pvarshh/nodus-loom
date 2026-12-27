@@ -1,13 +1,13 @@
 //! dudect-class timing tests for the MAC path (CT audit, readiness ledger
 //! #2). The original canary covered the field multiplies, ct_eq, and the pad
 //! XOR; this file extends the same harness to the FULL WC-MAC session
-//! paths — `SessionMac::sign`/`verify` (fold + one-time pad consumption +
+//! paths, `SessionMac::sign`/`verify` (fold + one-time pad consumption +
 //! erasure) and `PolyMac::sign` (the deployed multi-block workhorse).
 //!
 //! Class discipline (the calibration lesson): fixed-vs-random pairs
 //! share the block COUNT (public length) and differ only in block CONTENT;
 //! for the verify path both classes verify TRUE so the acceptance outcome
-//! is identical too (the verdict is wire-visible anyway — see the ct_eq
+//! is identical too (the verdict is wire-visible anyway, see the ct_eq
 //! note in `access_flatness.rs`).
 
 use std::hint::black_box;
@@ -26,7 +26,7 @@ fn blocks_of(class: usize, rng: &mut Xs) -> Vec<FieldElem> {
     (0..N_BLOCKS)
         .map(|_| {
             if class == 0 {
-                // A fixed, value-structured block (same word twice) — the
+                // A fixed, value-structured block (same word twice), the
                 // "fixed" class of the calibration note.
                 FieldElem(0x0123_4567_89ab_cdefu128 << 64 | 0x0123_4567_89ab_cdef)
             } else {

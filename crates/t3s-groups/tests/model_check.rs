@@ -1,18 +1,18 @@
 //! Exhaustive bounded-state model check of the GroupEpochs port.
 //!
 //! Mirrors the TLC runs of `GroupEpochs.tla` (config: Persons {m1,m2,m3} ·
-//! InitialMembers {m1,m2} · MaxEpochs 2 · MaxMsgs 1 — 53,567 generated /
+//! InitialMembers {m1,m2} · MaxEpochs 2 · MaxMsgs 1, 53,567 generated /
 //! 14,066 distinct states, PASS) plus the first-wave extension the brief pins:
 //! the group prep/membership-change interaction.
 //!
 //! Three machines are checked here:
 //!
 //! 1. **The TLC machine verbatim** (no prep action): both FS invariants on
-//!    every reachable state — the port's bit-for-bit contract replay.
+//!    every reachable state, the port's bit-for-bit contract replay.
 //! 2. **The extended machine** (the CORRECTED prep rule: `prep_epoch`
 //!    bridges the next epoch's material to the current members; ANY
 //!    membership change burns it): all three invariants on every reachable
-//!    state. Prep must not bridge a membership change (2.D1) — enforced by
+//!    state. Prep must not bridge a membership change (2.D1), enforced by
 //!    the burn, not by omitting the action.
 //! 3. **Both diagnostics, replayed as expected violations** on the real
 //!    port via the `#[doc(hidden)]` diagnostic switches:
@@ -142,7 +142,7 @@ fn find_violation(start: GroupState, check: impl Fn(&GroupState) -> bool) -> boo
 
 /// Enumerate every successor state (the PlusCal action set, one step each).
 /// `include_prep` adds the corrected prep action (bridge; membership changes
-/// burn it — the burn lives inside add/remove, so no extra action exists).
+/// burn it, the burn lives inside add/remove, so no extra action exists).
 fn successors(s: &GroupState, include_prep: bool) -> Vec<GroupState> {
     let mut out = Vec::new();
 
@@ -219,7 +219,7 @@ fn successors(s: &GroupState, include_prep: bool) -> Vec<GroupState> {
 
 // ---------------------------------------------------------------------------
 // Behavior tests for the two design pins the TLC diagnostics surfaced
-// (2.D1 prep-bridge, 2.D2 permissive compose) — encoded as refusals here,
+// (2.D1 prep-bridge, 2.D2 permissive compose), encoded as refusals here,
 // because the corrected design simply has no such action.
 // ---------------------------------------------------------------------------
 
@@ -232,7 +232,7 @@ fn removed_member_composes_nothing() {
     g.open_epoch(e0).expect("open");
     g.remove_member(m(1)).expect("remove");
     // The removed member still holds epoch 0's material (they keep what they
-    // received — that is why the delivery gate is the enforcement point)…
+    // received, that is why the delivery gate is the enforcement point)…
     assert!(g.held_epochs(m(1)).unwrap().contains(&e0));
     // …but they are out of the member list, so composition is refused.
     assert!(matches!(g.compose(m(1), e0), Err(GroupError::NotMember(_))));
@@ -312,7 +312,7 @@ fn prep_bridges_next_epoch_until_a_membership_change_burns_it() {
     // m3 is not a member: no bridge for them.
     assert!(!g.held_epochs(m(3)).unwrap().contains(&0));
     // The bridge survives a no-change init (the epoch is now real and the
-    // prepped members hold its material without re-delivery of bytes — the
+    // prepped members hold its material without re-delivery of bytes, the
     // ledger's receipt events still fill as the model pins).
     g.init_epoch().unwrap();
     assert!(g.held_epochs(m(1)).unwrap().contains(&0));
@@ -352,7 +352,7 @@ fn prep_then_remove_never_leaves_the_future_in_removed_hands() {
     // CORRECTED port: it must NOT violate.
     let mut g = GroupState::new([m(1), m(2)], [m(1), m(2)], 4, 4);
     g.prep_epoch().unwrap(); // bridge epoch 0 to {m1, m2}
-    g.remove_member(m(1)).unwrap(); // removal[m1] = 0 — burn fires first
+    g.remove_member(m(1)).unwrap(); // removal[m1] = 0, burn fires first
     assert!(
         !g.held_epochs(m(1)).unwrap().contains(&0),
         "the bridge did not survive the removal"

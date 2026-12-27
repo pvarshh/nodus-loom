@@ -1,16 +1,16 @@
-//! The group channel — the runtime that drives the TLC-verified
+//! The group channel, the runtime that drives the TLC-verified
 //! [`GroupState`] semantics end to end: epoch material in, membership-MAC
 //! tags out, punctual acceptance on the way back.
 //!
 //! # Shape
 //!
-//! [`GroupChannel`] owns a [`GroupState`] (the model contract — its action
+//! [`GroupChannel`] owns a [`GroupState`] (the model contract, its action
 //! guards are NOT re-implemented here, only delegated to) and the per-epoch
 //! pad bookkeeping the delivery layer installs:
 //!
-//! * [`GroupTagpads`] — the membership-MAC slices (DD-13's default row);
-//! * [`AttributionPads`] — the opt-in per-sender grid (n× tag cost);
-//! * a [`CommitteeAttestor`] hook — DD-10's committee, wired for governance
+//! * [`GroupTagpads`], the membership-MAC slices (DD-13's default row);
+//! * [`AttributionPads`], the opt-in per-sender grid (n× tag cost);
+//! * a [`CommitteeAttestor`] hook, DD-10's committee, wired for governance
 //!   flows (adopt-not-build; the runtime refuses rather than downgrades).
 //!
 //! # What the runtime adds over the model
@@ -18,15 +18,15 @@
 //! The model is possession-indexed; the runtime binds the possession to
 //! bytes and pointers:
 //!
-//! * **Send** composes through the model (member + held + opened + floor —
+//! * **Send** composes through the model (member + held + opened + floor
 //!   so a removed member's honest send path is refused at composition, the
 //!   mail stopping before any tag is produced), then tags under the
 //!   sender's own slice at a monotone per-`(epoch, sender)` counter.
 //! * **Receive** is punctual: only the exact expected counter is accepted
-//!   (replay and gaps are rejected WITHOUT touching state — the same
+//!   (replay and gaps are rejected WITHOUT touching state, the same
 //!   discipline `t3s-transport` pins for pairwise frames); a failed verify
 //!   burns its pad slice and advances the pointer exactly as a success does
-//!   (pad parity across endpoints is an invariant — IMPL-NOTES deviation 5);
+//!   (pad parity across endpoints is an invariant, IMPL-NOTES deviation 5);
 //!   the record is treated as lost, recovery is resync/retransmit.
 //! * **The FS envelope, honestly stated:** removal's enforcement is the
 //!   delivery gate plus erasure, not sender exclusion. A removed member
@@ -34,11 +34,11 @@
 //!   erasure) and could hand-craft tags under them; but every current
 //!   member erases those epochs at the next open, so such messages die at
 //!   the receiver's `held` gate. Their last USABLE material is the boundary
-//!   epoch — reading history up to the boundary, nothing after; composing
+//!   epoch, reading history up to the boundary, nothing after; composing
 //!   new content is closed by the floor. Per-sender attribution narrows the
 //!   window to the same epoch boundary; committee attestation excludes
 //!   post-removal statements outright (the committee simply does not attest
-//!   a non-member) — that is DD-13's governance tier doing the work
+//!   a non-member), that is DD-13's governance tier doing the work
 //!   MACs cannot.
 #![allow(dead_code)]
 
@@ -51,7 +51,7 @@ use alloc::collections::BTreeMap;
 use alloc::vec::Vec;
 
 /// A group message as it crosses the wire (the payload of a `Data`/group
-/// record under the epoch's tag discipline — the GROUP-EPOCH manifest is the
+/// record under the epoch's tag discipline, the GROUP-EPOCH manifest is the
 /// delivery-side counterpart, [`crate::EpochManifest`]).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GroupWireMessage {
@@ -93,10 +93,10 @@ pub struct GroupChannel {
     pads: BTreeMap<u64, GroupTagpads>,
     attribution: BTreeMap<u64, AttributionPads>,
     committee: Option<Box<dyn CommitteeAttestor>>,
-    /// Next send counter per (epoch, sender) — each sender's slice advances
+    /// Next send counter per (epoch, sender), each sender's slice advances
     /// positionally; two senders never share a pad position.
     send_next: BTreeMap<(u64, MemberId), u64>,
-    /// Expected receive counter per (epoch, receiver, sender) — each
+    /// Expected receive counter per (epoch, receiver, sender), each
     /// member's punctual pointer into the claimed sender's slice; the
     /// god-view runs every member's receive against one map.
     recv_next: BTreeMap<(u64, MemberId, MemberId), u64>,
@@ -119,7 +119,7 @@ impl GroupChannel {
         &self.state
     }
 
-    /// Direct access for the delivery/membership flow — the model's pinned
+    /// Direct access for the delivery/membership flow, the model's pinned
     /// methods are the only way state changes; the runtime adds no actions.
     pub fn state_mut(&mut self) -> &mut GroupState {
         &mut self.state
@@ -240,7 +240,7 @@ impl GroupChannel {
     // -- the MAC'd message path --------------------------------------------
 
     /// Compose + tag. The model's composition gates run FIRST (membership,
-    /// possession, floor) — the mail stops at composition for anyone the
+    /// possession, floor), the mail stops at composition for anyone the
     /// member list already excludes.
     pub fn send(
         &mut self,
@@ -311,7 +311,7 @@ impl GroupChannel {
     ) -> Result<(), GroupError> {
         // Possession is the only read gate (nothing to cryptanalyze): the
         // reader must hold the message's epoch's material. This is what
-        // stops a removed member (and any late joiner — the default is no
+        // stops a removed member (and any late joiner, the default is no
         // history) from reading epochs they do not hold.
         let holds = self
             .state
@@ -422,7 +422,7 @@ mod tests {
     }
 
     fn material(len: usize) -> Vec<u8> {
-        // Deterministic test material — never a production entropy claim.
+        // Deterministic test material, never a production entropy claim.
         (0..len)
             .map(|i| (i as u8).wrapping_mul(29).wrapping_add(11))
             .collect()
@@ -507,7 +507,7 @@ mod tests {
             Err(GroupError::NotHeld { member, epoch: 1 }) if member == m(2)
         ));
         // History up to the boundary stays readable: a pre-removal message
-        // that arrives late still verifies — they keep what the epoch's
+        // that arrives late still verifies, they keep what the epoch's
         // delivery covered, and this one predates their removal tick.
         ch.receive(m(2), &history1).unwrap();
         // A REPLAY of the already-received history message is rejected
@@ -516,7 +516,7 @@ mod tests {
             ch.receive(m(2), &history0),
             Err(GroupError::Replayed { .. })
         ));
-        // A CURRENT member cannot send under the old epoch either — they
+        // A CURRENT member cannot send under the old epoch either, they
         // erased its material at the open of e1 (FS by erasure).
         assert!(matches!(
             ch.send(m(1), 0, b"too late"),
@@ -562,7 +562,7 @@ mod tests {
         ));
         // Pad parity: m2's pointer advanced past the burned slice, exactly
         // as the sender's did. The sender's next honest message (counter 1)
-        // verifies in lockstep — no rewind, no drift.
+        // verifies in lockstep, no rewind, no drift.
         assert_eq!(ch.recv_expected(0, m(2), m(1)), 1);
         let honest = ch.send(m(1), 0, b"retransmit under the next pad").unwrap();
         ch.receive(m(2), &honest).unwrap();
@@ -593,7 +593,7 @@ mod tests {
         for p in &persons {
             ch.receive(*p, &wire).unwrap();
         }
-        // The tags are pair-bound: relabeling the claimed sender fails —
+        // The tags are pair-bound: relabeling the claimed sender fails
         // the receiver recomputes under (m3→m1)'s pad, not (m2→m1)'s.
         let mut swapped = wire.clone();
         swapped.from = m(3);

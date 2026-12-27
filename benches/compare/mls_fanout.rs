@@ -9,23 +9,23 @@
 // Additional terms apply: use for or on behalf of AI systems, including
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
-//! MLS group fan-out bench — the honest external comparator for the
+//! MLS group fan-out bench, the honest external comparator for the
 //! t3s-groups fan-out row of docs/benchmark-comparison.md.
 //!
 //! OpenMLS 0.10 (RFC 9420 + draft-ietf-mls-pq-ciphersuites), libcrux crypto
 //! provider. Two ciphersuites, both reported:
 //!   - classical:  MLS_128_DHKEMX25519_AES128GCM_SHA256_Ed25519 (0x0001)
 //!   - PQ hybrid:  MLS_128_MLKEM768X25519_AES128GCM_SHA256_Ed25519 (0x0010)
-//!     — the SAME hybrid KEM family the TLS baseline negotiates
+//!    , the SAME hybrid KEM family the TLS baseline negotiates
 //!       (X25519MLKEM768), so the rows are directly comparable.
 //!
 //! Measured (the group-establishment cost path, mirroring what t3s-groups'
-//! epoch-delivery-open measures — bookkeeping plus the per-member crypto the
+//! epoch-delivery-open measures, bookkeeping plus the per-member crypto the
 //! protocol REQUIRES):
 //!   - `key-packages-N`      N member key packages (per-member provisioning:
 //!                           signature key + HPKE init key + key package)
 //!   - `group-create`        1-member group (creator's tree init)
-//!   - `add-commit-N`        add N-1 members + merge the commit — the MLS
+//!   - `add-commit-N`        add N-1 members + merge the commit, the MLS
 //!                           epoch-establishment cost at N (the tree's
 //!                           asymmetric encryption per member is the point)
 //!
@@ -95,7 +95,7 @@ fn report(label: &str, cs_name: &str, mut ns: Vec<f64>) {
 fn main() {
     let args: Vec<String> = std::env::args().collect();
     if args.iter().any(|a| a == "--bench") {
-        // cargo's filter arg; value may follow — our single bench runs all cases
+        // cargo's filter arg; value may follow, our single bench runs all cases
     }
     for (cs, name) in [
         (CLASSICAL, "0x0001-classical"),

@@ -1,6 +1,6 @@
 //! Property tests mirroring the TLC-verified PadTapeRatchet invariants
 //! (`proofs/tla-protocol/PROOF-STATUS.md` spec 1) at the byte-transport
-//! level, plus wire-format tamper tests. Deterministic xorshift inputs —
+//! level, plus wire-format tamper tests. Deterministic xorshift inputs
 //! these are protocol-discipline tests, not entropy tests.
 
 use t3s_core::carve::{CarveLayout, SessionCarve};
@@ -125,7 +125,7 @@ fn replay_and_reorder_are_rejected() {
         })
         .collect();
 
-    // Reorder: record 1 arrives before record 0 — rejected, nothing accepted.
+    // Reorder: record 1 arrives before record 0, rejected, nothing accepted.
     assert!(matches!(
         b.recv_record(&wires[1]),
         Err(SessionError::Guard(GuardError::NotPunctual { .. }))
@@ -167,7 +167,7 @@ fn replay_and_reorder_are_rejected() {
 /// Tampered payload ⟹ MAC failure. Burn-on-fail semantics: the receiver's
 /// pad slice for that slot is consumed exactly as if the tag had verified,
 /// so pad parity across endpoints is preserved; the record is NOT delivered,
-/// and both sides continue from the next sequence — a MAC failure behaves
+/// and both sides continue from the next sequence, a MAC failure behaves
 /// like a lost record (resync/retransmit territory, never a pad rewind).
 #[test]
 fn tampered_payload_fails_mac_and_burns_in_parity() {
@@ -216,7 +216,7 @@ fn epoch_advance_requires_full_consumption() {
     ));
     // Send the last slot; the sender's window is now full.
     let last = a.send_record(b"y", Protection::MacOnly).expect("send");
-    // THE TLC-CAUGHT HOLE, closed: a further send is refused — no
+    // THE TLC-CAUGHT HOLE, closed: a further send is refused, no
     // next-epoch consumption under the lagging label.
     assert!(matches!(
         a.send_record(b"z", Protection::MacOnly),

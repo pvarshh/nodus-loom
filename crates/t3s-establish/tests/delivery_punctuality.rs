@@ -2,7 +2,7 @@
 //! rejected WITHOUT consuming the next stride's tag + mask pads. The old
 //! code consumed the pads first (tag take + mask XOR) and let the ledger's
 //! late base check reject, so one replayed captured delivery burned the next
-//! stride's pads and desynced the tape past repair — the transport's
+//! stride's pads and desynced the tape past repair, the transport's
 //! RecvGuard discipline (reject without state movement) was missing on this
 //! path. The fix adds the punctual pre-check before any consumption.
 

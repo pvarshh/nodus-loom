@@ -2,8 +2,8 @@
 //! sequences replayed against the byte-level transport.
 //!
 //! `proofs/tla-protocol/PadTapeRatchet.tla` models the session layer as
-//! actions over record offsets — `Send`, `Accept`, `AdvanceEpoch`,
-//! `Resync`, `LoseDelivery` — under the cfg bounds
+//! actions over record offsets, `Send`, `Accept`, `AdvanceEpoch`,
+//! `Resync`, `LoseDelivery`, under the cfg bounds
 //! (Principals {a,b} · SessUnits 1 · EpochsPerSess 2 · MaxSessions 2). This
 //! harness replays the same action shapes through two `Session` endpoints
 //! wired over an in-memory link with explicit loss/reorder/duplicate
@@ -20,7 +20,7 @@
 //! | 1.10 `PunctualTape` | receiver never ahead of the sender's ledger |
 //!
 //! Positive traces are sequences TLC accepts; counterexample traces are the
-//! would-be-violating steps the model's guards forbid — each MUST be
+//! would-be-violating steps the model's guards forbid, each MUST be
 //! rejected by the transport with NO state movement. Bounds are REDUCED
 //! (IMPL-NOTES deviation 11): the full-scale search stays TLC's job; these
 //! mirrors exist so an API change that breaks a verified invariant fails
@@ -98,7 +98,7 @@ fn check_invariants(
         "PunctualTape violated: receiver ahead of sender"
     );
     // AcceptPrefix (1.6) is structural: the receiver accepts only its exact
-    // count — re-assert the count is the number of accepts we witnessed.
+    // count, re-assert the count is the number of accepts we witnessed.
     // EpochContiguous (1.8) / label↔pointers (1.9). Per direction the
     // receiver auto-advances at its boundary while the sender advances
     // explicitly, so the receiver's label may be exactly one ahead
@@ -119,19 +119,19 @@ fn check_invariants(
     );
 }
 
-/// TLC `Send(m, s, d)` — the sender consumes its next slot.
+/// TLC `Send(m, s, d)`, the sender consumes its next slot.
 fn send(a: &mut Session, payload: &[u8]) -> Vec<u8> {
     a.send_record(payload, Protection::MacOnly)
         .expect("Send within the epoch window")
 }
 
-/// TLC `Accept(m, rec)` — the receiver takes a wire record.
+/// TLC `Accept(m, rec)`, the receiver takes a wire record.
 fn accept(b: &mut Session, wire: &[u8]) {
     b.recv_record(wire).expect("Accept of a punctual record");
 }
 
 // ---------------------------------------------------------------------------
-// Positive trace 1 — the cfg's exact shape: one slot per epoch, two epochs
+// Positive trace 1, the cfg's exact shape: one slot per epoch, two epochs
 // (SessUnits 1 · EpochsPerSess 2). Send/Accept/AdvanceEpoch in order.
 // ---------------------------------------------------------------------------
 #[test]
@@ -161,7 +161,7 @@ fn trace_positive_cfg_bounds_send_accept_advance() {
 }
 
 // ---------------------------------------------------------------------------
-// Positive trace 2 — the model's LoseDelivery then Resync: a record is lost
+// Positive trace 2, the model's LoseDelivery then Resync: a record is lost
 // in flight, the receiver resyncs FORWARD to the sender's ledger pointer,
 // the gap burns, and traffic resumes punctually. This is
 // `PadTapeRatchetLiveness.cfg`'s `ResyncConverges` safety form.
@@ -204,7 +204,7 @@ fn trace_positive_loss_then_resync_converges() {
 }
 
 // ---------------------------------------------------------------------------
-// Positive trace 3 — randomized deep run (deviation 11): 4 slots × 3 epochs
+// Positive trace 3, randomized deep run (deviation 11): 4 slots × 3 epochs
 // with interleaved OTP/MAC-only sends, every step invariant-checked.
 // ---------------------------------------------------------------------------
 #[test]
@@ -251,11 +251,11 @@ fn trace_positive_deep_randomized_run() {
 }
 
 // ---------------------------------------------------------------------------
-// Counterexample traces — the steps the TLC guards FORBID. Each must be
+// Counterexample traces, the steps the TLC guards FORBID. Each must be
 // rejected with zero state movement (the guards are the whole point).
 // ---------------------------------------------------------------------------
 
-/// 1.9 `EpochLabelMatchesPointers` — the TLC-caught hole: a send that would
+/// 1.9 `EpochLabelMatchesPointers`, the TLC-caught hole: a send that would
 /// race into the next epoch's material under a lagging label.
 #[test]
 fn trace_counterexample_out_of_window_send_rejected() {
@@ -271,7 +271,7 @@ fn trace_counterexample_out_of_window_send_rejected() {
     assert_eq!(a.send_epoch(), 0);
 }
 
-/// 1.4 `NoDoubleAccept` — a replayed record is rejected twice-over.
+/// 1.4 `NoDoubleAccept`, a replayed record is rejected twice-over.
 #[test]
 fn trace_counterexample_double_accept_rejected() {
     let (mut a, mut b) = pair(4, 3);
@@ -287,7 +287,7 @@ fn trace_counterexample_double_accept_rejected() {
     assert_eq!(b.ledger_state(), before, "replays moved nothing");
 }
 
-/// 1.6 `AcceptPrefix` — a gap is not a skip: record 3 cannot be accepted
+/// 1.6 `AcceptPrefix`, a gap is not a skip: record 3 cannot be accepted
 /// while 2 is undelivered.
 #[test]
 fn trace_counterexample_gap_accept_rejected() {
@@ -308,7 +308,7 @@ fn trace_counterexample_gap_accept_rejected() {
     assert_eq!(b.ledger_state(), before);
 }
 
-/// 1.8 `EpochContiguous` — advance with an unfilled window is refused.
+/// 1.8 `EpochContiguous`, advance with an unfilled window is refused.
 #[test]
 fn trace_counterexample_advance_with_gap_rejected() {
     let (mut a, _b) = pair(4, 3);
@@ -344,7 +344,7 @@ fn trace_counterexample_forgery_rejected_and_burns_once() {
         Err(SessionError::Guard(GuardError::StaleEpoch { got: 9, .. }))
     ));
     assert_eq!(b.ledger_state(), before);
-    // Tampered payload — the guard passes, the MAC fails:
+    // Tampered payload, the guard passes, the MAC fails:
     let mut corrupted = wire.clone();
     let last = corrupted.len() - 1 - 16;
     corrupted[last] ^= 1;

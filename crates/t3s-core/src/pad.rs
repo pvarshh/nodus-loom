@@ -1,11 +1,11 @@
-//! Pad streams — monotone-offset consumption of delivered fresh entropy.
+//! Pad streams, monotone-offset consumption of delivered fresh entropy.
 //!
 //! This is DD-12 made into a type: there is no derivation, only *positional
 //! carving*. A [`PadStream`] owns a delivered pad and hands out bytes strictly
 //! in order; every byte handed out is erased from the internal buffer at the
 //! moment it is handed out (erase-after-consume, 09 §2 item 5), and every
 //! handed-out slice must be zeroized by its consumer before it drops
-//! ([`PadSlice::erase`] — `Drop` cannot do it: both endpoints of the
+//! ([`PadSlice::erase`], `Drop` cannot do it: both endpoints of the
 //! workspace move `bytes` into fresh streams).
 //!
 //! Invariants enforced here by construction, mirrored as property tests in
@@ -14,14 +14,14 @@
 //! * NO-REUSE (F-04 ii; TLC `NoPadReuse`, `NoCarveOverlap`): `next_offset`
 //!   only ever advances; a consumed offset can never be served again.
 //! * Prefix discipline (TLC `SendPrefix`, `AcceptPrefix`): consumption is a
-//!   prefix walk — no skip, no repeat. A short pad yields `None` (the
+//!   prefix walk, no skip, no repeat. A short pad yields `None` (the
 //!   halt-and-resync condition), never a wraparound.
 //!
 //! # Erasure honesty
 //!
 //! Zeroization here is software erasure via ordinary stores. The deployment
 //! premise is hardware-enforced erasure (tamper-evident memory, monotone
-//! hardware counters — 09 §2). The threat model treats erasure as an oracle
+//! hardware counters, 09 §2). The threat model treats erasure as an oracle
 //! (04 §6 R-08); nothing in this crate can strengthen or test that premise.
 #![allow(dead_code)]
 
@@ -49,7 +49,7 @@ impl fmt::Display for StreamId {
 ///
 /// Storage-side erasure happened at carve time (the stream zeroed its copy
 /// the moment these bytes were handed out). The handed-out copy stays usable
-/// until the consumer finishes with it — zeroing on drop here would destroy
+/// until the consumer finishes with it, zeroing on drop here would destroy
 /// exactly the material the consumer still needs. A dedicated zeroize-on-
 /// consume wrapper is a hardening item (IMPL-NOTES §3, core audit findings).
 ///
@@ -68,7 +68,7 @@ pub struct PadSlice {
 
 impl PadSlice {
     /// Overwrite the handed-out copy with zeros (software erasure; the
-    /// hardware-erasure premise is unchanged — see the crate erasure note).
+    /// hardware-erasure premise is unchanged, see the crate erasure note).
     pub fn erase(&mut self) {
         erase_bytes(&mut self.bytes);
     }
@@ -80,7 +80,7 @@ impl PadSlice {
 /// The trailing [`core::hint::black_box`] is load-bearing: without it the
 /// optimizer legally deletes the zeroing stores at every call site where
 /// the buffer is dead afterward (a stack temp about to go out of scope, a
-/// heap slice dropped right after) — the CT audit found exactly that in
+/// heap slice dropped right after), the CT audit found exactly that in
 /// the release binary of every such site (`SessionMac::sign`/`verify`,
 /// `SessionCarve::session_mac`, `PadStream::drop`). Passing the buffer
 /// through the opaque barrier makes the stores observable, and the
@@ -101,7 +101,7 @@ pub fn erase_bytes(buf: &mut [u8]) {
 /// unconsumed byte and is the value both ledgers track (09 §3's
 /// issuer/holder pointers).
 ///
-/// Dropping the stream erases everything still unconsumed — a destroyed or
+/// Dropping the stream erases everything still unconsumed, a destroyed or
 /// superseded stream (resync, epoch retirement, ledger write-off) leaves no
 /// pad material in freed heap. This is software erasure; the deployment
 /// premise stays hardware-enforced erasure (see the crate erasure note).
@@ -127,7 +127,7 @@ impl Drop for PadStream {
 
 impl PadStream {
     /// Take ownership of a delivered pad. Callers obtain pad bytes only from
-    /// an establishment span (`t3s-establish`) or a physics source — never by
+    /// an establishment span (`t3s-establish`) or a physics source, never by
     /// generation in-process (there is no KDF to "stretch" anything).
     pub fn new(id: StreamId, pad: Box<[u8]>) -> PadStream {
         PadStream {
@@ -142,7 +142,7 @@ impl PadStream {
         self.id
     }
 
-    /// Offset of the next unconsumed byte — monotone by construction.
+    /// Offset of the next unconsumed byte, monotone by construction.
     pub fn next_offset(&self) -> u64 {
         self.next
     }
@@ -159,7 +159,7 @@ impl PadStream {
     }
 
     /// Carve the next `len` bytes; copy them out and erase the source region.
-    /// Returns `None` when fewer than `len` bytes remain — the caller must
+    /// Returns `None` when fewer than `len` bytes remain, the caller must
     /// halt-and-resync (15 §4), and this crate will not silently skip.
     pub fn take(&mut self, len: usize) -> Option<PadSlice> {
         let start = self.next as usize;
@@ -182,11 +182,11 @@ impl PadStream {
     /// encryptor hot path), then erase those pad bytes. `None` on exhaustion.
     ///
     /// 128-bit chunks: the XOR path is three memory streams (pad read,
-    /// data read, data write) — the cost model of 29 §2's corrected kernel
+    /// data read, data write), the cost model of 29 §2's corrected kernel
     /// (~10 GB/s single core). Line-rate scaling is a bench concern
     /// (`benches/pad_throughput.rs`), not a semantic one. The chunked loop
     /// uses `chunks_exact` (no per-block bounds checks) and accesses are
-    /// strictly sequential — content-flat by construction (DD-22).
+    /// strictly sequential, content-flat by construction (DD-22).
     pub fn xor_into(&mut self, data: &mut [u8]) -> Option<()> {
         let start = self.next as usize;
         let len = data.len();
@@ -251,7 +251,7 @@ mod tests {
 
     /// The take contract the carve's key guard rests on: `Some` always
     /// carries EXACTLY `len` bytes (never fewer). `SessionCarve::session_mac`'s
-    /// short-key guard is unreachable because of this — the test pins the
+    /// short-key guard is unreachable because of this, the test pins the
     /// contract so a future `take` change cannot silently reopen the
     /// un-erased key-material path the erasure review closed.
     #[test]
@@ -298,7 +298,7 @@ mod tests {
 
     /// Erasure contract: every erase primitive leaves zeros. (That the
     /// stores survive optimization is pinned by the disassembly check in
-    /// docs/constant-time-audit.md — dead-store elimination, the defect
+    /// docs/constant-time-audit.md, dead-store elimination, the defect
     /// this file's black_box barrier fixes, is invisible to runtime tests
     /// by construction.)
     #[test]

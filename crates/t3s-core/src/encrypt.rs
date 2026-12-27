@@ -1,4 +1,4 @@
-//! The pad-streaming encryptor (09 §2) — line-rate XOR over a delivered pad
+//! The pad-streaming encryptor (09 §2), line-rate XOR over a delivered pad
 //! with monotone offset consumption.
 //!
 //! The whole "cipher" of t3s: ciphertext = plaintext ⊕ pad at the current
@@ -6,7 +6,7 @@
 //! pointer. Sequential consumption is simultaneously the forward-secrecy
 //! mechanism and the side-channel defense (DD-22): the index is a position,
 //! independent of content, so access patterns are content-flat by
-//! construction. Zero-reuse enforcement is structural — a consumed block
+//! construction. Zero-reuse enforcement is structural, a consumed block
 //! physically cannot be handed out again because it no longer exists in
 //! storage.
 use crate::pad::PadStream;
@@ -51,7 +51,7 @@ impl OtpCryptor {
         self.stream
     }
 
-    /// Burn `bytes` of allowance (resync: align forward, destroy the gap —
+    /// Burn `bytes` of allowance (resync: align forward, destroy the gap
     /// the burned pad is erased exactly as consumed pad is). The scratch
     /// sink that absorbs the XOR is zeroed afterwards: it would otherwise
     /// hold the burned pad bytes on the stack.
@@ -108,7 +108,7 @@ mod tests {
         a.seal(&mut x).expect("fits");
         assert!(
             a.seal(&mut x).is_none(),
-            "second seal has no pad left — reuse is structurally impossible"
+            "second seal has no pad left, reuse is structurally impossible"
         );
         // x now holds the ciphertext; the peer's identical pad opens it.
         let mut y = x;

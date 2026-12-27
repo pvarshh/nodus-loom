@@ -13,7 +13,7 @@
 name = "t3s-cli"
 version.workspace = true
 edition.workspace = true
-description = "t3s-endpoint and t3s-kdc binaries — the localhost end-to-end demo"
+description = "t3s-endpoint and t3s-kdc binaries, the localhost end-to-end demo"
 license-file = "../../LICENSE"
 repository.workspace = true
 
