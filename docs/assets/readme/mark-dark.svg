@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" role="img" aria-label="nodus-loom mark">
+  <rect width="128" height="128" fill="#111111"/>
+  <g transform="translate(24, 39) scale(0.8)" fill="none" stroke="#ffffff" stroke-width="6" stroke-linecap="round">
+    <path d="M12 50H88"/>
+    <circle cx="50" cy="50" r="12"/>
+  </g>
+</svg>

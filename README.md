@@ -23,17 +23,18 @@ sharing. Nothing computational, by construction.
 > [LICENSE](LICENSE) ("Additional terms… Artificial Intelligence Systems"),
 > plus the crawler bars in [robots.txt](robots.txt) and [ai.txt](ai.txt).
 
-[![CI](https://github.com/pvarshh/nodus-loom/actions/workflows/ci.yml/badge.svg)](https://github.com/pvarshh/nodus-loom/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-212%20passing-2ea44f)](docs/benchmarks.md)
-[![license](https://img.shields.io/badge/license-Apache--2.0%20%2B%20AI%20rider-4c7bd9)](LICENSE)
-[![no AI training](https://img.shields.io/badge/AI%20training-prohibited-d93f3f)](LICENSE)
-[![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)](.github/workflows/ci.yml)
+[![CI](https://img.shields.io/github/check-runs/pvarshh/nodus-loom/main?style=flat-square&label=CI&color=111111)](https://github.com/pvarshh/nodus-loom/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-214%20passing-111111?style=flat-square)](docs/benchmarks.md)
+[![license](https://img.shields.io/badge/license-Apache--2.0%20%2B%20AI%20rider-111111?style=flat-square)](LICENSE)
+[![no AI training](https://img.shields.io/badge/AI%20training-prohibited-111111?style=flat-square)](LICENSE)
+[![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-111111?style=flat-square)](.github/workflows/ci.yml)
 
 [What is nodus-loom?](#what-is-nodus-loom) · [Why tape trust?](#why-tape-trust) ·
-[Who is it for?](#who-is-it-for) · [Highlights](#-highlights) ·
+[Who is it for?](#who-is-it-for) · [Highlights](#highlights) ·
 [Quickstart](#quickstart) · [Architecture](#architecture) ·
 [Benchmarks](#benchmarks) · [Verification](#verification) ·
-[Security](#security) · [Limitations](#limitations) · [License](#license)
+[Research paper](#research-paper) · [Security](#security) ·
+[Limitations](#limitations) · [License](#license)
 
 ## What is nodus-loom?
 
@@ -91,7 +92,7 @@ measured comparison against the deployed TLS baseline.
   [docs/implementation-spec.md](docs/implementation-spec.md) and mirrored by
   exhaustive model checks.
 
-## 🚀 Highlights
+## Highlights
 
 - **No key ever concentrated.** Federated split delivery: each KDC ships only
   `sᵢ ⊕ tapeᵢ`, so no KDC ever holds K. Secrecy holds against any n−1
@@ -107,7 +108,7 @@ measured comparison against the deployed TLS baseline.
   conservation identity after **every** mutation and poison on violation;
   destruction certificates chain custody; the supersession lifecycle burns
   rather than spends. Supply cost stated: **1:1 pad-to-payload**.
-- **The whole path is verified, and it is all ours.** 212 tests green;
+- **The whole path is verified, and it is all ours.** 214 tests green;
   Lean-proved WC-MAC bounds; TLA+ machines with one TLC-verified at
   **1.22 M states**; ProVerif Dolev-Yao models **all-true** plus two
   expected-violation diagnostics; a **1.07 B-execution** fuzz leg on the
@@ -119,7 +120,7 @@ measured comparison against the deployed TLS baseline.
 git clone https://github.com/pvarshh/nodus-loom
 cd nodus-loom
 cargo build --workspace
-cargo test --workspace            # 212 tests, all crates
+cargo test --workspace            # 214 tests, all crates
 
 cargo bench -p t3s-benches --bench pad_throughput   # + mac_rate, handshake,
                                                     #   compare_e2e, mls_fanout
@@ -195,7 +196,7 @@ and raw logs: [docs/benchmark-comparison.md](docs/benchmark-comparison.md),
 | Stack | Throughput |
 |---|---|
 | Go TLS 1.3 AES-128-GCM | 833 MiB/s |
-| t3s wire v0 (OTP + WC-MAC, real record path over TCP) | **31.2-36.9 MB/s** (MAC-bound) |
+| t3s wire v0 (OTP + WC-MAC, real record path over TCP) | **16.7 MB/s** at 1500 B frames; **31.2-36.9 MB/s** at 64 KiB-class (MAC-bound) |
 | t3s pad-XOR alone (`OtpCryptor`) | **15.7-24.3 GiB/s**, at parity or faster than hardware AES-GCM |
 
 **Group fan-out (1000 members, in-process protocol cost):**
@@ -210,17 +211,21 @@ and raw logs: [docs/benchmark-comparison.md](docs/benchmark-comparison.md),
 payloads. t3s wins above.
 
 The honest headline: **t3s is not faster than TLS at the record level.** The
-bulk path is authenticator-bound (the unconditional WC-MAC) at ~25× below
-AES-NI-backed TLS. What t3s removes is the assumption stack: no KDF, no key
-agreement, no PKI, no hardness assumptions on the record path, and the
-encryptor itself is at parity or faster than hardware AES-GCM. Where each
-stack wins is stated, not massaged.
+bulk path is authenticator-bound at ~25× below AES-NI-backed TLS, and the
+comparison prices exactly where the time goes: the unconditional WC-MAC (its
+sign rate measures 133-149 MiB/s raw, raised to a measured 1.5-1.9× by the
+per-session shifted-multiples fold in
+[benches/compare/RESULTS.md](benches/compare/RESULTS.md) §6), two MAC passes
+per 64 KiB round trip, and the pad XOR itself at AES-NI parity. TLS does its
+authentication inside hardware AES-GCM; that is the structural gap, stated
+rather than massaged. What t3s removes is the assumption stack: no KDF, no key
+agreement, no PKI, no hardness assumptions on the record path.
 
 ## Verification
 
 | Layer | Artifact | Status |
 |---|---|---|
-| Unit, property, and invariant tests | `cargo test --workspace` (CI runs it on macOS + Linux) | **212/212** |
+| Unit, property, and invariant tests | `cargo test --workspace` (CI runs it on macOS + Linux) | **214/214** |
 | WC-MAC bounds (forgery ≤ 2⁻¹²⁸, one-time) | Lean, `proofs/it-primitives` (companion research corpus); pinned by regression tests in `crates/t3s-core` | proved |
 | State machines: guards, epochs, resync | TLA+, `proofs/tla-protocol` (companion research corpus): 6 machines, incl. `PadTapeRatchet` TLC-verified at 1.22 M states and `ResyncConverges` liveness; the invariants are mirrored by exhaustive model-check tests in this repo | verified |
 | Message-level adversary (Dolev-Yao) | ProVerif 2.05, [docs/symbolic](docs/symbolic): 5 models (ring, federated split delivery, resync, 1/3 + 2/3 corruption), **all queries true**, plus 2 expected-violation diagnostics confirmed | run |
@@ -234,6 +239,15 @@ the Rust code itself. What is proven, what is tested, and what is
 institutional (independent review, long fuzzing campaigns, operational
 tooling) is stated claim-by-claim in
 [docs/deployment-readiness.md](docs/deployment-readiness.md).
+
+## Research paper
+
+The written record ships compiled: [the paper](docs/paper/t3s-paper.pdf)
+(22 pp, abstract in [docs/paper/](docs/paper/)) and [the formal report](docs/paper/t3s-formal-verification.pdf)
+(61 pp: the mathematics of the verification stack, every theorem indexed to
+its machine artifact), plus the six evaluation and design figures in
+[docs/paper/figures/](docs/paper/figures/). The AI-training restriction
+above applies to these documents in full.
 
 ## Security
 
@@ -265,7 +279,7 @@ the authenticated path is the FINISH exchange.
 - **Deleted by design, not pending:** no KDF, no bignum arithmetic, no
   ASN.1/X.509 parser, no signatures, no key-agreement code. If your threat
   model needs those, this is not your transport.
-- **Maturity:** a tested reference implementation. 212 tests, formal artifacts
+- **Maturity:** a tested reference implementation. 214 tests, formal artifacts
   over the mathematics and models, one fuzz campaign. No external audit, no
   deployment tooling. Read
   [docs/deployment-readiness.md](docs/deployment-readiness.md) before

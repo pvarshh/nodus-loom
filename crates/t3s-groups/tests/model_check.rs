@@ -16,7 +16,7 @@
 //!    the burn, not by omitting the action.
 //! 3. **Both diagnostics, replayed as expected violations** on the real
 //!    port via the `#[doc(hidden)]` diagnostic switches:
-//!    `GroupEpochsDiagPrepBridge.cfg` (naive bridge ⟹ HeldWithinMembership
+//!    `GroupEpochsDiagPrepBridge` config (naive bridge ⟹ HeldWithinMembership
 //!    violated) and `GroupEpochsDiagPermissiveCompose.cfg` (no composition
 //!    floor ⟹ NoPostRemovalReads violated). The mirror proves the guards
 //!    are load-bearing: remove one and the violation TLC found appears.
@@ -51,7 +51,7 @@ fn exhaustive_model_check_with_corrected_prep_still_holds() {
 
 #[test]
 fn diag_prep_bridge_replays_the_tlc_violation() {
-    // GroupEpochsDiagPrepBridge.cfg: naive prep-across-change design, exit
+    // GroupEpochsDiagPrepBridge config: naive prep-across-change design, exit
     // 12, HeldWithinMembership violated on the trace prep → remove. The
     // mirror must find a reachable state where a member holds an epoch at
     // or after their removal epoch.

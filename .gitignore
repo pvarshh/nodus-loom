@@ -3,3 +3,6 @@
 # Scratch and machine-local artifacts stay out of the repo:
 *.swp
 .DS_Store
+
+# cargo-fuzz build dir (its own workspace)
+fuzz/target/

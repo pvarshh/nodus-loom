@@ -19,8 +19,8 @@ Lean-proved affine/poly WC-MAC family over GF(2^128), positional carving,
 double-entry ledgers with a runtime conservation identity, the
 TLC-mirrored session guards, Yamamoto/direct ramp + IDA, and the
 GroupEpochs state machine with an exhaustive model-check mirror, plus
-two demos and a criterion bench suite. **212 `#[test]` functions pass
-212/212** (counted from source and verified
+two demos and a criterion bench suite. **214 `#[test]` functions pass
+214/214** (counted from source and verified
 in a clean private-target-dir run; shared-target-dir run counts are unreliable
 while other clones build concurrently: libtest binary names collide across
 clones); `cargo build --workspace --all-targets` is zero-warnings; both

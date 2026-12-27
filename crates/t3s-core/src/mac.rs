@@ -81,7 +81,7 @@ impl AffineKey {
 
     /// Sign a multi-block message by evaluating its blocks as a polynomial
     /// AT the secret key element `a`, then masking by `b` (see
-    /// [`poly_at_key`]). n = 1 is the affine family exactly (forgery ≤ 1/q);
+    /// `poly_at_key`). n = 1 is the affine family exactly (forgery ≤ 1/q);
     /// n blocks carry the `polyFamily_substitution_ratio` bound ≤ n/q.
     pub fn sign_folded(&self, blocks: &[FieldElem], pad: Tag) -> Tag {
         let masked = poly_at_key(self.a, blocks).xor(self.b);
@@ -195,8 +195,8 @@ pub fn fold_bytes_at_key(k: FieldElem, acc: FieldElem, data: &[u8]) -> FieldElem
 /// blocks are folded in place. `header` must be 16-byte aligned in length
 /// (the wire v0 header is exactly 34 bytes, so callers pass the 32-byte
 /// static prefix and the 2-byte length together as `header`; see
-/// [`poly_tag_from_parts`] for the fused form). Semantics match
-/// [`message_blocks`] followed by [`poly_at_key`] bit for bit: the length
+/// `poly_tag_eval` for the fused form). Semantics match
+/// [`message_blocks`] followed by `poly_at_key` bit for bit: the length
 /// block covers the payload length, then the payload blocks (zero-padded).
 pub fn poly_tag_bytes(k: FieldElem, header: &[u8], payload: &[u8], pad: Tag) -> Tag {
     let masked = poly_tag_eval(k, header, payload).xor(FieldElem::from_be_bytes(&pad.0));
@@ -211,7 +211,7 @@ pub fn poly_verify_bytes(k: FieldElem, header: &[u8], payload: &[u8], pad: Tag, 
 /// The fold value for [`poly_tag_bytes`]: the length block over
 /// `header.len() + payload.len()` FIRST (big-endian u64 in the low bytes),
 /// then the zero-padded blocks of `header` and of `payload`, all folded at
-/// `k`. This is bit-for-bit [`message_blocks`] followed by [`poly_at_key`]
+/// `k`. This is bit-for-bit [`message_blocks`] followed by `poly_at_key`
 /// over `header ‖ payload` — no allocation, no copies.
 pub fn poly_tag_eval(k: FieldElem, header: &[u8], payload: &[u8]) -> FieldElem {
     fold_parts_with(&|x| x.mul(k), header, payload)
@@ -220,7 +220,7 @@ pub fn poly_tag_eval(k: FieldElem, header: &[u8], payload: &[u8]) -> FieldElem {
 /// Horner fold over pre-built blocks through a caller-supplied multiply
 /// operation (the reference path passes `|x| x.mul(k)`; hot paths pass a
 /// [`crate::field::FieldMulTable`] closure). Bit-identical to
-/// [`poly_at_key`] for the reference operation.
+/// `poly_at_key` for the reference operation.
 pub fn fold_blocks_with<F: Fn(FieldElem) -> FieldElem>(op: &F, blocks: &[FieldElem]) -> FieldElem {
     let mut acc = FieldElem::ZERO;
     for b in blocks {

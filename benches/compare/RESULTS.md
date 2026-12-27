@@ -185,3 +185,30 @@ t3s-groups' epoch-delivery-open).
    `benches/compare/run-all.sh` on this device, nothing estimated, nothing
    carried over from other sessions except where explicitly marked
    "(prior wave …)" for comparison context.
+## 6. The 2026-12-27 table-multiplier pass
+
+A measured hot-path pass changed the fold engine (per-session
+shifted-multiples tables, bit-identical to the reference multiply and
+differential-tested) and removed the transport's per-frame block-vector
+allocations. Wire format, tag placement, and the Lean-proved construction
+are unchanged. Same-machine, same-session before/after:
+
+| Metric | before | after | delta |
+|---|---|---|---|
+| poly-sign-1500B (WC-MAC sign, 1500 B frame) | 21.6-23.7 µs | 11.7-14.3 µs | 1.5-1.9x faster |
+| poly-sign-8192B | 98.8-110.3 µs | 59.7-77.0 µs | 1.4-1.7x faster |
+| poly-sign-64B | 930-954 ns | 906-1047 ns | ~parity (build cost dominates) |
+| pad-XOR 64 KiB-16 MiB | unchanged | unchanged | XOR path untouched (reverted after measurement) |
+| bulk record path (64 KiB-class) | MAC-bound; unchanged in-band | unchanged | the fold stays serial in wall-clock terms; the 1.5-1.9x MAC sign rate does not lift the end-to-end echo because the echo pays sign AND verify per frame plus link costs |
+
+Method: paired criterion runs on the same device in one session (before =
+parent commit, after = the multiplier pass), each phase on an idle box.
+The end-to-end bulk rate is unchanged in-band; the remaining gap decomposes
+to the fold's serial wall clock, which a hardware carry-less multiply path
+(aarch64 `pmull` / x86_64 `pclmulqdq`) would attack directly. That path is
+blocked here: the crate carries `#![forbid(unsafe_code)]` and the intrinsics
+require `unsafe`. The analysis and the candidate design are recorded for
+the follow-on performance pass. `gf2128-mul` itself is unchanged
+(~180-260 ns; the per-op multiply the tables replace is what got cheaper:
+the flat table pass runs the loop's mask-select without the reduction
+chain).
