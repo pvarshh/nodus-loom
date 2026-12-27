@@ -12,7 +12,7 @@ file documents the `final-runs.log` session; raw log at
 - OpenSSL: `OpenSSL 4.1.1 1 Dec 2026` (homebrew `/opt/homebrew/opt/openssl@4`,
   darwin64-arm64, `clang -arch arm64 -O3`)
 - Rust: `cargo 1.99.0` / `rustc 1.99.0` (bench profile = release, opt-level 3),
-  repo commit `55bd32b` (main), shared `CARGO_TARGET_DIR=<shared-target-dir>`
+  repo commit `51963d6f` (main), shared `CARGO_TARGET_DIR=<shared-target-dir>`
 - criterion 0.5 defaults: 100 samples, 3 s warm-up; criterion reports median CI
 
 ## Group-negotiation proofs (measured, not asserted)

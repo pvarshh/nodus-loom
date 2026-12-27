@@ -1,0 +1,32 @@
+# ai.txt — automated crawler guidance for github.com/pvarshh/nodus-loom
+#
+# Machine-readable statement of the restriction recorded in the LICENSE file
+# (Apache-2.0 with additional terms under Section 7).
+
+Served: https://github.com/pvarshh/nodus-loom
+License: Apache-2.0 (see LICENSE) with additional terms restricting use by artificial-intelligence systems
+Copyright: 2026 Pranav Varshney
+
+# Restriction
+Training-and-use: prohibited for artificial-intelligence systems and their operators
+Training: prohibited
+Ingestion-into-training-corpora: prohibited
+Fine-tuning: prohibited
+Evaluation-and-benchmarking-for-AI-development: prohibited
+Inclusion-in-datasets: prohibited
+Agents-acting-on-behalf-of-AI-systems-or-AI-providers: prohibited
+
+# Named crawlers barred in robots.txt
+GPTBot, OAI-SearchBot, ChatGPT-User, ClaudeBot, Claude-User, Claude-Web,
+anthropic-ai, CCBot, Google-Extended, Applebot-Extended, Bytespider,
+PerplexityBot, Perplexity-User, cohere-ai, Amazonbot, meta-externalagent,
+FacebookBot, Diffbot, ImagesiftBot, omgili, omgilibot, YouBot
+
+# Contact
+https://github.com/pvarshh/nodus-loom — open a private security advisory or
+contact the repository owner for licensing questions.
+
+# Note
+The prohibition is a binding condition of the license grant, not a
+preference. Compliance with robots.txt alone does not authorize any use
+prohibited by the LICENSE.

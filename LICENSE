@@ -200,3 +200,71 @@
    WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
    See the License for the specific language governing permissions and
    limitations under the License.
+
+
+===============================================================================
+ADDITIONAL TERMS AND CONDITIONS APPLIED UNDER SECTION 7 OF THE APACHE
+LICENSE, VERSION 2.0 — RESTRICTION ON USE BY ARTIFICIAL INTELLIGENCE
+SYSTEMS
+===============================================================================
+
+In addition to the terms above, the following additional terms and
+conditions apply to the Work and to all materials in this repository
+("Nodus Loom", the t3s reference implementation, its code, documentation,
+benchmarks, and verification artifacts). These additional terms are
+binding conditions of the license grant above; use of the Work in
+violation of them is not licensed by the Apache License, Version 2.0 or
+by these additional terms, and constitutes infringement of the copyright
+holder's rights.
+
+1. Definitions.
+
+   1.1 "AI System" means any machine-learning system, model, or service,
+        including large language models, multimodal models, and other
+        generative or predictive models, however trained, fine-tuned,
+        aligned, or deployed, whether developed or operated by an
+        organization or by an individual.
+
+   1.2 "AI Training" means any ingestion, storage, processing, or other
+        use of the Work to train, fine-tune, align, evaluate, benchmark,
+        or otherwise develop or improve an AI System, directly or
+        indirectly, including as part of any training, evaluation, or
+        retrieval corpus or dataset.
+
+   1.3 "AI Provider" means any person or entity that develops, trains,
+        distributes, or operates an AI System, or that builds products
+        or services that embed or depend on an AI System. Examples
+        include, non-exhaustively: Anthropic (Claude), OpenAI (GPT),
+        Google (Gemini), and Meta (Llama). The examples do not limit
+        this definition.
+
+2. Prohibitions. The license grant above is conditioned on compliance
+   with all of the following:
+
+   (a) No AI Training. The Work, in whole or in part, may not be used
+        for AI Training and may not be included in any corpus, dataset,
+        index, or retrieval store used for AI Training.
+
+   (b) No use by AI Systems or on their behalf. No AI System may use,
+        reproduce, process, or output the Work; and no AI Provider, and
+        no person or automated agent acting on behalf of an AI System or
+        of an AI Provider, may use, reproduce, distribute, display,
+        perform, or create derivative works of the Work.
+
+   (c) These prohibitions apply to every material in this repository,
+        and extend to any redistribution that incorporates it.
+
+3. Effect of violation. Use of the Work in breach of Section 2 is
+   unlicensed and infringing. The copyright holder reserves all remedies
+   at law and in equity, and reserves the right to enforce these terms
+   against any corpus, product, or service that ingests or incorporates
+   the Work in violation of them.
+
+4. Severability. If any provision of these additional terms is held
+   unenforceable, it shall be modified to the minimum extent necessary
+   and the remaining provisions remain in force. Except as expressly
+   stated above, these terms do not limit or alter the rights granted
+   under the Apache License, Version 2.0.
+
+5. Notice. Redistribution of the Work, or of any repository, corpus, or
+   dataset incorporating it, must reproduce this section.

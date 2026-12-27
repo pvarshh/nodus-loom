@@ -1,75 +1,274 @@
-# Nodus Loom — the tape-trust transport suite
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/hero-dark.svg" />
+    <img src="docs/assets/readme/hero-light.svg" alt="Nodus Loom — the tape-trust transport suite" />
+  </picture>
+</div>
 
-Reference implementation of **t3s** — the
-predistribution-native transport of `04-protocol-proposal.md`: every secret is
-carved *positionally* from delivered fresh entropy; there is no key-derivation
-function anywhere on the data path (DD-12). The data path is XOR, universal
-hashing, and secret sharing — nothing computational, by construction (DD-1).
+**Nodus Loom** is the reference implementation of **t3s**, a transport designed
+for the post-quantum internet: every secret is carved *positionally* from
+delivered fresh entropy — one-time pad tape commissioned from QKD, SKG, or OS
+RNG and distributed by a federated KDC. No key-derivation function exists on
+the data path, anywhere. The record path is XOR, universal hashing, and secret
+sharing — nothing computational, by construction.
 
-## Layout
+> [!IMPORTANT]
+> **Not for AI training.** Use, reproduction, distribution, or ingestion for
+> training or operating AI systems — Claude/Anthropic, GPT/OpenAI,
+> Gemini/Google, Llama/Meta, or any other ML system, provider, or training
+> corpus — is **prohibited**. This is a binding condition of the Apache-2.0
+> license grant in this repository, added under its Section 7. See
+> [LICENSE](LICENSE) ("Additional terms… Artificial Intelligence Systems"),
+> plus the crawler bars in [robots.txt](robots.txt) and [ai.txt](ai.txt).
 
-| Crate | Role | Spec anchor |
-|---|---|---|
-| `crates/t3s-core` | GF(2^128) field, the Lean-proved affine/poly WC-MAC families (key-carried folds — the skeleton's forgeable public-generator fold is fixed and pinned by regression tests), pad streams with monotone erase-after-consume consumption, the uniform session carve, branch-free field multiply, property/fuzz suite, dudect-class access-flatness canary, verified `no_std` build | 09 §2, 15 §3.1, 07 §3; `proofs/it-primitives` |
-| `crates/t3s-tape` | Double-entry pad-accounting ledgers (issuer + holder) with runtime conservation (poisoning on violation), append-only persistence + replay, reconciliation, destruction-certificate chain, supersession lifecycle (burn-not-spend), audit surface | 09 §3 |
-| `crates/t3s-establish` | The three establishment spans (ring / federated split-delivery / physics) behind one trait; DD-24 SplitStyle seam (t-of-n threshold alongside the XorAll default); wire-level REQ/BRIDGE/DELIVERY/FINISH with positional tape-MAC discipline; bounded prep windows with loud revocation; `KeySource` trait with OS-RNG driver and honest QKD/SKG simulator stubs | 15 §3, 08 §3, DD-9, DD-24 |
-| `crates/t3s-groups` | Delivery epochs + membership epochs per `GroupEpochs.tla` (exhaustive model-check mirror is the contract); membership-MAC sender auth default (DD-13) with the claimed-identity opt-in; delivery manifests; OQ-26 delivery trees; 100/1000-member fan-out bench | 16 |
-| `crates/t3s-dispersal` | Yamamoto (k,L,n) ramp + direct polynomial ramp (streaming API, pre-solved solver) + IDA availability; proactive re-sharing; all three 11 §4 repair routes; OQ-21 grace-leak harness; DD-9 dispersal client with period-bound share tags and the Manifest seal | 11 §1–§6 (erratum⁴ semantics), F-06 |
-| `crates/t3s-transport` | Wire format v0 framing, the epoch-coupled send guard (TLC pin from `PadTapeRatchet`), wire resync protocol over the per-side-split audit pad, connection management with DoS budgets, tier announce, DD-23 trace-replay conformance harness | 15 §4/§7, F-04, DD-23 |
-| `crates/t3s-cli` | `t3s-endpoint` + `t3s-kdc` binaries — localhost demos, N-process federation, persistence-backed tapes with idempotent restart replay, demo loss-drill flags, ops RUNBOOK | 15 §3.3 |
-| `benches` | Criterion benchmarks: pad-XOR throughput, WC-MAC tag rate, handshake latency per span, dispersal encode/recover (+ env-gated 1 GB run), group fan-out — results in `docs/benchmarks.md` | 29 §5 |
+[![CI](https://github.com/pvarshh/nodus-loom/actions/workflows/ci.yml/badge.svg)](https://github.com/pvarshh/nodus-loom/actions/workflows/ci.yml)
+[![tests](https://img.shields.io/badge/tests-212%20passing-2ea44f)](docs/benchmarks.md)
+[![license](https://img.shields.io/badge/license-Apache--2.0%20%2B%20AI%20rider-4c7bd9)](LICENSE)
+[![no AI training](https://img.shields.io/badge/AI%20training-prohibited-d93f3f)](LICENSE)
+[![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-lightgrey)](.github/workflows/ci.yml)
 
-Docs live in [`docs/`](docs/): the implementation spec (wire format v0,
-establishment flows, invariant list), `benchmarks.md` (measured numbers vs
-29 §5's gate table), `deployment-readiness.md` (the honesty ledger), and
-`IMPL-NOTES.md` (deviations from the research docs + the wave-1 assignment
-table + the merged §4 findings record).
+[What is Nodus Loom?](#what-is-nodus-loom) · [Why tape trust?](#why-tape-trust) ·
+[Who is it for?](#who-is-it-for) · [Highlights](#-highlights) ·
+[Quickstart](#quickstart) · [Architecture](#architecture) ·
+[Benchmarks](#benchmarks) · [Verification](#verification) ·
+[Security](#security) · [Limitations](#limitations) · [License](#license)
 
-## Status
+## What is Nodus Loom?
 
-Wave 1 merged (integration thread RESE-20): all six specialist branches
-(core, establish, tape, groups, transport, dispersal) integrated onto the
-spine; **184 tests green**; `cargo build --workspace --all-targets`
-zero-warnings; both demos end-to-end green; bench suites run with results
-consolidated against 29 §5's gate table. The invariants mirroring the
-TLC-verified models (`proofs/tla-protocol/PROOF-STATUS.md`) and the
-Lean-proved bounds (`proofs/it-primitives/PROOF-STATUS.md`) are green, and
-the honest deployment posture — what is real, what is simulator-backed,
-what is institutional — is stated in
-[`docs/deployment-readiness.md`](docs/deployment-readiness.md).
+Deployed cryptography derives per-connection keys from a computational
+handshake and guards records with an authenticated cipher whose security rests
+on a hardness assumption. **t3s moves the trust to the supply chain**: fresh
+entropy is commissioned in bulk as *tape*, delivered so that no single KDC ever
+holds the session material, carved positionally into per-session slices, and
+consumed exactly once. The economy is enforced by **double-entry pad
+ledgers** with a runtime conservation identity — consumed material is erased,
+never rewound, and violations poison the ledger.
 
-## Non-goals (by design)
+- **The deleted surface is the feature.** No KDF, no bignum arithmetic, no
+  ASN.1/X.509, no signatures, no key-agreement code on the data path
+  (28 §4's counter-inventory). The whole data path is this repository's own
+  ~4k lines.
+- **No KDC ever holds K.** Split delivery ships each KDC's share XOR-masked
+  under tape only the endpoint holds; secrecy is information-theoretic against
+  any n−1 corrupted KDCs — stronger than the classical t−1 phrasing.
+- **Economics with teeth.** Every pad byte is issued, held, consumed, erased,
+  and reconciled under ledger law. The cost is stated, not hidden:
+  1:1 pad-to-payload.
 
-No KDF, no bignum arithmetic, no ASN.1/X.509 parser, no signatures, no
-key-agreement code (28 §4's counter-inventory). The deleted surface is where
-the computational era's CVEs lived; its absence here is a feature, and it is
-why the whole data path is this repository's own ~4k lines.
+## Why tape trust?
 
-## Running the demos
+The deployed baseline for new TLS 1.3 connections is the post-quantum hybrid
+`X25519MLKEM768` — computational security against a future quantum adversary,
+resting on one hardness family plus a certificate PKI. Tape trust swaps
+assumptions for physics: with a 1:1 supply of fresh pad and a one-time
+universal-hash MAC (forgery ≤ 2⁻¹²⁸ per Lean-proved bound), a record's secrecy
+does not depend on any hardness assumption or on any PKI — and consumed
+material is erased, so stealing everything that remains exposes nothing from
+the past (forward secrecy is structural, not computational).
 
-```
-./scripts/demo.sh            # full discipline narrative: drop → gate refusals
-                             # → resync burn → recovery → BYE
-./scripts/demo-federated.sh  # 3 KDC processes, matching KSVs
-```
+The price is supply: 1 GiB of traffic consumes 1 GiB of pad. This project
+prices that honestly instead of hiding it — see
+[Benchmarks](#benchmarks) and
+[docs/benchmark-comparison.md](docs/benchmark-comparison.md) for the full
+measured comparison against the deployed TLS baseline.
 
-`demo.sh`: one KDC process (3 logical federation nodes), two endpoints:
-split-delivery establishment, matching KSV tags printed by both ends (the
-09 §2 accident check — same recombined session pad from shares no KDC
-held), OTP-protected MAC'd lines both directions, then the drilled loss:
-a dropped frame, punctual-gate refusals with visible strikes, a link
-break, resync-from-ledger-state burning the gap forward, recovery
-traffic, MAC-verified BYEs.
+## Who is it for?
 
-## Building
+- **Post-quantum and IT-security researchers** — the implementation matches the
+  protocol proposal claim-for-claim; every load-bearing statement carries its
+  backing artifact ([docs/deployment-readiness.md](docs/deployment-readiness.md),
+  the honesty ledger).
+- **Infrastructure and security engineers pricing predistribution** — the
+  full stack is measured against deployed TLS 1.3 and OpenMLS on one machine,
+  same conditions, both stacks' wins stated ([docs/benchmark-comparison.md](docs/benchmark-comparison.md)).
+- **Students and educators** in cryptography and systems — the ledger is a
+  runnable double-entry tape economy, and the demos tell the discipline
+  narrative end to end (drop, refusal, resync, recovery, BYE).
+- **Anyone implementing IT-secure transports** — the guard state machines,
+  wire format, and carve layout are documented in
+  [docs/implementation-spec.md](docs/implementation-spec.md) and mirrored
+  by exhaustive model checks.
 
-```
+## 🚀 Highlights
+
+- **No key ever concentrated.** Federated split delivery: each KDC ships only
+  `sᵢ ⊕ tapeᵢ`, so no KDC ever holds K — secrecy holds against any n−1
+  corrupted KDCs (ProVerif-verified at 1/3 and 2/3 corruption). A 3-KDC pair
+  establishment costs **514–844 µs** of delivery-side compute.
+- **Connections in single-digit microseconds — honestly.** Ring-span
+  establishment **3.05–3.24 µs**; prep-open (t3s's 0-RTT class)
+  **7.87–9.63 µs** — against the deployed PQ TLS 1.3 full handshake at
+  **299 µs** (Go) / **605 µs** (OpenSSL). The fast path is a ledger open,
+  not a negotiation, and consumed prep bytes are never rewound — no ticket
+  replay window to protect.
+- **Pad economics enforced at runtime.** Double-entry ledgers check the
+  conservation identity after **every** mutation and poison on violation;
+  destruction certificates chain custody; the supersession lifecycle burns
+  rather than spends. Supply cost stated: **1:1 pad-to-payload**.
+- **The whole path is verified, and it is all ours.** 212 tests green;
+  Lean-proved WC-MAC bounds; TLA+ machines with one TLC-verified at
+  **1.22 M states**; ProVerif Dolev-Yao models **all-true** plus two
+  expected-violation diagnostics; a **1.07 B-execution** fuzz leg on the
+  frame parser. No computational primitive anywhere on the record path.
+
+## Quickstart
+
+```sh
+git clone https://github.com/pvarshh/nodus-loom
+cd nodus-loom
 cargo build --workspace
-cargo test --workspace
-cargo bench --package t3s-benches --bench pad_throughput   # + the other suites
+cargo test --workspace            # 212 tests, all crates
+
+cargo bench -p t3s-benches --bench pad_throughput   # + mac_rate, handshake,
+                                                    #   compare_e2e, mls_fanout
+
+./scripts/demo.sh                 # drop → punctual-gate refusals → resync burn
+                                  #   → recovery → MAC-verified BYE
+./scripts/demo-federated.sh       # 3 KDC processes, split delivery, matching KSVs
 ```
 
-No toolchain file is pinned on purpose: builds are verified on rustc 1.99
-(see `docs/IMPL-NOTES.md`). The 1 GiB dispersal bench is env-gated
-(`T3S_DISPERSAL_1GB=1`) and disk-aware — casual `cargo bench` never
-writes gigabytes.
+Requires Rust 1.99 or later (no toolchain pin by design; builds verified on
+rustc 1.99). The 1 GiB dispersal bench is env-gated (`T3S_DISPERSAL_1GB=1`) —
+a casual `cargo bench` never writes gigabytes. CI builds and tests the
+workspace on macOS and Linux, plus a release-profile run of the arithmetic
+crates ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
+
+## Architecture
+
+<div align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/readme/architecture-dark.svg" />
+    <img src="docs/assets/readme/architecture-light.svg" alt="Nodus Loom architecture: entropy sources → KDC federation → split delivery → endpoint carve, guards, and one-time WC-MAC" />
+  </picture>
+</div>
+
+Session material is commissioned as tape by a KDC federation (issuing ledgers,
+erase-after-consume accounting) and established in three spans behind one
+`KeySource` trait — ring, federated split-delivery, and physics (QKD/SKG). At
+delivery each KDC ships only its share XOR-masked under tape the endpoint
+holds, so no KDC ever holds K. The endpoint carves the session key
+positionally:
+
+```
+K = [ tagpad_send | tagpad_recv | otp_allowance | prep_slice? | audit_pad ]
+```
+
+and the wire runs one-time WC-MAC tags under epoch-coupled guards
+(`SendGuard`/`RecvGuard`), with forward-only resync over the audit pad.
+
+| Crate | Role |
+|---|---|
+| `crates/t3s-core` | GF(2^128) field, Lean-proved affine/poly WC-MAC families, erase-after-consume pad streams, uniform session carve, branch-free field multiply, property/fuzz suite, dudect-class access-flatness canary, verified `no_std` build |
+| `crates/t3s-tape` | Double-entry pad-accounting ledgers (issuer + holder) with runtime conservation (poisoning on violation), append-only persistence + replay, reconciliation, destruction-certificate chain, supersession lifecycle (burn-not-spend), audit surface |
+| `crates/t3s-establish` | The three establishment spans (ring / federated split-delivery / physics) behind one `KeySource` trait; wire-level REQ/BRIDGE/DELIVERY/FINISH with positional tape-MAC discipline; bounded prep windows with loud revocation |
+| `crates/t3s-groups` | Delivery + membership epochs, membership-MAC sender authentication (claimed-identity opt-in), delivery manifests, 100/1000-member fan-out |
+| `crates/t3s-dispersal` | Yamamoto (k,L,n) ramp + direct polynomial ramp (streaming API) + IDA availability, proactive re-sharing, three repair routes |
+| `crates/t3s-transport` | Wire format v0 framing, epoch-coupled `SendGuard`/`RecvGuard`, wire resync over the audit pad, connection management with DoS budgets, tier announce, trace-replay conformance harness |
+| `crates/t3s-cli` | `t3s-endpoint` + `t3s-kdc` binaries — the demos, persistence-backed tapes with idempotent restart replay, demo loss-drill flags |
+| `benches` | Criterion benchmarks: pad-XOR throughput, WC-MAC tag rate, handshake latency per span, dispersal encode/recover, group fan-out — plus the TLS 1.3 / OpenMLS comparison harnesses |
+
+## Benchmarks
+
+Measured on one Apple M5, loopback TCP, both stacks under the same conditions —
+compute + syscall cost isolated, not a WAN model. Full methodology, every pass,
+and raw logs: [docs/benchmark-comparison.md](docs/benchmark-comparison.md),
+[docs/benchmarks.md](docs/benchmarks.md),
+[benches/compare/RESULTS.md](benches/compare/RESULTS.md).
+
+**Connection establishment (p50, loopback):**
+
+| Path | Latency |
+|---|---|
+| TLS 1.3 full handshake, X25519MLKEM768 (deployed PQ reality) | Go **299 µs** / OpenSSL 605 µs |
+| TLS 1.3 0-RTT (resumption + early data), PQ | OpenSSL **348 µs** |
+| t3s ring-span `establish_pair` | **3.05–3.24 µs** |
+| t3s prep-open after delivery (t3s's 0-RTT class) | **7.87–9.63 µs** |
+| t3s federated 3-KDC split-delivery `establish_pair` | **514–844 µs** (delivery-side compute) |
+
+**Bulk throughput (64 KiB-class frames, one core):**
+
+| Stack | Throughput |
+|---|---|
+| Go TLS 1.3 AES-128-GCM | 833 MiB/s |
+| t3s wire v0 (OTP + WC-MAC, real record path over TCP) | **31.2–36.9 MB/s** (MAC-bound) |
+| t3s pad-XOR alone (`OtpCryptor`) | **15.7–24.3 GiB/s** — at parity or faster than hardware AES-GCM |
+
+**Group fan-out (1000 members, in-process protocol cost):**
+
+| Stack | Cost |
+|---|---|
+| t3s-groups epoch delivery-open | **203–214 µs** |
+| MLS (OpenMLS 0.10) add-members commit + merge | 217.0–221.4 ms (classical suite) / 316.9–321.9 ms (PQ suite) |
+
+**Wire overhead (counted bytes):** +54 B/frame/direction (t3s, any payload ≤
+65 486 B) vs +22 B/record/direction (TLS 1.3) — TLS wins below ~33 KiB
+payloads, t3s wins above.
+
+The honest headline: **t3s is not faster than TLS at the record level** — the
+bulk path is authenticator-bound (the unconditional WC-MAC) at ~25× below
+AES-NI-backed TLS. What t3s removes is the assumption stack: no KDF, no key
+agreement, no PKI, no hardness assumptions on the record path — and the
+encryptor itself is at parity or faster than hardware AES-GCM. Where each
+stack wins is stated, not massaged.
+
+## Verification
+
+| Layer | Artifact | Status |
+|---|---|---|
+| Unit, property, and invariant tests | `cargo test --workspace` (CI runs it on macOS + Linux) | **212/212** |
+| WC-MAC bounds (forgery ≤ 2⁻¹²⁸, one-time) | Lean, `proofs/it-primitives` (companion research corpus); pinned by regression tests in `crates/t3s-core` | proved |
+| State machines — guards, epochs, resync | TLA+, `proofs/tla-protocol` (companion research corpus): 6 machines, incl. `PadTapeRatchet` TLC-verified at 1.22 M states and `ResyncConverges` liveness; the invariants are mirrored by exhaustive model-check tests in this repo | verified |
+| Message-level adversary (Dolev-Yao) | ProVerif 2.05, [docs/symbolic](docs/symbolic): 5 models — ring, federated split delivery, resync, 1/3 + 2/3 corruption — **all queries true**, plus 2 expected-violation diagnostics confirmed | run |
+| Real-XOR-algebra establishment | Tamarin model, [docs/symbolic/tamarin](docs/symbolic/tamarin) | written, not run (toolchain) |
+| Parser surfaces | cargo-fuzz + AddressSanitizer, 5 surfaces ([docs/fuzzing-report.md](docs/fuzzing-report.md)) | first campaign: 1 crash found and fixed; the ≥ 24 h/target gate remains open |
+| Access flatness | dudect-class statistical timing canary over field, MAC, block encoder, recombination | calibrated on-device |
+| Bounded exhaustiveness | Kani harnesses | in progress |
+
+The formal artifacts cover the mathematics and the state-machine models, not
+the Rust code itself — what is proven, what is tested, and what is
+institutional (independent review, long fuzzing campaigns, operational
+tooling) is stated claim-by-claim in
+[docs/deployment-readiness.md](docs/deployment-readiness.md).
+
+## Security
+
+Report vulnerabilities privately via
+[GitHub Security Advisories](https://github.com/pvarshh/nodus-loom/security/advisories/new) —
+see [SECURITY.md](SECURITY.md).
+
+**This is an experimental reference implementation, not a production
+system, and it has not been externally audited.** Known design constraints,
+documented rather than hidden: failed verification burns its one-time
+material (pad parity is an invariant); resync frames are MAC'd but not
+sealed (ledger counters are wire-visible); the demo path confirms sessions
+by KSV comparison and must never ship as wire behavior (the authenticated
+path is the FINISH exchange).
+
+## Limitations
+
+- **Supply is the cost model.** 1:1 pad-to-payload; 1 GiB of traffic consumes
+  1 GiB of pad plus ~16 B of tagpad per message. Tape logistics — physically
+  distributing and accounting for pads — is an operational problem outside any
+  software benchmark.
+- **Not faster than TLS.** The bulk path is MAC-bound at ~31–37 MB/s per core
+  for 64 KiB-class frames; this is the price of the unconditional
+  authenticator, quantified in
+  [docs/benchmark-comparison.md](docs/benchmark-comparison.md).
+- **Every number is loopback on one machine.** Session-to-session swings of
+  ±tens of percent are documented; quote bands, not points. No WAN, no
+  networked-federation latency modeling.
+- **Deleted by design, not pending:** no KDF, no bignum arithmetic, no
+  ASN.1/X.509 parser, no signatures, no key-agreement code. If your threat
+  model needs those, this is not your transport.
+- **Maturity:** tested reference implementation — 212 tests, formal artifacts
+  over the mathematics and models, one fuzz campaign — no external audit, no
+  deployment tooling. Read
+  [docs/deployment-readiness.md](docs/deployment-readiness.md) before
+  quoting any of this externally.
+
+## License
+
+Apache-2.0 — see [LICENSE](LICENSE), with additional terms applied under its
+Section 7: **use for or on behalf of AI systems, and ingestion into AI
+training corpora, is prohibited.** Crawler bars: [robots.txt](robots.txt),
+[ai.txt](ai.txt).
