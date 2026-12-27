@@ -5,6 +5,61 @@ layers per the RESE-26 lesson (replay accounting, ledger state machines,
 establishment guards) rather than only framing parsers. This report
 accumulates live results as batches land.
 
+---
+
+## RESE-40 continuation — the gate at full width (Mac mini, 2026-12-27)
+
+RESE-31 handed the gate to the mini at batch-07/09 (batch-09 was killed at
+its start line when the laptop stood down). RESE-40 continues the same
+campaign on a dedicated device, at full width.
+
+- Branch `impl/fuzz24-mini` = merge of `impl/fuzz24` @ `2d4cbfa` (the
+  semantic targets, corpus, and RESE-31's three fixes) with current main
+  @ `55bd32b` (the review wave: impl/review-crypto, review-systems,
+  review-spec, compare, publish + integration) — merge commit `2a4ece89`,
+  then the harness port `18f96eb7`. Workspace build + full test suite green
+  post-merge (counts below).
+- **Harness port required by the merge:** `establish_schedule`'s
+  `wire_finish` adapted to D-8's full-tuple FINISH — `make_finish` /
+  `finish_encode` / `check_finish` now take `&FinishIdentity`
+  (requester ‖ peer ‖ direction; wire 56 → 72 B). The oracle extended to
+  pin D-8's identity half on top of F-2's label half: a proof must fail
+  under a wrong peer, a wrong requester, and direction confusion
+  (Send-signed / Recv-verified), each on a fresh verifier carve. The
+  ledger and pad targets needed no changes (their APIs were untouched).
+- Device: Mac mini (M5 Pro, 15 cores, 24 GB), dedicated to this gate plus
+  the Kani sibling (RESE-41). Toolchain: cargo-fuzz 0.13.2 + nightly
+  rustc 1.103.0-nightly (installed fresh on the mini, ~1 GB). PRIVATE
+  `CARGO_TARGET_DIR=~/.capy/work/t3s/target-fuzz24-mini` (the shared-dir
+  contamination rule from RESE-34's lesson — the Kani sibling builds in
+  parallel on this machine).
+- **Batch shape (full-width change, stated honestly):** libFuzzer FORK
+  mode — `-fork=8 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1
+  -timeout=60 -rss_limit_mb=2048 -detect_leaks=0 -max_len=2048/4096`
+  (per target as before), debug-assertions ON via cargo-fuzz, LSan off
+  (macOS pairing, unchanged). Fork mode instead of RESE-31's `-jobs`
+  shape so a crash records its artifact and the gate keeps running to its
+  time budget; corpora merge automatically between fork rounds. One
+  target at a time; batches of ~6 h chained to ~24 h wall across targets
+  (8 of 15 cores, headroom for the sibling). Runner:
+  `.runs/run_batch_mini.sh` (kept uncommitted, mirroring RESE-31's
+  runner convention).
+- Corpus at continuation start: ledger_replay 2,152 units ·
+  pad_lifecycle 5,653 · establish_schedule 4,298 (RESE-31's uncommitted
+  batch-08/09 output folded in: +237 establish, +563 pad — committed with
+  the port, `18f96eb7`).
+- Disk: mini data volume 231 GiB free at start; df at every batch
+  boundary; anything over 5 GB gets flagged per the standing rule.
+- Smoke runs before the first batch: ledger_replay 60 s clean (fork=2,
+  ~1.0 K exec/s, cov 1,502 — the corpus kept every edge), pad_lifecycle
+  60 s clean (~2.0 K exec/s), establish_schedule 75 s clean after the
+  port (~200 exec/s — the deep schedule machine, as on the laptop).
+
+## Batch log (mini continuation)
+
+| Batch | Target | Wall | Result |
+|---|---|---|---|
+
 - Branch `impl/fuzz24`, from main `b2ed0ed`
   (194/194 green at clone). Clone: `~/.capy/work/t3s/fuzz24`.
 - Toolchain: cargo-fuzz 0.13.2, nightly rustc 1.103.0-nightly
