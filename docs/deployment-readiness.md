@@ -289,8 +289,9 @@ repository may soften any row of that table.
    (the DD-23 harness doubles as the reviewer's checklist); a
    supply-chain review of the three external deps (`getrandom`,
    `criterion`, and the test-harness set) against the DD-1 data-path
-   rule. **Status 2026-12-25: IN FLIGHT** (the independent adversarial
-   independent adversarial review threads; this document is one of the
+rule. **Status 2026-12-25: IN FLIGHT** (the independent adversarial
+   review waves; their findings are folded into
+   [docs/reviews.md](reviews.md), and this document is one of the
    artifacts they read).
 4. **Institutional build-out (parallel, not optional):** draft the
    ceremony scripts (two-person control, custody handoff, destruction
