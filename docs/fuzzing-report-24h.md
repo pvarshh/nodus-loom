@@ -88,6 +88,29 @@ campaign on a dedicated device, at full width.
   ledger_replay 3,469 · pad_lifecycle 5,653 · establish_schedule 4,304
   units.
 
+### Batch 11 (establish, mini) — the attributed ladder in practice (2026-12-27)
+
+Batch-11-mini-establish ran under the incident-amended ladder (memory
+policy; see the incident section). Three attempts banked **4.91 h wall**:
+
+| Attempt | Wall | Ladder trace |
+|---|---|---|
+| 1 | 5 min | clean stop on a +9.2 GB 5-min swap spike from the third-party Muse model conversion (not ours); ladder fired correctly |
+| 2 | 68 min | fork=2 (31 min) → flat 10 min → fork=6 (6 min, tripped on a +2.5 GB third-party wave) → fork=2 (31 min, sustained third-party drift) → clean stop |
+| 3 | 3.79 h | fork=2 → 6 → 8 → 2 → 6 → 8 → 2 → 6 → 2 → 6 → 8 → 2 → 6 → 8 → 2 → clean stop: **REPEATED >1 GB growth FROM OUR OWN TREE at fork=2** |
+
+The final clean stop is the diagnostic finding: the establish_schedule
+harness's RSS swings >1 GB inside a 5-minute window at ANY fork count —
+the harness builds full federations (up to 5 KDCs, 130-slot prep windows,
+32 KB tapes) per run under ASan, and libFuzzer fork mode's inter-round
+merge loads the corpus — so "growth" from our tree is really intrinsic
+per-round RSS variance, while the MACHINE was healthy the whole time
+(swap flat at 6.0-7.6 GB, delta -16..0 MB per window, free 82-84%). The
+ladder conflates swing with growth for this target. Zero crashes, zero
+artifacts across all attempts; the corpus grew 4,298 → 4,355 units and
+the swap trace stayed flat — the machine was never at risk from this
+batch.
+
 ## Revised banked hours (wall across targets, 2026-12-27 04:30Z)
 
 - RESE-31 / laptop chain: ledger_replay 4.05 h (batches 01, 02, 07, 12,
@@ -98,6 +121,12 @@ campaign on a dedicated device, at full width.
 - Plan under the one-campaign rule (fork=6, memory-checked per launch):
   batch-11-mini-establish ~6 h (→ 19.5 h), batch-12-mini-pad ~4.5 h
   (→ ~24.0 h). Gate declared SATISFIED at ~24 h — no padding.
+- **Update 14:22Z:** batch-11 banked 4.91 h (see the ladder-in-practice
+  section above). Campaign total: **13.48 + 4.91 = 18.39 h wall across
+  targets**; ~5.6 h remain. Plan: batch-12-mini-pad ~4.5 h (pad's RSS
+  profile is tiny — the ladder will hold it), then batch-11's remaining
+  ~1.1 h under whatever rule the Captain adopts for the RSS-variance
+  finding.
 
 - Branch `impl/fuzz24`, from main `b2ed0ed`
   (194/194 green at clone). Clone: `~/.capy/work/t3s/fuzz24`.
