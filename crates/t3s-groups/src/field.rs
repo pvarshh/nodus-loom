@@ -1,17 +1,17 @@
-//! GF(2^128)  - the group crate's private mirror of `t3s-core::field`.
+//! GF(2^128), the group crate's private mirror of `t3s-core::field`.
 //!
 //! The duplication is deliberate and documented: this crate is manifest-locked
-//! dependency-free (IMPL-NOTES §2  - the specialist waves never edit
+//! dependency-free (IMPL-NOTES §2, the specialist waves never edit
 //! manifests), while the membership-MAC runtime still needs the same
 //! strongly-universal affine family the Lean cluster proved
 //! (`ItPrimitives.AffineMac`, forgery ≤ 1/q = 2^-128). The representation is
 //! bit-for-bit identical to `t3s-core`: polynomial-basis `u128`, irreducible
 //! polynomial `x^128 + x^7 + x^2 + x + 1` (reduction constant `0x87` on a
 //! left-shift overflow), big-endian byte order, Horner fold AT THE SECRET
-//! KEY ELEMENT ([`fold_at_key`]  - the Lean `polyFamily` form, every block
+//! KEY ELEMENT ([`fold_at_key`], the Lean `polyFamily` form, every block
 //! carrying a factor of the key). A group tag computed here verifies under
 //! `t3s-core`'s `AffineKey::sign_folded` given identical key and pad bytes,
-//! and vice versa  - the delivery layer can swap in `t3s-core`'s primitives
+//! and vice versa, the delivery layer can swap in `t3s-core`'s primitives
 //! behind [`crate::GroupChannel`]'s seams without changing a single tag
 //! byte. (An earlier draft folded at the fixed public generator `x`, the
 //! construction RESE-14 removed from `t3s-core`: probability-1 substitution
@@ -36,7 +36,7 @@ impl Field2_128 {
     pub const ZERO: Field2_128 = Field2_128(0);
     pub const ONE: Field2_128 = Field2_128(1);
 
-    /// `x^7 + x^2 + x + 1`  - the low half of the irreducible polynomial.
+    /// `x^7 + x^2 + x + 1`, the low half of the irreducible polynomial.
     pub const REDUCE_LOW: u128 = 0x87;
 
     /// Field addition (= subtraction): XOR.
@@ -48,7 +48,7 @@ impl Field2_128 {
     ///
     /// The 128-iteration mask-selected shift-and-add loop (access-flat: no
     /// secret-dependent branches, no secret-indexed memory access, an
-    /// identical instruction sequence for every operand pair  - the
+    /// identical instruction sequence for every operand pair, the
     /// mask-selected rewrite of the original branched loop, bit-identical
     /// and pinned by the differential reference test below). This mirror is
     /// INTENTIONALLY dependency-free (this crate is the port of the
@@ -70,7 +70,7 @@ impl Field2_128 {
 }
 
 /// The 128-iteration mask-selected shift-and-add loop: the mask-selected
-/// rewrite of the original branched loop (bit-identical  - the differential
+/// rewrite of the original branched loop (bit-identical, the differential
 /// reference test below pins equality). Access-flat by construction: the
 /// running product stays fully reduced, no 256-bit intermediate, and the
 /// executed instruction sequence is identical for every operand pair.
@@ -93,14 +93,14 @@ fn mul_shift_add(a: u128, b: u128) -> u128 {
 ///
 /// Block layout (fixed, so the encoding is unambiguous and injective):
 /// * block 0: payload length, big-endian u64 in the low 8 bytes (the same
-///   length-prefix rule `t3s_core::mac::message_blocks` uses  - zero-padding
+///   length-prefix rule `t3s_core::mac::message_blocks` uses, zero-padding
 ///   alone would be ambiguous);
-/// * block 1: epoch (big-endian u64) ‖ counter (big-endian u64)  - binds the
+/// * block 1: epoch (big-endian u64) ‖ counter (big-endian u64), binds the
 ///   tag to the delivery epoch and the sender's positional slot;
 /// * block 2: sender `MemberId` (4 bytes) zero-padded;
 /// * blocks 3…: payload in zero-padded 16-byte chunks.
 ///
-/// The blocks are folded AT THE SECRET KEY ELEMENT by [`fold_at_key`]  - the
+/// The blocks are folded AT THE SECRET KEY ELEMENT by [`fold_at_key`], the
 /// exact `ItPrimitives.PolyMac.polyFamily` Horner form `acc = (acc ⊕ m_i)·k`:
 /// every block carries a factor of the key, the difference polynomial has
 /// degree ≤ n, and the substitution forgery bound is ≤ n/q.
@@ -124,7 +124,7 @@ pub fn message_blocks(epoch: u64, from: MemberId, counter: u64, payload: &[u8]) 
     blocks
 }
 
-/// Evaluate the message blocks as a polynomial AT the secret key element  - 
+/// Evaluate the message blocks as a polynomial AT the secret key element,
 /// the exact Lean `polyFamily n r m = ∑_i m_i·r^(n−i)` (Horner adds each
 /// block and THEN multiplies by the key, so every block carries a factor of
 /// the key and the difference polynomial has degree ≤ n: ≤ n keys satisfy
@@ -134,17 +134,17 @@ pub fn message_blocks(epoch: u64, from: MemberId, counter: u64, payload: &[u8]) 
 /// point (`acc = acc·x ⊕ m` at the generator `x = 2`) is an unkeyed
 /// compression: flipping bit 0 of block n−2 and bit 1 of block n−1 changes
 /// the fold by `1·x ⊕ 2·1 = 2 ⊕ 2 = 0`, so the observed tag verifies for the
-/// substituted payload with probability 1  - the exact defect class RESE-14
+/// substituted payload with probability 1, the exact defect class RESE-14
 /// removed from `t3s-core` (`blocks_fold`), which this crate's first draft
 /// inherited. The regression tests in `mac.rs` and `attribution.rs` pin the
 /// attack to `verify == false`.
 ///
-/// # Evaluation order (4-way chunked fold  - mirrors `t3s-core::mac`)
+/// # Evaluation order (4-way chunked fold, mirrors `t3s-core::mac`)
 ///
 /// For ≥ 16 blocks the sum is evaluated as four contiguous sub-folds with
 /// power weights: `fold([0,n)) = ⊕_c fold([s_c,e_c))·k^{n−e_c}`, exactly
 /// (Horner over a contiguous range is `∑ m_i·k^{e−i}`; the weights re-enter
-/// the remaining powers). Evaluation order only  - the tag is bit-identical
+/// the remaining powers). Evaluation order only, the tag is bit-identical
 /// to the sequential fold (pinned by `fold_chunked_equals_sequential`
 /// below), so the Lean forgery bounds apply verbatim.
 pub fn fold_at_key(key: Field2_128, blocks: &[Field2_128]) -> Field2_128 {
@@ -241,7 +241,7 @@ mod tests {
 
     #[test]
     fn generator_satisfies_x128_reduction() {
-        // x = 0b10. x^128 must reduce to x^7 + x^2 + x + 1 = 0x87  - the same
+        // x = 0b10. x^128 must reduce to x^7 + x^2 + x + 1 = 0x87, the same
         // check `t3s-core`'s field tests run, pinning bit-compatibility.
         let x = Field2_128(2);
         let mut acc = Field2_128::ONE;
@@ -249,7 +249,10 @@ mod tests {
             acc = acc.mul(x);
         }
         assert_eq!(acc, Field2_128(Field2_128::REDUCE_LOW));
-        assert_eq!(Field2_128(1u128 << 127).mul(x), Field2_128(Field2_128::REDUCE_LOW));
+        assert_eq!(
+            Field2_128(1u128 << 127).mul(x),
+            Field2_128(Field2_128::REDUCE_LOW)
+        );
     }
 
     #[test]
@@ -279,7 +282,7 @@ mod tests {
 
     /// The mathematical definition of the multiply: the plain branched
     /// shift-and-XOR form the production `mul` previously shipped. The
-    /// PMULL/mask-selected rewrite may not change a single result  - this is
+    /// PMULL/mask-selected rewrite may not change a single result, this is
     /// the same differential pin `t3s-core::field` carries, keeping the two
     /// mirrors byte-compatible.
     fn mul_reference(a: u128, b: u128) -> u128 {
@@ -315,7 +318,7 @@ mod tests {
     }
 
     /// The chunked `fold_at_key` must be bit-identical to the sequential
-    /// Horner fold  - evaluation order only, so the Lean forgery bounds (the
+    /// Horner fold, evaluation order only, so the Lean forgery bounds (the
     /// sum's value) apply verbatim. Pinned over the small sequential shapes,
     /// the 16-boundary, and random mid-size shapes (mirrors
     /// `t3s-core`'s `poly_fold_chunked_equals_sequential_over_shapes`).
@@ -335,7 +338,11 @@ mod tests {
             for &m in &blocks {
                 acc = acc.xor(m).mul(key);
             }
-            assert_eq!(fold_at_key(key, &blocks), acc, "chunked fold diverged at n={n}");
+            assert_eq!(
+                fold_at_key(key, &blocks),
+                acc,
+                "chunked fold diverged at n={n}"
+            );
         }
     }
 
@@ -367,6 +374,10 @@ mod tests {
         let n = blocks.len();
         blocks[n - 2].0 ^= 1;
         blocks[n - 1].0 ^= 2;
-        assert_ne!(fold_at_key(key, &blocks), tag_ref, "keyed fold must not collapse the collision pair");
+        assert_ne!(
+            fold_at_key(key, &blocks),
+            tag_ref,
+            "keyed fold must not collapse the collision pair"
+        );
     }
 }

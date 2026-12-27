@@ -1,9 +1,9 @@
-//! Wegman-Carter MAC over GF(2^128)  - the exact families the Lean cluster
+//! Wegman-Carter MAC over GF(2^128), the exact families the Lean cluster
 //! proved (`proofs/it-primitives`, namespace `ItPrimitives`).
 //!
 //! Two instantiations, both one-time-keyed:
 //!
-//! * [`AffineKey`]  - single block: `tag = a·m ⊕ b ⊕ pad`, the exact
+//! * [`AffineKey`], single block: `tag = a·m ⊕ b ⊕ pad`, the exact
 //!   `ItPrimitives.AffineMac.affineFamily` (strongly universal,
 //!   `affineFamily_stronglyUniversal`; one-transcript substitution forgery
 //!   ≤ 1/q = 2^-128, `affineFamily_substitution`). Variable-length input is
@@ -11,7 +11,7 @@
 //!   blocks as a polynomial AT the secret key element `a` and masks by `b`:
 //!   n = 1 is the affine family exactly; n > 1 is `polyFamily` at `r = a`
 //!   with the `polyFamily_substitution_ratio` bound ≤ n/q.
-//! * [`PolyMac`]  - the deployed multi-block workhorse
+//! * [`PolyMac`], the deployed multi-block workhorse
 //!   (`ItPrimitives.PolyMac.polyFamily`): `tag = ⊕_i m_i·k^{n−i} ⊕ pad` with
 //!   a single field element key, every block carrying at least one factor of
 //!   the key (Horner multiplies AFTER adding each block). Substitution
@@ -29,7 +29,7 @@
 //! fold does not depend on the key, so an on-path attacker can pick a block
 //! pair `(Δ, Δ·x)` (e.g. flip bit 0 of block n−2 and bit 1 of block n−1)
 //! whose fold difference is 0, copy the observed tag, and the substituted
-//! record verifies with probability 1  - the fixed point made the fold an
+//! record verifies with probability 1, the fixed point made the fold an
 //! unkeyed, forgeable compression. Evaluating at the secret `a` (and, for
 //! [`PolyMac`], multiplying the last block by the key) restores the
 //! Lean-proved bounds; the regression tests below pin both attacks to
@@ -40,7 +40,7 @@
 //! [`SessionMac`] fuses the two so a caller physically cannot sign twice
 //! under the same pad. Hash keys `(a, b)` / `k` are per-session and MAY be
 //! reused across the session's messages for these SU families (Stinson 1994,
-//! 07 §3); the pads may not  - that is the whole security argument.
+//! 07 §3); the pads may not, that is the whole security argument.
 use crate::field::FieldElem;
 use crate::pad::{erase_bytes, PadStream};
 
@@ -63,9 +63,9 @@ pub enum Direction {
 ///
 /// For every pair of distinct messages `x ≠ x'` and every tag pair
 /// `(y, y')` exactly one key satisfies both equations
-/// (`affineFamily_key_unique`)  - the perfect SU₂ certificate. With a fresh
-/// uniform 128-bit pad per message, any adversary  - including one with
-/// practical P=NP algorithms  - forges with probability ≤ 2^-128.
+/// (`affineFamily_key_unique`), the perfect SU₂ certificate. With a fresh
+/// uniform 128-bit pad per message, any adversary, including one with
+/// practical P=NP algorithms, forges with probability ≤ 2^-128.
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct AffineKey {
     pub a: FieldElem,
@@ -93,7 +93,7 @@ impl AffineKey {
         ct_eq(&self.sign_folded(blocks, pad).0, &tag.0)
     }
 
-    /// Constant-time verification. Consumes nothing  - pad consumption is the
+    /// Constant-time verification. Consumes nothing, pad consumption is the
     /// [`SessionMac`]'s job.
     pub fn verify(&self, message: FieldElem, pad: Tag, tag: &Tag) -> bool {
         ct_eq(&self.sign(message, pad).0, &tag.0)
@@ -109,12 +109,12 @@ impl AffineKey {
 /// extension and Poly1305-style clamping are NOT formalized and are out of
 /// scope for this crate.
 ///
-/// The Horner form is multiply-LAST  - `acc = (acc ⊕ m_i)·k`  - matching the
+/// The Horner form is multiply-LAST, `acc = (acc ⊕ m_i)·k`, matching the
 /// Lean definition `polyFamily n r m = ∑_i m_i·r^(n−i)`: every block carries
 /// at least one factor of the key, the difference polynomial has degree ≤ n,
 /// and the ≤ n-key bound holds for n = 1 too. (Add-after-multiply leaves the
 /// last block key-free, which degenerates the single-block case to a
-/// probability-1 tag-flip forgery  - the regression test below pins it.)
+/// probability-1 tag-flip forgery, the regression test below pins it.)
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct PolyMac {
     pub k: FieldElem,
@@ -122,7 +122,7 @@ pub struct PolyMac {
 
 impl PolyMac {
     /// Horner form `acc = (acc ⊕ m_i)·k` over the blocks, then mask by the
-    /// one-time pad  - exactly `polyFamily`: the tag polynomial has degree n
+    /// one-time pad, exactly `polyFamily`: the tag polynomial has degree n
     /// in the key, ≤ n keys satisfy any forgery equation.
     pub fn sign(&self, blocks: &[FieldElem], pad: Tag) -> Tag {
         let masked = poly_at_key(self.k, blocks).xor(FieldElem::from_be_bytes(&pad.0));
@@ -169,7 +169,7 @@ pub fn ct_eq(a: &[u8], b: &[u8]) -> bool {
 ///
 /// `sign` consumes the next 16 pad bytes of the session's tagpad and erases
 /// them behind the pointer (erase-after-consume); `verify` consumes the
-/// matching slice on the verifier's side. Tagpad exhaustion returns `None`  - 
+/// matching slice on the verifier's side. Tagpad exhaustion returns `None`,
 /// the halt-and-resync condition (15 §4), never a reuse. The zero-reuse
 /// property (NO-REUSE, F-04 ii) is enforced here by the pad stream's monotone
 /// index and re-asserted by property tests in `t3s-transport`.
@@ -181,7 +181,11 @@ pub struct SessionMac {
 
 impl SessionMac {
     pub fn new(key: AffineKey, tagpad: PadStream, direction: Direction) -> Self {
-        SessionMac { key, tagpad, direction }
+        SessionMac {
+            key,
+            tagpad,
+            direction,
+        }
     }
 
     /// The session hash key (public within the session; it is possession,
@@ -216,16 +220,16 @@ impl SessionMac {
 
     /// The tag `fold_message` would sign with: the message encoding of the
     /// concatenated parts (length block ‖ zero-padded chunks) evaluated AT
-    /// the secret fold point `a`, masked by `b` and the pad  - exactly
+    /// the secret fold point `a`, masked by `b` and the pad, exactly
     /// [`AffineKey::sign_folded`]'s structure over the virtual blocks.
     fn tag_for_parts(&self, parts: &[&[u8]], pad: Tag) -> Tag {
         let masked = fold_message(self.key.a, parts).xor(self.key.b);
         Tag(masked.xor(FieldElem::from_be_bytes(&pad.0)).to_be_bytes())
     }
 
-    /// Sign the message encoding of `parts`  - the same tag [`Self::sign`]
+    /// Sign the message encoding of `parts`, the same tag [`Self::sign`]
     /// produces for `message_blocks(&concat(parts))` (pinned by the
-    /// lockstep-pad equivalence test)  - with the next one-time pad slice,
+    /// lockstep-pad equivalence test), with the next one-time pad slice,
     /// without materializing the concatenation or a block vector. This is
     /// the zero-copy framing path: a transport folds over its own wire
     /// regions (header buffer ‖ payload slice). Pad semantics identical:
@@ -241,7 +245,7 @@ impl SessionMac {
     }
 
     /// Verify the message encoding of `parts` against `tag` with the next
-    /// one-time pad slice  - the zero-copy twin of [`Self::verify`]. Same
+    /// one-time pad slice, the zero-copy twin of [`Self::verify`]. Same
     /// consumption discipline: on `Some(false)` the pad is still consumed
     /// (a failed tag burns the slice exactly as a successful one does).
     pub fn verify_message(&mut self, parts: &[&[u8]], tag: &Tag) -> Option<bool> {
@@ -256,7 +260,7 @@ impl SessionMac {
 
     /// Verify with the next one-time pad slice. `None` = tagpad exhausted.
     /// On `Some(false)` the pad is still consumed: a failed tag burns the
-    /// slice exactly as a successful one does  - acceptance state must never
+    /// slice exactly as a successful one does, acceptance state must never
     /// depend on whether an attacker made us verify (replay discipline,
     /// F-04 iii). The pad copy is erased exactly as in [`SessionMac::sign`].
     pub fn verify(&mut self, blocks: &[FieldElem], tag: &Tag) -> Option<bool> {
@@ -270,13 +274,13 @@ impl SessionMac {
     }
 
     /// Burn `bytes` of pad (resync: the gap is aligned forward and the pad
-    /// is destroyed, never re-served  - 15 §4's halt-and-resync). The burned
+    /// is destroyed, never re-served, 15 §4's halt-and-resync). The burned
     /// bytes are erased exactly as consumed ones are.
     ///
     /// The slice must be erased BEFORE it drops: `PadSlice` has no `Drop`
     /// (its bytes are legitimately moved into fresh streams elsewhere), so a
     /// bare `take(bytes).map(|_| ())` left every burned slice in freed heap
-    /// un-zeroed  - reachable on every real resync with a gap (the erasure
+    /// un-zeroed, reachable on every real resync with a gap (the erasure
     /// review found this sibling of the sign/verify CT findings).
     pub fn burn(&mut self, bytes: usize) -> Option<()> {
         self.tagpad.take(bytes).map(|mut slice| {
@@ -289,8 +293,8 @@ impl SessionMac {
     /// [`crate::carve::SessionCarve::session_mac`] moves the direction's
     /// whole remaining tagpad into the `SessionMac` it returns (the carve is
     /// left holding an empty placeholder). A caller that signs a few proofs
-    /// and then needs the carve to keep working  - `mutual_finish` returning
-    /// sessions the transport can open  - must hand the stream back before
+    /// and then needs the carve to keep working, `mutual_finish` returning
+    /// sessions the transport can open, must hand the stream back before
     /// dropping this value: dropping it erases everything left
     /// (`PadStream::drop`), which is exactly what stranded the
     /// `establish_pair` carves (review-crypto finding).
@@ -299,12 +303,12 @@ impl SessionMac {
     }
 }
 
-/// Evaluate the blocks as a polynomial AT the key element `r`  - the exact
+/// Evaluate the blocks as a polynomial AT the key element `r`, the exact
 /// Lean `polyFamily n r m = ∑_i m_i·r^(n−i)`: Horner adds each block and THEN
 /// multiplies by `r`, so every block carries a factor of the key and the
 /// difference polynomial has degree ≤ n (≤ n keys satisfy any forgery
 /// equation; `polyFamily_difference_card`). The fold point is the SECRET key
-/// element  - a fixed public fold point would be an unkeyed compression with
+/// element, a fixed public fold point would be an unkeyed compression with
 /// algebraic, probability-1 block-pair forgeries (see the module header).
 ///
 /// # Evaluation order (4-way chunked fold)
@@ -316,15 +320,15 @@ impl SessionMac {
 /// fold([0,n)) = ⊕_c fold([s_c,e_c)) · r^{n−e_c}
 /// ```
 ///
-/// exactly  - Horner over a contiguous range [s,e) evaluates
+/// exactly, Horner over a contiguous range [s,e) evaluates
 /// `∑_{i∈[s,e)} m_i·r^{e−i}` (multiply-last semantics preserved: the range's
 /// last block still carries r¹), and multiplying by `r^{n−e_c}` re-enters
 /// the remaining powers. The four chains are independent, which breaks the
 /// serial multiply-latency chain four ways. This changes the EVALUATION
 /// ORDER ONLY: the tag is bit-identical to the sequential fold (pinned by
 /// `poly_fold_chunked_equals_sequential` in the property suite), so the
-/// Lean forgery bounds  - statements about the VALUE of `∑_i m_i·r^{n−i}`,
-/// i.e. about the difference polynomial's degree ≤ n  - apply to the chunked
+/// Lean forgery bounds, statements about the VALUE of `∑_i m_i·r^{n−i}`,
+/// i.e. about the difference polynomial's degree ≤ n, apply to the chunked
 /// evaluation verbatim. The weight exponents derive from the message
 /// length, which is public on the wire (the same public-metadata stance
 /// [`ct_eq`] takes), so the exponent loop is not a secret-dependent branch.
@@ -348,7 +352,7 @@ fn fold_range_virt(
 }
 
 /// The chunked evaluation applied to a virtual block source (the same
-/// 4-way contiguous-chunk structure `poly_at_key` uses  - evaluation order
+/// 4-way contiguous-chunk structure `poly_at_key` uses, evaluation order
 /// only; see that function's comment for the exactness argument).
 fn fold_chunks(key: FieldElem, n: usize, block: &impl Fn(usize) -> FieldElem) -> FieldElem {
     if n < 16 {
@@ -374,7 +378,7 @@ fn fold_chunks(key: FieldElem, n: usize, block: &impl Fn(usize) -> FieldElem) ->
 
 /// `key^exp` by square-and-multiply. `exp` is derived from the message
 /// length (public on the wire), so branching on its bits is not a
-/// secret-dependent branch  - the same public-metadata stance [`ct_eq`]
+/// secret-dependent branch, the same public-metadata stance [`ct_eq`]
 /// takes and the shape [`crate::field8::Gf8::inverse`] already uses.
 fn poly_pow(key: FieldElem, exp: usize) -> FieldElem {
     if exp == 0 {
@@ -393,10 +397,10 @@ fn poly_pow(key: FieldElem, exp: usize) -> FieldElem {
     result
 }
 
-/// Fold the message encoding of `parts`  - exactly the encoding
+/// Fold the message encoding of `parts`, exactly the encoding
 /// [`message_blocks`] produces for the concatenated parts (block 0 carries
 /// the total length big-endian in its low 8 bytes, then zero-padded 16-byte
-/// chunks)  - WITHOUT materializing the concatenation or the block vector:
+/// chunks), WITHOUT materializing the concatenation or the block vector:
 /// a 16-byte window lying fully inside one part loads straight from that
 /// part's memory, a window straddling a part boundary is assembled into one
 /// 16-byte stack buffer (at most one per boundary), and the final short
@@ -427,7 +431,11 @@ pub fn fold_message(key: FieldElem, parts: &[&[u8]]) -> FieldElem {
         let part = parts[pi - 1];
         let start = lo - ends[pi - 1];
         if hi <= ends[pi] && hi - lo == 16 {
-            FieldElem::from_be_bytes(part[start..start + 16].try_into().expect("full 16-byte window"))
+            FieldElem::from_be_bytes(
+                part[start..start + 16]
+                    .try_into()
+                    .expect("full 16-byte window"),
+            )
         } else {
             let mut blk = [0u8; 16];
             let mut written = 0;
@@ -452,13 +460,18 @@ mod tests {
     use crate::pad::{PadStream, StreamId};
 
     fn test_pad(len: usize, seed: u8) -> PadStream {
-        let bytes: alloc::vec::Vec<u8> = (0..len).map(|i| (i as u8).wrapping_mul(seed).wrapping_add(seed)).collect();
+        let bytes: alloc::vec::Vec<u8> = (0..len)
+            .map(|i| (i as u8).wrapping_mul(seed).wrapping_add(seed))
+            .collect();
         PadStream::new(StreamId([7; 16]), bytes.into())
     }
 
     #[test]
     fn affine_tag_is_deterministic_and_pad_sensitive() {
-        let key = AffineKey { a: FieldElem(0x1234), b: FieldElem(0x5678) };
+        let key = AffineKey {
+            a: FieldElem(0x1234),
+            b: FieldElem(0x5678),
+        };
         let m = FieldElem(0xdead_beef_u64 as u128);
         let pad = Tag([3u8; 16]);
         let t1 = key.sign(m, pad);
@@ -474,8 +487,14 @@ mod tests {
     #[test]
     fn affine_tag_is_message_and_key_sensitive() {
         let pad = Tag([0u8; 16]);
-        let k1 = AffineKey { a: FieldElem(1), b: FieldElem(0) }; // identity hash
-        let k2 = AffineKey { a: FieldElem(2), b: FieldElem(0) };
+        let k1 = AffineKey {
+            a: FieldElem(1),
+            b: FieldElem(0),
+        }; // identity hash
+        let k2 = AffineKey {
+            a: FieldElem(2),
+            b: FieldElem(0),
+        };
         let m1 = FieldElem(10);
         let m2 = FieldElem(11);
         assert_ne!(k1.sign(m1, pad), k1.sign(m2, pad));
@@ -484,7 +503,9 @@ mod tests {
 
     #[test]
     fn poly_mac_roundtrip_and_block_sensitivity() {
-        let mac = PolyMac { k: FieldElem(0xa5a5_5a5a_u64 as u128) };
+        let mac = PolyMac {
+            k: FieldElem(0xa5a5_5a5a_u64 as u128),
+        };
         let pad = Tag([9u8; 16]);
         let msg = b"hello t3s data path";
         let blocks = message_blocks(msg);
@@ -508,7 +529,10 @@ mod tests {
     #[test]
     fn session_mac_consumes_pad_monotonically_and_never_reuses() {
         let mut mac = SessionMac::new(
-            AffineKey { a: FieldElem(0xff), b: FieldElem(0) },
+            AffineKey {
+                a: FieldElem(0xff),
+                b: FieldElem(0),
+            },
             test_pad(64, 5),
             Direction::Send,
         );
@@ -521,16 +545,22 @@ mod tests {
         // Exhaust: 64-byte pad ⟹ 4 messages total.
         assert!(mac.sign(&blocks).is_some());
         assert!(mac.sign(&blocks).is_some());
-        assert!(mac.sign(&blocks).is_none(), "exhausted tagpad must refuse, not reuse");
+        assert!(
+            mac.sign(&blocks).is_none(),
+            "exhausted tagpad must refuse, not reuse"
+        );
     }
 
     /// n = 1 must be the EXACT affine family: `sign_folded(&[m]) == sign(m)`.
     /// (The first skeleton revision folded at the public generator, so the
-    /// single-block path ignored `a` entirely  - a probability-1 tag-flip
+    /// single-block path ignored `a` entirely, a probability-1 tag-flip
     /// forgery; this pins the Lean `affineFamily` identity.)
     #[test]
     fn folded_single_block_is_the_exact_affine_family() {
-        let key = AffineKey { a: FieldElem(0x1234_5678_9abc_def0_u64 as u128), b: FieldElem(42) };
+        let key = AffineKey {
+            a: FieldElem(0x1234_5678_9abc_def0_u64 as u128),
+            b: FieldElem(42),
+        };
         let m = FieldElem(0xdead_beef_cafe_f00d_u64 as u128);
         let pad = Tag([7u8; 16]);
         assert_eq!(key.sign_folded(&[m], pad), key.sign(m, pad));
@@ -539,12 +569,15 @@ mod tests {
 
     /// Wave-1 regression: the old fixed-public-point fold (`acc·x ⊕ m` at
     /// x = the generator) let an attacker flip bit 0 of block n−2's low byte
-    /// and bit 1 of block n−1's low byte  - fold difference `1·x² ⊕ 2·x = 4 ⊕ 4
-    /// = 0`  - and copy the observed tag; the substituted record verified with
+    /// and bit 1 of block n−1's low byte, fold difference `1·x² ⊕ 2·x = 4 ⊕ 4
+    /// = 0`, and copy the observed tag; the substituted record verified with
     /// probability 1. The key-carried fold must reject it deterministically.
     #[test]
     fn folded_multi_block_rejects_public_fold_collision_pair() {
-        let key = AffineKey { a: FieldElem(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef), b: FieldElem(0xfedc_ba98_7654_3210) };
+        let key = AffineKey {
+            a: FieldElem(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef),
+            b: FieldElem(0xfedc_ba98_7654_3210),
+        };
         assert_ne!(key.a, FieldElem(0), "collision pair needs a not in 0, x");
         assert_ne!(key.a, FieldElem(2));
         let payload: alloc::vec::Vec<u8> = (0..64u32).map(|i| i as u8).collect();
@@ -557,8 +590,10 @@ mod tests {
         let n = attacked.len();
         attacked[15] ^= 0x01;
         attacked[n - 1] ^= 0x02;
-        assert!(!key.verify_folded(&message_blocks(&attacked), pad, &tag),
-            "fold-collision pair must be rejected (was a probability-1 forgery)");
+        assert!(
+            !key.verify_folded(&message_blocks(&attacked), pad, &tag),
+            "fold-collision pair must be rejected (was a probability-1 forgery)"
+        );
     }
 
     /// Wave-1 regression for [`PolyMac`]: the old add-then-multiply Horner
@@ -568,9 +603,15 @@ mod tests {
     /// degree-n polynomial in the secret key (≤ n keys hit any target).
     #[test]
     fn poly_mac_single_block_rejects_tag_flip_forgery() {
-        let mac = PolyMac { k: FieldElem(0xa5a5_5a5a_5a5a_a5a5_a5a5_5a5a_5a5a_a5a5) };
+        let mac = PolyMac {
+            k: FieldElem(0xa5a5_5a5a_5a5a_a5a5_a5a5_5a5a_5a5a_a5a5),
+        };
         assert_ne!(mac.k, FieldElem(0));
-        assert_ne!(mac.k, FieldElem(1), "k = 1 is the one key the tag-flip survives");
+        assert_ne!(
+            mac.k,
+            FieldElem(1),
+            "k = 1 is the one key the tag-flip survives"
+        );
         let m = FieldElem(0x1122_3344_5566_7788_u64 as u128);
         let m2 = m.xor(FieldElem(0xabcd));
         let pad = Tag([5u8; 16]);
@@ -580,8 +621,10 @@ mod tests {
         for i in 0..16 {
             tag_flip.0[i] ^= diff.to_be_bytes()[i];
         }
-        assert!(!mac.verify(&[m2], pad, &tag_flip),
-            "known-difference tag flip must be rejected (was probability-1 forgery)");
+        assert!(
+            !mac.verify(&[m2], pad, &tag_flip),
+            "known-difference tag flip must be rejected (was probability-1 forgery)"
+        );
         assert!(mac.verify(&[m], pad, &tag));
     }
 }

@@ -1,5 +1,5 @@
 //! TCP framing for the localhost demo: 4-byte LE length prefix, then one
-//! wire-format frame. Blocking IO, std only  - the demo's transport is
+//! wire-format frame. Blocking IO, std only, the demo's transport is
 //! deliberately dumb; the crypto and the discipline live in the session.
 use std::io::{IoSlice, Read, Write};
 
@@ -40,7 +40,7 @@ impl core::fmt::Display for LinkError {
 
 impl std::error::Error for LinkError {}
 
-/// Demo frame cap: 64 KiB  - plenty for carve-sized payloads, small enough
+/// Demo frame cap: 64 KiB, plenty for carve-sized payloads, small enough
 /// that a hostile length prefix cannot command memory.
 pub const MAX_FRAME: usize = 64 * 1024;
 
@@ -49,7 +49,7 @@ pub const MAX_FRAME: usize = 64 * 1024;
 /// One syscall in the common case: the 4-byte prefix and the frame body go
 /// out in a single vectored write (the kernel gathers them; a platform
 /// without vectored IO falls back to sequential partial writes, which the
-/// loop absorbs  - the bytes on the stream are identical either way).
+/// loop absorbs, the bytes on the stream are identical either way).
 pub fn write_frame(stream: &mut impl ReadWrite, bytes: &[u8]) -> Result<(), LinkError> {
     if bytes.len() > MAX_FRAME {
         return Err(LinkError::FrameTooLarge {
@@ -66,9 +66,12 @@ pub fn write_frame(stream: &mut impl ReadWrite, bytes: &[u8]) -> Result<(), Link
 
 /// Drain every byte of `bufs` through vectored writes, advancing the
 /// slices as they are consumed (write_vectored may write less or, on
-/// platforms without gather support, only the first buffer  - the loop is
+/// platforms without gather support, only the first buffer, the loop is
 /// the correctness guarantee; the single-syscall shape is the fast path).
-fn write_all_vectored<'a>(stream: &mut impl ReadWrite, bufs: &'a mut &'a mut [IoSlice<'a>]) -> std::io::Result<()> {
+fn write_all_vectored<'a>(
+    stream: &mut impl ReadWrite,
+    bufs: &'a mut &'a mut [IoSlice<'a>],
+) -> std::io::Result<()> {
     while !bufs.is_empty() {
         match stream.write_vectored(bufs) {
             Ok(0) => {
@@ -122,7 +125,7 @@ pub fn send_session_frame(stream: &mut impl ReadWrite, wire_bytes: &[u8]) -> Res
 }
 
 /// Receive and decode one session frame (returns the frame and its tag for
-/// the session's guarded verify  - the SESSION decides acceptance, never the
+/// the session's guarded verify, the SESSION decides acceptance, never the
 /// link).
 pub fn recv_session_frame(stream: &mut impl ReadWrite) -> Result<(Frame, Tag), LinkError> {
     let buf = read_frame(stream)?;

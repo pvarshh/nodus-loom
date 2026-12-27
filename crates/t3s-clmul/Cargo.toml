@@ -8,5 +8,5 @@ publish = false
 [dependencies]
 # Intentionally empty: this crate wraps exactly one CPU instruction. It is
 # workspace-internal source, not a third-party crate (DD-1 forbids external
-# cryptographic dependencies on the data path  - no such dependency exists
+# cryptographic dependencies on the data path, no such dependency exists
 # or may exist here).

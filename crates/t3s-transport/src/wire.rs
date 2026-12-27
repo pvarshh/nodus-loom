@@ -1,4 +1,4 @@
-//! Wire format v0  - frame envelope and tag placement.
+//! Wire format v0, frame envelope and tag placement.
 //!
 //! ```text
 //! ┌────────────┬──────┬──────┬──────┬──────────┬──────────┬───────────────┬─────────┬─────────┐
@@ -11,7 +11,7 @@
 //! ```
 //!
 //! The WC tag is computed over `header ‖ payload` with the direction's
-//! one-time 16-byte pad  - hash key from the session carve, pad consumed
+//! one-time 16-byte pad, hash key from the session carve, pad consumed
 //! positionally (07 §3; one suite, made of pads and universal hashes).
 //! Frame length on a stream is prefixed externally (4-byte LE length in
 //! [`link`]) so the framer never guesses boundaries. Flags: bit 0 marks an
@@ -47,7 +47,7 @@ pub enum FrameType {
     ResyncAck = 6,
     /// GROUP-EPOCH delivery manifest (16 §3.2).
     GroupEpoch = 7,
-    /// Tier announcement  - every fallback downgrades the label loudly.
+    /// Tier announcement, every fallback downgrades the label loudly.
     TierAnnounce = 8,
 }
 
@@ -112,7 +112,7 @@ pub fn encode_frame(frame: &Frame, tag: &Tag) -> Vec<u8> {
     out
 }
 
-/// Write the v0 header  - the exact bytes [`Frame::mac_input`] emits  - into
+/// Write the v0 header, the exact bytes [`Frame::mac_input`] emits, into
 /// `buf`. One encoder serves both directions of a session: the send path
 /// writes it straight into the wire buffer, and the receive path rebuilds
 /// it from the parsed fields so tag verification folds over the same
@@ -147,9 +147,15 @@ pub enum WireError {
     /// A flags byte with unknown bits set.
     BadFlags(u8),
     /// Declared payload length exceeds the buffer.
-    Truncated { declared: usize, got: usize },
+    Truncated {
+        declared: usize,
+        got: usize,
+    },
     /// The buffer carries trailing garbage after the tag.
-    TrailingBytes { expected: usize, got: usize },
+    TrailingBytes {
+        expected: usize,
+        got: usize,
+    },
 }
 
 impl fmt::Display for WireError {
@@ -160,8 +166,12 @@ impl fmt::Display for WireError {
             WireError::BadVersion(v) => write!(f, "unsupported wire version {v}"),
             WireError::UnknownFrameType(t) => write!(f, "unknown frame type {t}"),
             WireError::BadFlags(v) => write!(f, "unknown flag bits in {v:#04x}"),
-            WireError::Truncated { declared, got } => write!(f, "truncated frame: declared {declared}, got {got}"),
-            WireError::TrailingBytes { expected, got } => write!(f, "trailing bytes: expected {expected}, got {got}"),
+            WireError::Truncated { declared, got } => {
+                write!(f, "truncated frame: declared {declared}, got {got}")
+            }
+            WireError::TrailingBytes { expected, got } => {
+                write!(f, "trailing bytes: expected {expected}, got {got}")
+            }
         }
     }
 }
@@ -170,7 +180,7 @@ impl core::error::Error for WireError {}
 
 /// Decode header ‖ payload ‖ tag. Strict: wrong magic, version, unknown
 /// type, nonzero reserved byte, truncation, and trailing bytes are all
-/// hard errors  - the parser surface is deliberately tiny (28 §4).
+/// hard errors, the parser surface is deliberately tiny (28 §4).
 pub fn decode_frame(buf: &[u8]) -> Result<(Frame, Tag), WireError> {
     if buf.len() < HEADER_LEN + TAG_LEN {
         return Err(WireError::TooShort);
@@ -193,10 +203,16 @@ pub fn decode_frame(buf: &[u8]) -> Result<(Frame, Tag), WireError> {
     let declared = u16::from_le_bytes(buf[32..34].try_into().expect("2 bytes")) as usize;
     let total = HEADER_LEN + declared + TAG_LEN;
     if buf.len() < total {
-        return Err(WireError::Truncated { declared, got: buf.len() - HEADER_LEN - TAG_LEN });
+        return Err(WireError::Truncated {
+            declared,
+            got: buf.len() - HEADER_LEN - TAG_LEN,
+        });
     }
     if buf.len() > total {
-        return Err(WireError::TrailingBytes { expected: total, got: buf.len() });
+        return Err(WireError::TrailingBytes {
+            expected: total,
+            got: buf.len(),
+        });
     }
     let payload = buf[HEADER_LEN..HEADER_LEN + declared].to_vec();
     let mut tag = [0u8; TAG_LEN];
@@ -244,7 +260,10 @@ mod tests {
     fn strict_rejection() {
         let f = sample();
         let mut buf = encode_frame(&f, &Tag([1; 16]));
-        assert!(matches!(decode_frame(&buf[..buf.len() - 1]), Err(WireError::Truncated { .. })));
+        assert!(matches!(
+            decode_frame(&buf[..buf.len() - 1]),
+            Err(WireError::Truncated { .. })
+        ));
         buf[0] = b'X';
         assert!(matches!(decode_frame(&buf), Err(WireError::BadMagic)));
         buf[0] = b'T';
@@ -252,7 +271,10 @@ mod tests {
         assert!(matches!(decode_frame(&buf), Err(WireError::BadVersion(1))));
         buf[4] = 0;
         buf[5] = 99;
-        assert!(matches!(decode_frame(&buf), Err(WireError::UnknownFrameType(99))));
+        assert!(matches!(
+            decode_frame(&buf),
+            Err(WireError::UnknownFrameType(99))
+        ));
         buf[5] = 0;
         buf[7] = 0x02;
         assert!(matches!(decode_frame(&buf), Err(WireError::BadFlags(0x02))));
@@ -266,6 +288,9 @@ mod tests {
         // Trailing garbage after the tag.
         let mut padded = encode_frame(&f, &Tag([1; 16]));
         padded.push(0);
-        assert!(matches!(decode_frame(&padded), Err(WireError::TrailingBytes { .. })));
+        assert!(matches!(
+            decode_frame(&padded),
+            Err(WireError::TrailingBytes { .. })
+        ));
     }
 }

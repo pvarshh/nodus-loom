@@ -245,6 +245,43 @@ cargo bench --package t3s-benches --bench pad_throughput   # etc.
   across both endpoints; the FINISH-wiring work must record which layout a
   session used.
 
+### The hardware-multiply pass (the impl/perf wave, merged 2026-12-27)
+
+- **The PMULL multiply.** The record path's field multiply now dispatches to
+  a Karatsuba 3-instruction `vmull.p64` product when the target has
+  `target_feature = "aes"` (baseline on Apple silicon), reduced by fixed
+  shift-and-XOR steps; any other target keeps the portable mask-selected
+  shift-and-add loop. The two paths are pinned bit-identical by differential
+  tests in both consuming crates, which keep the loop as the mathematical
+  definition. Measured (Apple M5 Pro, criterion): the per-multiply primitive
+  drops from ~377 ns to ~9 ns; session-mac-1500B from ~36 µs to ~2 µs.
+- **The single quarantined `unsafe` site.** `t3s-core` and `t3s-groups` keep
+  their `#![forbid(unsafe_code)]`. The one instruction that cannot be
+  expressed safely (`vmull_p64`) is wrapped as ONE pure function
+  (`t3s_clmul::pmul64`) in a workspace-internal crate (`crates/t3s-clmul`,
+  no dependencies, not a third-party crate, DD-1 intact): no key material,
+  no protocol logic, no state, one vector instruction over two `u64`s,
+  compiled only under the same `target_feature = "aes"` gate the consumers
+  apply. The safety comment there is the audited surface.
+- **The 4-way chunked fold.** `poly_at_key` evaluates the message polynomial
+  in four contiguous chunks and recombines with `k`-powers (square-and-
+  multiply on public lengths). The VALUE is bit-identical to the sequential
+  Horner fold (pinned by `poly_fold_chunked_equals_sequential_over_shapes`
+  in the property suite): the chunking is an evaluation-order change only,
+  so the Lean forgery bounds (statements about the value of the fold)
+  apply verbatim. The exponent loop branches on message lengths, which are
+  public on the wire; the same public-metadata stance as `ct_eq`.
+- **Zero-copy framing APIs.** `SessionMac::sign_message`/`verify_message`
+  fold over byte parts (a `&[&[u8]]` of wire regions) without materializing
+  the concatenation or a block vector, with the identical pad discipline
+  (16 bytes consumed and erased; a failed verify still burns its slice).
+  `wire::encode_header_into` writes the 34-byte header into a caller
+  buffer. Tag equality with the block-vector path is pinned by lockstep-pad
+  equivalence tests.
+- **The table-multiplier first pass is superseded.** The per-session
+  shifted-multiples tables (1.5-1.9x) were replaced by the hardware path
+  (~40x at the primitive); the table code is gone from the hot path.
+
 ### The OpenMLS dev-dependency ruling (maintainer, 2026-12-26)
 
 - **The OpenMLS dev-dependencies in `benches/Cargo.toml` (five crates,

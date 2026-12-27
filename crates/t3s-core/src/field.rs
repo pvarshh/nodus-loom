@@ -1,16 +1,16 @@
-//! GF(2^128)  - the field the Lean WC-MAC theorems are parametric over.
+//! GF(2^128), the field the Lean WC-MAC theorems are parametric over.
 //!
 //! Representation: a `u128` whose bit `i` is the coefficient of `x^i`
 //! (polynomial basis). Addition and subtraction are both XOR. Multiplication
 //! is carry-less multiplication reduced by the irreducible polynomial
-//! `x^128 + x^7 + x^2 + x + 1`  - the standard GHASH-class choice; bit order is
+//! `x^128 + x^7 + x^2 + x + 1`, the standard GHASH-class choice; bit order is
 //! the plain polynomial basis (NOT GCM's reflected order), so the reduction
 //! constant on a left-shift overflow is `0x87` = x^7 + x^2 + x + 1.
 //!
 //! Field choice rationale: `ItPrimitives.AffineMac` proves the affine family
 //! strongly universal over any field F with forgery ≤ 1/|F|; instantiating
 //! F = GF(2^128) gives the 2^-128 rung of 07 §3's ladder (GF(2^64) would give
-//! 2^-64). Multiplication is table-free and branch-free per bit  - a deliberate
+//! 2^-64). Multiplication is table-free and branch-free per bit, a deliberate
 //! constant-time-by-construction choice (DD-22's access-flat discipline); a
 //! table-driven specialist optimization must preserve it and re-run the
 //! property tests below.
@@ -23,7 +23,7 @@ impl FieldElem {
     pub const ZERO: FieldElem = FieldElem(0);
     pub const ONE: FieldElem = FieldElem(1);
 
-    /// `x^7 + x^2 + x + 1`  - the low part of the irreducible polynomial
+    /// `x^7 + x^2 + x + 1`, the low part of the irreducible polynomial
     /// `x^128 + x^7 + x^2 + x + 1`; XOR this when a product's `x^128`
     /// coefficient shifts out during reduction.
     pub const REDUCE_LOW: u128 = 0x87;
@@ -40,12 +40,12 @@ impl FieldElem {
     /// branches, no secret-indexed memory access, fixed instruction
     /// sequence per call):
     ///
-    /// * aarch64 with the `aes` target feature (which implies PMULL  - the
+    /// * aarch64 with the `aes` target feature (which implies PMULL, the
     ///   FEAT_AES/FEAT_PMULL crypto pair rustc models together; Apple
     ///   silicon always qualifies): three `vmull.p64` instructions form the
     ///   256-bit carry-less product over the 64-bit halves (Karatsuba), then
     ///   a shift-and-XOR reduction whose shift amounts are constants. This
-    ///   is the instruction-level polynomial multiply  - still table-free.
+    ///   is the instruction-level polynomial multiply, still table-free.
     /// * everything else: the 128-iteration mask-selected shift-and-add
     ///   loop (bit-for-bit the prior implementation, unchanged).
     ///
@@ -78,7 +78,7 @@ impl FieldElem {
 /// # Safety shape (DD-22 access-flat)
 ///
 /// No branches on data, no memory access at all (pure register ALU), and a
-/// fixed instruction sequence for every operand pair  - the same guarantee
+/// fixed instruction sequence for every operand pair, the same guarantee
 /// class as the shift-add loop it replaces. The one `unsafe` the PMULL
 /// instruction needs is quarantined in the workspace-internal `t3s-clmul`
 /// crate (a single audited wrapper); THIS crate keeps its
@@ -103,14 +103,17 @@ fn mul_pmull(a: u128, b: u128) -> u128 {
     let lo = l ^ (m << 64);
     let hi = h ^ (m >> 64);
     let tiny = |s: u128| (s << 7) ^ (s << 2) ^ (s << 1) ^ s;
-    lo ^ (hi << 1) ^ (hi << 2) ^ (hi << 7) ^ hi
+    lo ^ (hi << 1)
+        ^ (hi << 2)
+        ^ (hi << 7)
+        ^ hi
         ^ tiny(hi >> 127)
         ^ tiny(hi >> 126)
         ^ tiny(hi >> 121)
 }
 
 /// The portable path: the original 128-iteration mask-selected shift-and-add
-/// loop, verbatim  - the running product stays fully reduced, no 256-bit
+/// loop, verbatim, the running product stays fully reduced, no 256-bit
 /// intermediate, no branch on operand bits.
 #[cfg(not(all(target_arch = "aarch64", target_feature = "aes")))]
 fn mul_shift_add(a: u128, b: u128) -> u128 {
@@ -178,7 +181,10 @@ mod tests {
         }
         assert_eq!(acc, FieldElem(FieldElem::REDUCE_LOW));
         // And directly: x^127 · x = x^128.
-        assert_eq!(FieldElem(1u128 << 127).mul(x), FieldElem(FieldElem::REDUCE_LOW));
+        assert_eq!(
+            FieldElem(1u128 << 127).mul(x),
+            FieldElem(FieldElem::REDUCE_LOW)
+        );
     }
 
     #[test]
