@@ -11,8 +11,8 @@ use t3s_core::mac::{AffineKey, Tag};
 use t3s_core::pad::{PadStream, StreamId};
 use t3s_dispersal::client::{CodecKind, DispersalClient, Jurisdiction, ProviderRef};
 use t3s_dispersal::codec::{
-    grace_leak_profile, measured_grace_equivocation, null_space_dim, DirectRamp,
-    DispersalError, IdaCodec, YamamotoRamp,
+    grace_leak_profile, measured_grace_equivocation, null_space_dim, DirectRamp, DispersalError,
+    IdaCodec, YamamotoRamp,
 };
 use t3s_dispersal::{kernel_basis, RampSolver};
 
@@ -27,7 +27,9 @@ fn masks_from(seed: u64) -> impl FnMut(usize) -> Vec<u8> {
     move |n: usize| {
         let mut out = vec![0u8; n];
         for b in out.iter_mut() {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             *b = (state >> 33) as u8;
         }
         out
@@ -46,7 +48,10 @@ fn pad_bytes(seed: u8, len: usize) -> PadStream {
 /// A fixed test MAC key (tags bind inputs; the key itself is delivered
 /// material in production).
 fn mac_key() -> AffineKey {
-    AffineKey { a: FieldElem(0x0123456789abcdef), b: FieldElem(0xfedcba9876543210) }
+    AffineKey {
+        a: FieldElem(0x0123456789abcdef),
+        b: FieldElem(0xfedcba9876543210),
+    }
 }
 
 fn choose(n: u128, j: u128) -> u128 {
@@ -99,7 +104,11 @@ fn subset_of(shares: &[Vec<u8>], mask: u32, one_based: bool) -> Vec<(usize, &[u8
 /// binomial complement — and every outcome's decodability against |S| ≥ ℓ+t.
 #[test]
 fn f06_direct_ramp_recovery_count_exact_formula() {
-    let ramp = DirectRamp { recover_width: 4, privacy: 2, shares: 7 };
+    let ramp = DirectRamp {
+        recover_width: 4,
+        privacy: 2,
+        shares: 7,
+    };
     let threshold = ramp.recovery_threshold(); // ℓ + t = 6
     assert_eq!(threshold, 6);
     let secret: Vec<u8> = (0..16u32).map(|i| (i * 29 + 5) as u8).collect();
@@ -120,8 +129,15 @@ fn f06_direct_ramp_recovery_count_exact_formula() {
         }
     }
     let expected = f06_recovery_count(7, threshold);
-    assert_eq!(recoverable, expected, "exhaustive count must equal the Lean formula");
-    assert_eq!(expected, choose(7, 6) + choose(7, 7), "8 = the ≥6-sized subsets");
+    assert_eq!(
+        recoverable, expected,
+        "exhaustive count must equal the Lean formula"
+    );
+    assert_eq!(
+        expected,
+        choose(7, 6) + choose(7, 7),
+        "8 = the ≥6-sized subsets"
+    );
     // `ramp_dispersal_recovery_prob`: the exact rational 8/128 = 1/16.
     assert_eq!(reduced(expected, 1 << 7), (1, 16));
 }
@@ -150,7 +166,11 @@ fn f06_formalized_alternative_single_recoverable_outcome() {
             Err(e) => panic!("unexpected error for outcome {mask:#010b}: {e}"),
         }
     }
-    assert_eq!(recoverable, f06_recovery_count(12, 12), "2^12 minus the binomial lower tail = 1");
+    assert_eq!(
+        recoverable,
+        f06_recovery_count(12, 12),
+        "2^12 minus the binomial lower tail = 1"
+    );
     assert_eq!(recoverable, 1);
 }
 
@@ -162,7 +182,11 @@ fn f06_yamamoto_menu_recovery_count() {
     let ramp = YamamotoRamp::MENU_DEFAULT;
     let secret: Vec<u8> = (0..16u32).map(|i| (i * 17 + 3) as u8).collect();
     let shares = ramp.encode(&secret, &mut masks_from(3)).expect("encode");
-    assert_eq!(shares[0].len(), 4, "16-byte secret, groups of 4 → 4 group bytes per share");
+    assert_eq!(
+        shares[0].len(),
+        4,
+        "16-byte secret, groups of 4 → 4 group bytes per share"
+    );
 
     let mut recoverable = 0u128;
     for mask in 0..(1u32 << 10) {
@@ -177,7 +201,11 @@ fn f06_yamamoto_menu_recovery_count() {
             Err(e) => panic!("unexpected error for outcome {mask:#010b}: {e}"),
         }
     }
-    assert_eq!(recoverable, f06_recovery_count(10, 8), "threshold is ℓ = 8 for the Yamamoto shape");
+    assert_eq!(
+        recoverable,
+        f06_recovery_count(10, 8),
+        "threshold is ℓ = 8 for the Yamamoto shape"
+    );
     assert_eq!(recoverable, choose(10, 8) + choose(10, 9) + choose(10, 10));
     assert_eq!(reduced(recoverable, 1 << 10), (7, 128));
 }
@@ -207,7 +235,10 @@ fn grace_leak_measured_matches_closed_form_everywhere() {
             assert_eq!(num, profile.equivocation_dim);
             assert_eq!(den, l);
             if m < t {
-                assert_eq!(profile.equivocation_dim, l, "perfect below t: full equivocation");
+                assert_eq!(
+                    profile.equivocation_dim, l,
+                    "perfect below t: full equivocation"
+                );
                 assert_eq!(profile.leak_dim, 0);
             } else if m >= k {
                 assert_eq!(profile.equivocation_dim, 0, "recovery at k pins the secret");
@@ -216,7 +247,10 @@ fn grace_leak_measured_matches_closed_form_everywhere() {
                 // Yamamoto's equivocation form ((k−m)/L)·H(X): grows with m.
                 assert_eq!(profile.equivocation_dim, k - m);
                 if m > t {
-                    assert!(grace_leak_profile(k, t, m - 1).unwrap().equivocation_dim > profile.equivocation_dim);
+                    assert!(
+                        grace_leak_profile(k, t, m - 1).unwrap().equivocation_dim
+                            > profile.equivocation_dim
+                    );
                 }
             }
         }
@@ -227,10 +261,22 @@ fn grace_leak_measured_matches_closed_form_everywhere() {
 /// secret dimensions (3/4 equivocation), at 7 holds 1, at 8 nothing.
 #[test]
 fn grace_leak_menu_default_values() {
-    assert_eq!(grace_leak_profile(8, 4, 5).unwrap().equivocation_ratio(), (3, 4));
-    assert_eq!(grace_leak_profile(8, 4, 7).unwrap().equivocation_ratio(), (1, 4));
-    assert_eq!(grace_leak_profile(8, 4, 8).unwrap().equivocation_ratio(), (0, 4));
-    assert_eq!(grace_leak_profile(8, 4, 4).unwrap().equivocation_ratio(), (4, 4));
+    assert_eq!(
+        grace_leak_profile(8, 4, 5).unwrap().equivocation_ratio(),
+        (3, 4)
+    );
+    assert_eq!(
+        grace_leak_profile(8, 4, 7).unwrap().equivocation_ratio(),
+        (1, 4)
+    );
+    assert_eq!(
+        grace_leak_profile(8, 4, 8).unwrap().equivocation_ratio(),
+        (0, 4)
+    );
+    assert_eq!(
+        grace_leak_profile(8, 4, 4).unwrap().equivocation_ratio(),
+        (4, 4)
+    );
 }
 
 /// `kernel_basis` vectors are genuinely in the kernel, independent, and
@@ -258,7 +304,11 @@ fn kernel_basis_spans_the_kernel() {
             for (a, b) in r.iter().zip(v.iter()) {
                 acc = acc.xor(a.mul(*b));
             }
-            assert_eq!(acc, t3s_core::field8::Gf8::ZERO, "basis vector must be in the kernel");
+            assert_eq!(
+                acc,
+                t3s_core::field8::Gf8::ZERO,
+                "basis vector must be in the kernel"
+            );
         }
     }
 }
@@ -301,8 +351,10 @@ fn repair_masked_contributions_regenerate_exactly() {
     let groups = shares[0].len();
     for &lost in &[5usize, 10usize] {
         let survivors: Vec<usize> = (1..=10usize).filter(|&i| i != lost).take(8).collect();
-        let survivor_shares: Vec<(usize, &[u8])> =
-            survivors.iter().map(|&i| (i, shares[i - 1].as_slice())).collect();
+        let survivor_shares: Vec<(usize, &[u8])> = survivors
+            .iter()
+            .map(|&i| (i, shares[i - 1].as_slice()))
+            .collect();
         let mut pair_calls = 0usize;
         let mut pair_state = 0x9e3779b97f4a7c15u64;
         let repaired = ramp
@@ -316,12 +368,24 @@ fn repair_masked_contributions_regenerate_exactly() {
                 out
             })
             .expect("repair");
-        assert_eq!(pair_calls, 28, "exactly C(8,2) pairwise pad groups for (8,4,10)");
+        assert_eq!(
+            pair_calls, 28,
+            "exactly C(8,2) pairwise pad groups for (8,4,10)"
+        );
         assert_eq!(repaired.len(), groups);
         assert_eq!(repaired, shares[lost - 1], "exact repair of share {lost}");
         // End-to-end: with the repaired share in place, decode succeeds.
         let mut full: Vec<(usize, &[u8])> = (1..=10usize)
-            .map(|i| (i, if i == lost { repaired.as_slice() } else { shares[i - 1].as_slice() }))
+            .map(|i| {
+                (
+                    i,
+                    if i == lost {
+                        repaired.as_slice()
+                    } else {
+                        shares[i - 1].as_slice()
+                    },
+                )
+            })
             .collect();
         full.truncate(8);
         assert_eq!(ramp.decode(&full, secret.len()).expect("decode"), secret);
@@ -383,12 +447,20 @@ fn repair_masked_transcript_simulation_property() {
                 .collect()
         })
         .collect();
-    assert_eq!(fprime[lost - 1], shares[lost - 1], "the two polynomials agree at x_r");
+    assert_eq!(
+        fprime[lost - 1],
+        shares[lost - 1],
+        "the two polynomials agree at x_r"
+    );
 
-    let survivor_shares: Vec<(usize, &[u8])> =
-        survivors.iter().map(|&i| (i, shares[i - 1].as_slice())).collect();
-    let survivor_shares_fprime: Vec<(usize, &[u8])> =
-        survivors.iter().map(|&i| (i, fprime[i - 1].as_slice())).collect();
+    let survivor_shares: Vec<(usize, &[u8])> = survivors
+        .iter()
+        .map(|&i| (i, shares[i - 1].as_slice()))
+        .collect();
+    let survivor_shares_fprime: Vec<(usize, &[u8])> = survivors
+        .iter()
+        .map(|&i| (i, fprime[i - 1].as_slice()))
+        .collect();
 
     // (i) Same pads, both polynomials: identical aggregate (the new share).
     let mut counter = 0usize;
@@ -408,7 +480,11 @@ fn repair_masked_transcript_simulation_property() {
         })
         .expect("repair f'");
     assert_eq!(agg_f, shares[lost - 1]);
-    assert_eq!(agg_fprime, shares[lost - 1], "aggregate depends only on f(x_r)");
+    assert_eq!(
+        agg_fprime,
+        shares[lost - 1],
+        "aggregate depends only on f(x_r)"
+    );
 
     // (ii) Simulation: contributions c_j = u_j·f(x_j) ⊕ p_j (test-side
     // algebra, cross-checked against the aggregate). The refitted pads
@@ -450,7 +526,9 @@ fn repair_masked_transcript_simulation_property() {
         let u = lagrange_coeff(&survivors, j, lost);
         for g in 0..shares[0].len() {
             let c = u.mul(Gf8(shares[survivors[j] - 1][g])).xor(Gf8(p_j[j][g]));
-            let cprime = u.mul(Gf8(fprime[survivors[j] - 1][g])).xor(Gf8(pprime_j[j][g]));
+            let cprime = u
+                .mul(Gf8(fprime[survivors[j] - 1][g]))
+                .xor(Gf8(pprime_j[j][g]));
             assert_eq!(c.0, cprime.0, "same transcript under refitted pads");
         }
     }
@@ -461,10 +539,16 @@ fn repair_masked_transcript_simulation_property() {
 #[test]
 fn repair_by_assembly_roundtrip() {
     let (ramp, secret, shares) = menu_shares();
-    let survivors: Vec<(usize, &[u8])> = (1..=8usize).map(|i| (i, shares[i - 1].as_slice())).collect();
-    let fresh = ramp.repair_by_assembly(&survivors, secret.len(), &mut masks_from(77)).expect("repair");
+    let survivors: Vec<(usize, &[u8])> = (1..=8usize)
+        .map(|i| (i, shares[i - 1].as_slice()))
+        .collect();
+    let fresh = ramp
+        .repair_by_assembly(&survivors, secret.len(), &mut masks_from(77))
+        .expect("repair");
     assert_eq!(fresh.len(), 10);
-    let all: Vec<(usize, &[u8])> = (1..=10usize).map(|i| (i, fresh[i - 1].as_slice())).collect();
+    let all: Vec<(usize, &[u8])> = (1..=10usize)
+        .map(|i| (i, fresh[i - 1].as_slice()))
+        .collect();
     assert_eq!(ramp.decode(&all, secret.len()).expect("decode"), secret);
     assert_ne!(fresh, shares, "fresh masks re-randomize the share set");
 }
@@ -474,8 +558,12 @@ fn repair_by_assembly_roundtrip() {
 #[test]
 fn repair_origin_reupload_roundtrip() {
     let (ramp, secret, _shares) = menu_shares();
-    let reuploaded = ramp.encode(&secret, &mut masks_from(91)).expect("re-encode");
-    let all: Vec<(usize, &[u8])> = (1..=10usize).map(|i| (i, reuploaded[i - 1].as_slice())).collect();
+    let reuploaded = ramp
+        .encode(&secret, &mut masks_from(91))
+        .expect("re-encode");
+    let all: Vec<(usize, &[u8])> = (1..=10usize)
+        .map(|i| (i, reuploaded[i - 1].as_slice()))
+        .collect();
     assert_eq!(ramp.decode(&all, secret.len()).expect("decode"), secret);
 }
 
@@ -491,14 +579,23 @@ fn reshare_renews_shares_and_mixing_periods_is_not_recovery() {
     let ramp = YamamotoRamp::MENU_DEFAULT;
     let secret: Vec<u8> = (0..32u32).map(|i| (i * 13 + 2) as u8).collect();
     let period0 = ramp.encode(&secret, &mut masks_from(31)).expect("encode");
-    let period1 = ramp.reshare(
-        &(1..=8usize).map(|i| (i, period0[i - 1].as_slice())).collect::<Vec<_>>(),
-        &mut masks_from(32),
-    )
-    .expect("reshare");
+    let period1 = ramp
+        .reshare(
+            &(1..=8usize)
+                .map(|i| (i, period0[i - 1].as_slice()))
+                .collect::<Vec<_>>(),
+            &mut masks_from(32),
+        )
+        .expect("reshare");
     assert_ne!(period1, period0, "fresh masks re-randomize");
-    let all: Vec<(usize, &[u8])> = (1..=10usize).map(|i| (i, period1[i - 1].as_slice())).collect();
-    assert_eq!(ramp.decode(&all, secret.len()).expect("decode"), secret, "same secret after renewal");
+    let all: Vec<(usize, &[u8])> = (1..=10usize)
+        .map(|i| (i, period1[i - 1].as_slice()))
+        .collect();
+    assert_eq!(
+        ramp.decode(&all, secret.len()).expect("decode"),
+        secret,
+        "same secret after renewal"
+    );
 
     // Mixed-period decode: 4 evaluations of period-0's polynomial + 4 of
     // period-1's. Deterministic seeds; the interpolant through the mixed
@@ -510,8 +607,13 @@ fn reshare_renews_shares_and_mixing_periods_is_not_recovery() {
     for i in 5..=8usize {
         mixed.push((i, period1[i - 1].as_slice()));
     }
-    let garbage = ramp.decode(&mixed, secret.len()).expect("mixed decode interpolates something");
-    assert_ne!(garbage, secret, "mixed-period shares must not reconstitute the secret");
+    let garbage = ramp
+        .decode(&mixed, secret.len())
+        .expect("mixed decode interpolates something");
+    assert_ne!(
+        garbage, secret,
+        "mixed-period shares must not reconstitute the secret"
+    );
 }
 
 /// The client-level re-sharing: verify under the current period, re-mint,
@@ -521,12 +623,23 @@ fn reshare_renews_shares_and_mixing_periods_is_not_recovery() {
 #[test]
 fn client_reshare_period_binding_and_rollback_detection() {
     let client = DispersalClient::new(providers_10_distinct());
-    let codec = CodecKind::Yamamoto { recover: 8, privacy: 4, shares: 10 };
+    let codec = CodecKind::Yamamoto {
+        recover: 8,
+        privacy: 4,
+        shares: 10,
+    };
     let secret: Vec<u8> = (0..48u32).map(|i| (i * 19 + 1) as u8).collect();
     let object_id = [0x42u8; 16];
 
     let (manifest0, shares0) = client
-        .disperse(object_id, &codec, &secret, &mut masks_from(41), mac_key(), &mut pad_bytes(7, 4096))
+        .disperse(
+            object_id,
+            &codec,
+            &secret,
+            &mut masks_from(41),
+            mac_key(),
+            &mut pad_bytes(7, 4096),
+        )
         .expect("disperse");
     assert_eq!(manifest0.period, 0);
 
@@ -549,22 +662,46 @@ fn client_reshare_period_binding_and_rollback_detection() {
 
     // Period-1 shares recover under the period-1 stream.
     let back = client
-        .recover(&manifest1, &shares1, &available, mac_key(), &mut pad_bytes(8, 4096))
+        .recover(
+            &manifest1,
+            &shares1,
+            &available,
+            mac_key(),
+            &mut pad_bytes(8, 4096),
+        )
         .expect("recover period 1");
     assert_eq!(back, secret);
 
     // Rollback: OLD shares presented under the NEW manifest fail tag
     // verification (the tag input binds the period).
     let err = client
-        .recover(&manifest1, &shares0, &available, mac_key(), &mut pad_bytes(7, 4096))
+        .recover(
+            &manifest1,
+            &shares0,
+            &available,
+            mac_key(),
+            &mut pad_bytes(7, 4096),
+        )
         .expect_err("old shares must not verify under the new manifest");
-    assert!(matches!(err, DispersalError::ShareTagMismatch { .. }), "got: {err}");
+    assert!(
+        matches!(err, DispersalError::ShareTagMismatch { .. }),
+        "got: {err}"
+    );
 
     // And new shares under the OLD manifest fail the other way.
     let err = client
-        .recover(&manifest0, &shares1, &available, mac_key(), &mut pad_bytes(7, 4096))
+        .recover(
+            &manifest0,
+            &shares1,
+            &available,
+            mac_key(),
+            &mut pad_bytes(7, 4096),
+        )
         .expect_err("new shares must not verify under the old manifest");
-    assert!(matches!(err, DispersalError::ShareTagMismatch { .. }), "got: {err}");
+    assert!(
+        matches!(err, DispersalError::ShareTagMismatch { .. }),
+        "got: {err}"
+    );
 
     // Too few available providers: re-sharing needs the recovery threshold.
     let err = client
@@ -578,12 +715,25 @@ fn client_reshare_period_binding_and_rollback_detection() {
             &mut pad_bytes(9, 4096),
         )
         .expect_err("7 < 8 threshold");
-    assert!(matches!(err, DispersalError::TooFewShares { have: 7, need: 8 }), "got: {err}");
+    assert!(
+        matches!(err, DispersalError::TooFewShares { have: 7, need: 8 }),
+        "got: {err}"
+    );
 
     // IDA manifests refuse re-sharing (it is a secrecy-layer operation).
-    let ida_codec = CodecKind::Ida { threshold: 4, shares: 8 };
+    let ida_codec = CodecKind::Ida {
+        threshold: 4,
+        shares: 8,
+    };
     let (ida_manifest, _ida_shares) = client
-        .disperse(object_id, &ida_codec, &secret, &mut masks_from(44), mac_key(), &mut pad_bytes(10, 4096))
+        .disperse(
+            object_id,
+            &ida_codec,
+            &secret,
+            &mut masks_from(44),
+            mac_key(),
+            &mut pad_bytes(10, 4096),
+        )
         .expect("ida disperse");
     let err = client
         .reshare(
@@ -628,20 +778,41 @@ fn providers_10_four_jurisdictions() -> Vec<ProviderRef> {
 #[test]
 fn dd9_single_jurisdiction_compulsion_yields_nothing() {
     let client = DispersalClient::new(providers_10_distinct());
-    let codec = CodecKind::Yamamoto { recover: 8, privacy: 4, shares: 10 };
+    let codec = CodecKind::Yamamoto {
+        recover: 8,
+        privacy: 4,
+        shares: 10,
+    };
     let secret = vec![0x5au8; 64];
     let (manifest, shares) = client
-        .disperse([9u8; 16], &codec, &secret, &mut masks_from(51), mac_key(), &mut pad_bytes(12, 4096))
+        .disperse(
+            [9u8; 16],
+            &codec,
+            &secret,
+            &mut masks_from(51),
+            mac_key(),
+            &mut pad_bytes(12, 4096),
+        )
         .expect("disperse");
 
     for provider in &client.providers {
         let count = manifest.shares_in_jurisdiction(provider.jurisdiction, &client.providers);
-        assert_eq!(count, 1, "each of the 10 distinct jurisdictions hosts exactly one share");
+        assert_eq!(
+            count, 1,
+            "each of the 10 distinct jurisdictions hosts exactly one share"
+        );
     }
-    let ramp = YamamotoRamp { recover: 8, privacy: 4, shares: 10 };
+    let ramp = YamamotoRamp {
+        recover: 8,
+        privacy: 4,
+        shares: 10,
+    };
     for loc in &manifest.placement {
         let one = vec![(loc.share_index, shares[loc.share_index - 1].as_slice())];
-        assert!(ramp.decode(&one, secret.len()).is_err(), "one share must be useless alone");
+        assert!(
+            ramp.decode(&one, secret.len()).is_err(),
+            "one share must be useless alone"
+        );
     }
 }
 
@@ -650,17 +821,31 @@ fn dd9_single_jurisdiction_compulsion_yields_nothing() {
 #[test]
 fn dd9_jurisdiction_cap_below_privacy_threshold() {
     let client = DispersalClient::new(providers_10_four_jurisdictions());
-    let codec = CodecKind::Yamamoto { recover: 8, privacy: 4, shares: 10 };
+    let codec = CodecKind::Yamamoto {
+        recover: 8,
+        privacy: 4,
+        shares: 10,
+    };
     let secret = vec![0x77u8; 64];
     let (manifest, _shares) = client
-        .disperse([8u8; 16], &codec, &secret, &mut masks_from(52), mac_key(), &mut pad_bytes(13, 4096))
+        .disperse(
+            [8u8; 16],
+            &codec,
+            &secret,
+            &mut masks_from(52),
+            mac_key(),
+            &mut pad_bytes(13, 4096),
+        )
         .expect("disperse");
     let jurisdictions: Vec<Jurisdiction> = (0..4usize)
         .map(|i| Jurisdiction([b'J', b'0' + i as u8]))
         .collect();
     for j in &jurisdictions {
         let count = manifest.shares_in_jurisdiction(*j, &client.providers);
-        assert!(count <= 3, "no jurisdiction may hold 4+ shares (privacy = 4), got {count}");
+        assert!(
+            count <= 3,
+            "no jurisdiction may hold 4+ shares (privacy = 4), got {count}"
+        );
     }
     let total: usize = jurisdictions
         .iter()
@@ -674,33 +859,68 @@ fn dd9_jurisdiction_cap_below_privacy_threshold() {
 #[test]
 fn dd9_outage_tolerance_and_tamper_detection() {
     let client = DispersalClient::new(providers_10_distinct());
-    let codec = CodecKind::Yamamoto { recover: 8, privacy: 4, shares: 10 };
+    let codec = CodecKind::Yamamoto {
+        recover: 8,
+        privacy: 4,
+        shares: 10,
+    };
     let secret: Vec<u8> = (0..64u32).map(|i| (i * 23 + 9) as u8).collect();
     let (manifest, mut shares) = client
-        .disperse([7u8; 16], &codec, &secret, &mut masks_from(53), mac_key(), &mut pad_bytes(14, 4096))
+        .disperse(
+            [7u8; 16],
+            &codec,
+            &secret,
+            &mut masks_from(53),
+            mac_key(),
+            &mut pad_bytes(14, 4096),
+        )
         .expect("disperse");
 
     // Two providers down: exactly the loss tolerance of (8,4,10).
     let eight: Vec<usize> = (2..10).collect();
     let back = client
-        .recover(&manifest, &shares, &eight, mac_key(), &mut pad_bytes(14, 4096))
+        .recover(
+            &manifest,
+            &shares,
+            &eight,
+            mac_key(),
+            &mut pad_bytes(14, 4096),
+        )
         .expect("recover with 2 providers down");
     assert_eq!(back, secret);
 
     // Three down: too few.
     let seven: Vec<usize> = (3..10).collect();
     let err = client
-        .recover(&manifest, &shares, &seven, mac_key(), &mut pad_bytes(14, 4096))
+        .recover(
+            &manifest,
+            &shares,
+            &seven,
+            mac_key(),
+            &mut pad_bytes(14, 4096),
+        )
         .expect_err("3 down exceeds loss tolerance");
-    assert!(matches!(err, DispersalError::TooFewShares { have: 7, need: 8 }), "got: {err}");
+    assert!(
+        matches!(err, DispersalError::TooFewShares { have: 7, need: 8 }),
+        "got: {err}"
+    );
 
     // Tamper: one flipped byte fails the WC-MAC before any decoding.
     shares[0][0] ^= 0x01;
     let all: Vec<usize> = (0..10).collect();
     let err = client
-        .recover(&manifest, &shares, &all, mac_key(), &mut pad_bytes(14, 4096))
+        .recover(
+            &manifest,
+            &shares,
+            &all,
+            mac_key(),
+            &mut pad_bytes(14, 4096),
+        )
         .expect_err("tampered share");
-    assert!(matches!(err, DispersalError::ShareTagMismatch { share_index: 0 }), "got: {err}");
+    assert!(
+        matches!(err, DispersalError::ShareTagMismatch { share_index: 0 }),
+        "got: {err}"
+    );
 }
 
 /// A verification stream is one-pass: the second recover on the SAME stream
@@ -708,19 +928,35 @@ fn dd9_outage_tolerance_and_tamper_detection() {
 #[test]
 fn dd9_pad_stream_is_one_pass() {
     let client = DispersalClient::new(providers_10_distinct());
-    let codec = CodecKind::Yamamoto { recover: 8, privacy: 4, shares: 10 };
+    let codec = CodecKind::Yamamoto {
+        recover: 8,
+        privacy: 4,
+        shares: 10,
+    };
     let secret = vec![0x11u8; 32];
     let (manifest, shares) = client
-        .disperse([6u8; 16], &codec, &secret, &mut masks_from(54), mac_key(), &mut pad_bytes(15, 4096))
+        .disperse(
+            [6u8; 16],
+            &codec,
+            &secret,
+            &mut masks_from(54),
+            mac_key(),
+            &mut pad_bytes(15, 4096),
+        )
         .expect("disperse");
     let all: Vec<usize> = (0..10).collect();
     let mut stream = pad_bytes(15, 4096);
-    let back = client.recover(&manifest, &shares, &all, mac_key(), &mut stream).expect("first pass");
+    let back = client
+        .recover(&manifest, &shares, &all, mac_key(), &mut stream)
+        .expect("first pass");
     assert_eq!(back, secret);
     let err = client
         .recover(&manifest, &shares, &all, mac_key(), &mut stream)
         .expect_err("second pass on the same region");
-    assert!(matches!(err, DispersalError::PadStreamExhausted), "got: {err}");
+    assert!(
+        matches!(err, DispersalError::PadStreamExhausted),
+        "got: {err}"
+    );
 }
 
 /// IDA end-to-end through the client (0-based piece indices), and the
@@ -730,21 +966,43 @@ fn dd9_pad_stream_is_one_pass() {
 #[test]
 fn ida_beneath_ramp_composition() {
     let client = DispersalClient::new(providers_10_distinct());
-    let codec = CodecKind::Ida { threshold: 4, shares: 8 };
+    let codec = CodecKind::Ida {
+        threshold: 4,
+        shares: 8,
+    };
     let secret: Vec<u8> = (0..128u32).map(|i| (i * 7 + 1) as u8).collect();
     let (manifest, pieces) = client
-        .disperse([5u8; 16], &codec, &secret, &mut masks_from(55), mac_key(), &mut pad_bytes(16, 4096))
+        .disperse(
+            [5u8; 16],
+            &codec,
+            &secret,
+            &mut masks_from(55),
+            mac_key(),
+            &mut pad_bytes(16, 4096),
+        )
         .expect("ida disperse");
     assert_eq!(manifest.period, 0);
     let all: Vec<usize> = (0..10).collect();
     let back = client
-        .recover(&manifest, &pieces, &all, mac_key(), &mut pad_bytes(16, 4096))
+        .recover(
+            &manifest,
+            &pieces,
+            &all,
+            mac_key(),
+            &mut pad_bytes(16, 4096),
+        )
         .expect("ida recover");
     assert_eq!(back, secret);
     // One piece lost: still available (any 4 of 8).
     let four: Vec<usize> = (1..5).collect();
     let back = client
-        .recover(&manifest, &pieces, &four, mac_key(), &mut pad_bytes(16, 4096))
+        .recover(
+            &manifest,
+            &pieces,
+            &four,
+            mac_key(),
+            &mut pad_bytes(16, 4096),
+        )
         .expect("any threshold pieces");
     assert_eq!(back, secret);
 
@@ -753,8 +1011,14 @@ fn ida_beneath_ramp_composition() {
     let ramp = YamamotoRamp::MENU_DEFAULT;
     let inner: Vec<u8> = (0..64u32).map(|i| (i * 31 + 3) as u8).collect();
     let ramp_shares = ramp.encode(&inner, &mut masks_from(56)).expect("encode");
-    let ida = IdaCodec { threshold: 3, shares: 5 };
-    let striped: Vec<Vec<Vec<u8>>> = ramp_shares.iter().map(|s| ida.encode(s).expect("stripe")).collect();
+    let ida = IdaCodec {
+        threshold: 3,
+        shares: 5,
+    };
+    let striped: Vec<Vec<Vec<u8>>> = ramp_shares
+        .iter()
+        .map(|s| ida.encode(s).expect("stripe"))
+        .collect();
     // Lose 2 of 5 stripes per share; every share regenerates exactly.
     let recovered_shares: Vec<Vec<u8>> = striped
         .iter()
@@ -765,7 +1029,9 @@ fn ida_beneath_ramp_composition() {
         })
         .collect();
     assert_eq!(recovered_shares, ramp_shares);
-    let all: Vec<(usize, &[u8])> = (1..=10usize).map(|i| (i, recovered_shares[i - 1].as_slice())).collect();
+    let all: Vec<(usize, &[u8])> = (1..=10usize)
+        .map(|i| (i, recovered_shares[i - 1].as_slice()))
+        .collect();
     assert_eq!(ramp.decode(&all, inner.len()).expect("decode"), inner);
     // A captured stripe-piece is not a contiguous plaintext slice (the
     // non-systematic default; Lean's `ida_leaks` models the systematic one).
@@ -780,10 +1046,21 @@ fn ida_beneath_ramp_composition() {
 #[test]
 fn manifest_seal_roundtrip_and_tamper() {
     let client = DispersalClient::new(providers_10_distinct());
-    let codec = CodecKind::Yamamoto { recover: 8, privacy: 4, shares: 10 };
+    let codec = CodecKind::Yamamoto {
+        recover: 8,
+        privacy: 4,
+        shares: 10,
+    };
     let secret = vec![0x99u8; 32];
     let (manifest, _shares) = client
-        .disperse([4u8; 16], &codec, &secret, &mut masks_from(57), mac_key(), &mut pad_bytes(17, 4096))
+        .disperse(
+            [4u8; 16],
+            &codec,
+            &secret,
+            &mut masks_from(57),
+            mac_key(),
+            &mut pad_bytes(17, 4096),
+        )
         .expect("disperse");
     let seal = manifest.seal(mac_key(), Tag([0xa5u8; 16]));
     assert!(seal.verify(&manifest, mac_key()));
@@ -799,7 +1076,10 @@ fn manifest_seal_roundtrip_and_tamper() {
     tampered.placement[0].provider = (tampered.placement[0].provider + 1) % 10;
     assert!(!seal.verify(&tampered, mac_key()));
     // And the seal is key-bound.
-    let other = AffineKey { a: FieldElem(1), b: FieldElem(2) };
+    let other = AffineKey {
+        a: FieldElem(1),
+        b: FieldElem(2),
+    };
     assert!(!seal.verify(&manifest, other));
 
     // Distinct periods produce distinct canonical blocks.
@@ -819,7 +1099,9 @@ fn manifest_seal_roundtrip_and_tamper() {
 fn streaming_block_api_matches_one_shot() {
     let ramp = YamamotoRamp::MENU_DEFAULT;
     let secret: Vec<u8> = (0..7_013u32).map(|i| (i * 37 % 251) as u8).collect(); // not a multiple of 4
-    let one_shot = ramp.encode(&secret, &mut masks_from(61)).expect("one-shot encode");
+    let one_shot = ramp
+        .encode(&secret, &mut masks_from(61))
+        .expect("one-shot encode");
 
     // Same mask stream, block-by-block (blocks group-aligned; the final one
     // short, exercising the tail zero-padding).
@@ -832,13 +1114,19 @@ fn streaming_block_api_matches_one_shot() {
         let chunk = &secret[off..end];
         let groups = chunk.len().div_ceil(4);
         let masks = mask_gen(groups * 4);
-        ramp.encode_block(chunk, &masks, &mut streamed).expect("block encode");
+        ramp.encode_block(chunk, &masks, &mut streamed)
+            .expect("block encode");
         off = end;
     }
-    assert_eq!(streamed, one_shot, "streaming encode must match the one-shot encode");
+    assert_eq!(
+        streamed, one_shot,
+        "streaming encode must match the one-shot encode"
+    );
 
     // Streaming recovery with a pre-solved solver matches one-shot decode.
-    let solver = ramp.solver_for(&(1..=8usize).collect::<Vec<_>>()).expect("solver");
+    let solver = ramp
+        .solver_for(&(1..=8usize).collect::<Vec<_>>())
+        .expect("solver");
     assert_eq!(solver.shares_consumed(), 8);
     let mut back: Vec<u8> = Vec::new();
     let group_bytes = one_shot[0].len();
@@ -846,7 +1134,9 @@ fn streaming_block_api_matches_one_shot() {
     while g < group_bytes {
         let take = 513.min(group_bytes - g); // odd block sizes on purpose
         let blocks: Vec<&[u8]> = (0..8usize).map(|i| &one_shot[i][g..g + take]).collect();
-        solver.decode_block_into(&blocks, &mut back).expect("block decode");
+        solver
+            .decode_block_into(&blocks, &mut back)
+            .expect("block decode");
         g += take;
     }
     back.truncate(secret.len());
@@ -865,14 +1155,22 @@ fn length_mismatch_is_a_loud_error() {
     let subset: Vec<(usize, &[u8])> = (1..=8usize)
         .map(|i| (i, truncated[i - 1].as_slice()))
         .collect();
-    let err = ramp.decode(&subset, secret.len()).expect_err("truncated share");
-    assert!(matches!(err, DispersalError::ShareLengthMismatch { index: 4, .. }), "got: {err}");
+    let err = ramp
+        .decode(&subset, secret.len())
+        .expect_err("truncated share");
+    assert!(
+        matches!(err, DispersalError::ShareLengthMismatch { index: 4, .. }),
+        "got: {err}"
+    );
     // Duplicate indices are rejected before any algebra.
     let dup: Vec<(usize, &[u8])> = (1..=8usize)
         .map(|i| (if i == 8 { 7 } else { i }, shares[i - 1].as_slice()))
         .collect();
     let err = ramp.decode(&dup, secret.len()).expect_err("duplicate");
-    assert!(matches!(err, DispersalError::DuplicateShareIndex), "got: {err}");
+    assert!(
+        matches!(err, DispersalError::DuplicateShareIndex),
+        "got: {err}"
+    );
 }
 
 /// The solver is survivor-set-agnostic: a noncontiguous survivor set
@@ -883,13 +1181,20 @@ fn solver_survivor_set_agnostic() {
     let secret: Vec<u8> = (0..40u32).map(|i| (i * 11 + 4) as u8).collect();
     let shares = ramp.encode(&secret, &mut masks_from(63)).expect("encode");
     let order = [1usize, 3, 5, 7, 2, 4, 6, 8];
-    let subset: Vec<(usize, &[u8])> = order.iter().map(|&i| (i, shares[i - 1].as_slice())).collect();
-    let back = ramp.decode(&subset, secret.len()).expect("recover from scattered survivors");
+    let subset: Vec<(usize, &[u8])> = order
+        .iter()
+        .map(|&i| (i, shares[i - 1].as_slice()))
+        .collect();
+    let back = ramp
+        .decode(&subset, secret.len())
+        .expect("recover from scattered survivors");
     assert_eq!(back, secret);
     let solver = RampSolver::new(&order, 4, 4).expect("solver");
     let mut back2 = Vec::new();
     let blocks: Vec<&[u8]> = order.iter().map(|&i| shares[i - 1].as_slice()).collect();
-    solver.decode_block_into(&blocks, &mut back2).expect("solver decode");
+    solver
+        .decode_block_into(&blocks, &mut back2)
+        .expect("solver decode");
     back2.truncate(secret.len());
     assert_eq!(back2, secret);
 }
@@ -901,19 +1206,27 @@ fn empty_secret_roundtrip() {
     let shares = ramp.encode(b"", &mut masks_from(64)).expect("encode empty");
     assert_eq!(shares.len(), 10);
     assert!(shares.iter().all(|s| s.is_empty()));
-    let back = ramp.decode(
-        &(1..=8usize).map(|i| (i, shares[i - 1].as_slice())).collect::<Vec<_>>(),
-        0,
-    )
-    .expect("decode empty");
+    let back = ramp
+        .decode(
+            &(1..=8usize)
+                .map(|i| (i, shares[i - 1].as_slice()))
+                .collect::<Vec<_>>(),
+            0,
+        )
+        .expect("decode empty");
     assert!(back.is_empty());
     let single = vec![42u8];
-    let shares = ramp.encode(&single, &mut masks_from(65)).expect("encode 1 byte");
-    let back = ramp.decode(
-        &(1..=8usize).map(|i| (i, shares[i - 1].as_slice())).collect::<Vec<_>>(),
-        1,
-    )
-    .expect("decode 1 byte");
+    let shares = ramp
+        .encode(&single, &mut masks_from(65))
+        .expect("encode 1 byte");
+    let back = ramp
+        .decode(
+            &(1..=8usize)
+                .map(|i| (i, shares[i - 1].as_slice()))
+                .collect::<Vec<_>>(),
+            1,
+        )
+        .expect("decode 1 byte");
     assert_eq!(back, single);
 }
 
@@ -921,16 +1234,24 @@ fn empty_secret_roundtrip() {
 /// masks, cross-period garbage).
 #[test]
 fn direct_ramp_reshare_roundtrip() {
-    let ramp = DirectRamp { recover_width: 4, privacy: 2, shares: 7 };
+    let ramp = DirectRamp {
+        recover_width: 4,
+        privacy: 2,
+        shares: 7,
+    };
     let secret: Vec<u8> = (0..24u32).map(|i| (i * 5 + 1) as u8).collect();
     let period0 = ramp.encode(&secret, &mut masks_from(660)).expect("encode");
     let period1 = ramp
         .reshare(
-            &(1..=6usize).map(|i| (i, period0[i - 1].as_slice())).collect::<Vec<_>>(),
+            &(1..=6usize)
+                .map(|i| (i, period0[i - 1].as_slice()))
+                .collect::<Vec<_>>(),
             &mut masks_from(670),
         )
         .expect("reshare");
-    let all: Vec<(usize, &[u8])> = (1..=7usize).map(|i| (i, period1[i - 1].as_slice())).collect();
+    let all: Vec<(usize, &[u8])> = (1..=7usize)
+        .map(|i| (i, period1[i - 1].as_slice()))
+        .collect();
     assert_eq!(ramp.decode(&all, secret.len()).expect("decode"), secret);
     assert_ne!(period1[..6], period0[..6]);
 }

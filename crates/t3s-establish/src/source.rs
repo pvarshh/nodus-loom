@@ -45,7 +45,9 @@ impl fmt::Display for Provenance {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Provenance::PhysicalCertified => write!(f, "physical/certified"),
-            Provenance::OsRngSimulator => write!(f, "OS-RNG (development simulator of the physics supply)"),
+            Provenance::OsRngSimulator => {
+                write!(f, "OS-RNG (development simulator of the physics supply)")
+            }
             Provenance::Combined => write!(f, "combined (XOR of independent sources)"),
             Provenance::TestDeterministic => write!(f, "DETERMINISTIC — TEST/DEMO ONLY"),
         }
@@ -174,12 +176,21 @@ pub struct QkdStatus {
 impl QkdSource {
     /// A 014-shaped link between two SAE ids (the API's key path elements).
     pub fn new(local_sae: [u8; 8], remote_sae: [u8; 8]) -> QkdSource {
-        QkdSource { local_sae, remote_sae, key_size: ETSI014_DEFAULT_KEY_BYTES, keys_served: 0, link: Box::new(OsRngSource) }
+        QkdSource {
+            local_sae,
+            remote_sae,
+            key_size: ETSI014_DEFAULT_KEY_BYTES,
+            keys_served: 0,
+            link: Box::new(OsRngSource),
+        }
     }
 
     /// Set the key size per fetch (ETSI 014 allows negotiating it).
     pub fn with_key_size(mut self, key_size: usize) -> QkdSource {
-        assert!((1..=4096).contains(&key_size), "key size must be 1..=4096 bytes");
+        assert!(
+            (1..=4096).contains(&key_size),
+            "key size must be 1..=4096 bytes"
+        );
         self.key_size = key_size;
         self
     }
@@ -249,12 +260,19 @@ pub const SKG_DEFAULT_WINDOW_BYTES: usize = 32;
 
 impl SkgSource {
     pub fn new() -> SkgSource {
-        SkgSource { window_bytes: SKG_DEFAULT_WINDOW_BYTES, windows_sampled: 0, link: Box::new(OsRngSource) }
+        SkgSource {
+            window_bytes: SKG_DEFAULT_WINDOW_BYTES,
+            windows_sampled: 0,
+            link: Box::new(OsRngSource),
+        }
     }
 
     /// Set the bytes one reconciliation window yields.
     pub fn with_window_bytes(mut self, window_bytes: usize) -> SkgSource {
-        assert!((1..=4096).contains(&window_bytes), "window must be 1..=4096 bytes");
+        assert!(
+            (1..=4096).contains(&window_bytes),
+            "window must be 1..=4096 bytes"
+        );
         self.window_bytes = window_bytes;
         self
     }
@@ -337,7 +355,10 @@ mod tests {
         let mut b = [0u8; 64];
         src.fill(&mut a).expect("os rng");
         src.fill(&mut b).expect("os rng");
-        assert_ne!(a, b, "two OS-RNG fills are never identical (256-bit collision odds)");
+        assert_ne!(
+            a, b,
+            "two OS-RNG fills are never identical (256-bit collision odds)"
+        );
         assert!(a.iter().any(|&x| x != 0));
     }
 
@@ -361,9 +382,15 @@ mod tests {
         let (mut a, mut b) = ([0u8; 16], [0u8; 16]);
         s1.fill(&mut a).unwrap();
         s2.fill(&mut b).unwrap();
-        assert_eq!(a, b, "same seed ⟹ same stream (that is the point: reproducible tests)");
+        assert_eq!(
+            a, b,
+            "same seed ⟹ same stream (that is the point: reproducible tests)"
+        );
         assert_eq!(s1.provenance(), Provenance::TestDeterministic);
-        assert_eq!(s1.provenance().to_string(), "DETERMINISTIC — TEST/DEMO ONLY");
+        assert_eq!(
+            s1.provenance().to_string(),
+            "DETERMINISTIC — TEST/DEMO ONLY"
+        );
     }
 
     #[test]

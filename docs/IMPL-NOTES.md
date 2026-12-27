@@ -225,7 +225,7 @@ cargo bench --package t3s-benches --bench pad_throughput   # etc.
   at `mutual_finish`'s end, erasing ~1008 of 1024 tagpad bytes per
   direction. `establish_pair → Session::from_carve` failed
   `TagpadExhausted` and NEVER worked. This is the root cause of the CLI
-  demo's KSV-only fallback (the exact gap docs/symbolic/README.md's F-1
+  demo's KSV-only fallback (the exact gap docs/symbolic/README.md's DF-1
   flags). Fixed with `SessionMac::into_tagpad()` and
   restore-after-last-use; error paths still drop-and-erase (a failed
   establishment discards both sessions).

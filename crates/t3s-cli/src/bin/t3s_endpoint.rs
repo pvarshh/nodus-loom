@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! t3s-endpoint — the demo endpoint.
 //!
 //! Establishes a federated-span session through the demo KDC(s) (split
@@ -35,7 +46,7 @@ use std::time::Duration;
 use t3s_cli::{arg, arg_multi, msg, persist, recv_msg, send_msg};
 use t3s_core::carve::{CarveLayout, SessionCarve};
 use t3s_core::mac::ct_eq;
-use t3s_core::pad::{PadStream, StreamId, erase_bytes};
+use t3s_core::pad::{erase_bytes, PadStream, StreamId};
 use t3s_establish::kdc::{endpoint_receive_share, recombine, EndpointTape, KdcId, MaskedShare};
 use t3s_establish::span::ksv_tag;
 use t3s_tape::EndpointTag;
@@ -77,7 +88,11 @@ impl DataPlane {
     }
 
     fn refresh_reader(&self) -> TcpStream {
-        self.outbound.lock().expect("outbound").try_clone().expect("clone reader")
+        self.outbound
+            .lock()
+            .expect("outbound")
+            .try_clone()
+            .expect("clone reader")
     }
 
     /// One send attempt through the shared plane.
@@ -96,7 +111,10 @@ impl DataPlane {
 /// The reconnect driver. `None` = someone else already reconnected (the
 /// caller just refreshes its reader); `Some(Err)` = the peer never came
 /// back; `Some(Ok)` = this thread ran the resync exchange.
-fn dp_reconnect(dp: &DataPlane, my_gen: u64) -> Option<Result<t3s_transport::ResyncReport, String>> {
+fn dp_reconnect(
+    dp: &DataPlane,
+    my_gen: u64,
+) -> Option<Result<t3s_transport::ResyncReport, String>> {
     let (lock, cv) = &*dp.recon;
     let mut st = lock.lock().expect("recon");
     loop {
@@ -107,7 +125,9 @@ fn dp_reconnect(dp: &DataPlane, my_gen: u64) -> Option<Result<t3s_transport::Res
             st.in_progress = true;
             break;
         }
-        let (g, _) = cv.wait_timeout(st, Duration::from_millis(100)).expect("recon cv");
+        let (g, _) = cv
+            .wait_timeout(st, Duration::from_millis(100))
+            .expect("recon cv");
         st = g;
         if st.generation > my_gen {
             return None;
@@ -142,7 +162,11 @@ fn dp_reconnect(dp: &DataPlane, my_gen: u64) -> Option<Result<t3s_transport::Res
             let report = {
                 let mut s = dp.session.lock().expect("session");
                 let mut bud = dp.budgets.lock().expect("budgets");
-                reconnect(&mut s, &mut bud, &mut new_stream.try_clone().expect("clone"))
+                reconnect(
+                    &mut s,
+                    &mut bud,
+                    &mut new_stream.try_clone().expect("clone"),
+                )
             };
             *dp.outbound.lock().expect("outbound") = new_stream;
             match report {
@@ -173,6 +197,15 @@ fn main() {
             "--name A --peer B --kdc HOST:PORT [--kdc HOST:PORT]... (--listen PORT | --connect HOST:PORT) [--max-lines N] [--state-dir DIR] [--demo-drop-frame K --demo-break-after-reads N]",
         )
     };
+    t3s_cli::check_flags(
+        "t3s-endpoint",
+        &args,
+        &[
+            "--name", "--peer", "--kdc", "--listen", "--connect", "--max-lines",
+            "--state-dir", "--demo-drop-frame", "--demo-break-after-reads",
+        ],
+        "--name A --peer B --kdc HOST:PORT [--kdc HOST:PORT]... (--listen PORT | --connect HOST:PORT) [--max-lines N] [--state-dir DIR] [--demo-drop-frame K --demo-break-after-reads N]",
+    );
     let name = arg(&args, "--name").unwrap_or_else(|| usage());
     let peer = arg(&args, "--peer").unwrap_or_else(|| usage());
     let kdcs = arg_multi(&args, "--kdc");
@@ -182,10 +215,13 @@ fn main() {
     }
     let listen_port: Option<u16> = arg(&args, "--listen").and_then(|v| v.parse().ok());
     let connect_addr = arg(&args, "--connect");
-    let max_lines: usize = arg(&args, "--max-lines").and_then(|v| v.parse().ok()).unwrap_or(16);
+    let max_lines: usize = arg(&args, "--max-lines")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(16);
     let state_dir = arg(&args, "--state-dir").map(PathBuf::from);
     let drop_frame: Option<usize> = arg(&args, "--demo-drop-frame").and_then(|v| v.parse().ok());
-    let break_after: Option<usize> = arg(&args, "--demo-break-after-reads").and_then(|v| v.parse().ok());
+    let break_after: Option<usize> =
+        arg(&args, "--demo-break-after-reads").and_then(|v| v.parse().ok());
     if drop_frame.is_some() || break_after.is_some() {
         eprintln!(
             "[{name}] DEMO LOSS DRILL ARMED (drop frame {drop_frame:?}, break after {break_after:?} reads) — demo-only flags",
@@ -227,7 +263,8 @@ fn main() {
         match persist::read_endpoint_state(dir) {
             Ok(Some(states)) => {
                 for st in states {
-                    let mut bytes = persist::read_tape_bytes(dir, &st.stream).expect("tape bytes file");
+                    let mut bytes =
+                        persist::read_tape_bytes(dir, &st.stream).expect("tape bytes file");
                     // Rebuild: burn the live stream forward to the recorded
                     // pointer, replay the holder ledger over the recorded
                     // delivery ranges in order (fork-freedom: the replay of
@@ -237,18 +274,25 @@ fn main() {
                         let take = (st.consumed - live.next_offset()).min(256) as usize;
                         live.take(take).expect("burn forward within the tape");
                     }
-                    let mut tape =
-                        EndpointTape::from_delivered(KdcId(st.kdc), st.stream, bytes.clone().into_boxed_slice());
+                    let mut tape = EndpointTape::from_delivered(
+                        KdcId(st.kdc),
+                        st.stream,
+                        bytes.clone().into_boxed_slice(),
+                    );
                     // Loader hygiene (the erasure audit's courier duty): both working
                     // copies are clones now — zero the loader's copy. The
                     // PERSISTED file is the ledger of record and stays.
                     erase_bytes(&mut bytes);
                     for d in &st.deliveries {
                         let range = t3s_tape::ByteRange::new(d.base - 16, 16 + d.len as u64);
-                        tape.ledger.receive(range, d.from, 1).expect("ledger replay receive");
+                        tape.ledger
+                            .receive(range, d.from, 1)
+                            .expect("ledger replay receive");
                         tape.ledger.consume(range).expect("ledger replay consume");
                     }
-                    tape.ledger.check_conservation().expect("replayed ledger conserves");
+                    tape.ledger
+                        .check_conservation()
+                        .expect("replayed ledger conserves");
                     eprintln!(
                         "[{name}] tape {} reloaded from {} ({} B consumed, {} delivery ranges replayed)",
                         persist::hex(&st.stream.0),
@@ -271,7 +315,8 @@ fn main() {
     let mut established: Option<(StreamId, usize)> = None;
     let deadline = std::time::Instant::now() + ESTABLISH_TIMEOUT;
     for s in &kdc_conns {
-        s.set_read_timeout(Some(Duration::from_millis(100))).expect("read timeout");
+        s.set_read_timeout(Some(Duration::from_millis(100)))
+            .expect("read timeout");
     }
     while established.is_none() || shares.len() < established.unwrap().1 {
         if std::time::Instant::now() > deadline {
@@ -297,19 +342,31 @@ fn main() {
                         // (constant-compare: tape bytes are secret; the erasure
                         // audit's CT-2 discipline applied to the CLI path).
                         if let Some(dir) = &state_dir {
-                            let old = persist::read_tape_bytes(dir, &stream_id).expect("persisted tape");
+                            let old =
+                                persist::read_tape_bytes(dir, &stream_id).expect("persisted tape");
                             if !ct_eq(&old, &bytes) {
-                                panic!("tape {} re-delivered with different bytes", persist::hex(&stream_id.0));
+                                panic!(
+                                    "tape {} re-delivered with different bytes",
+                                    persist::hex(&stream_id.0)
+                                );
                             }
                         }
-                        eprintln!("[{name}] tape {} already held — replay accepted", persist::hex(&stream_id.0));
+                        eprintln!(
+                            "[{name}] tape {} already held — replay accepted",
+                            persist::hex(&stream_id.0)
+                        );
                         continue;
                     }
                     let len = bytes.len();
                     if let Some(dir) = &state_dir {
-                        persist::write_tape_bytes(dir, &stream_id, &bytes).expect("persist tape bytes");
+                        persist::write_tape_bytes(dir, &stream_id, &bytes)
+                            .expect("persist tape bytes");
                     }
-                    tapes.push(EndpointTape::from_delivered(id, stream_id, bytes.into_boxed_slice()));
+                    tapes.push(EndpointTape::from_delivered(
+                        id,
+                        stream_id,
+                        bytes.into_boxed_slice(),
+                    ));
                     tape_states.push(persist::TapeState {
                         stream: stream_id,
                         kdc: id.0,
@@ -317,7 +374,10 @@ fn main() {
                         deliveries: Vec::new(),
                     });
                     save_endpoint_state(&state_dir, &tape_states);
-                    eprintln!("[{name}] tape commissioned from KDC node {:?} ({len} B)", id.0);
+                    eprintln!(
+                        "[{name}] tape commissioned from KDC node {:?} ({len} B)",
+                        id.0
+                    );
                 }
                 msg::DELIVERY => {
                     let Some(share) = parse_delivery(&payload, &name) else {
@@ -334,14 +394,18 @@ fn main() {
                     let expected = tape_states[tape_idx].consumed;
                     if range_start == expected {
                         // Fresh delivery at the ledger's pointer (punctual).
-                        let s = endpoint_receive_share(&mut tapes[tape_idx], &share).expect("unmask + verify share");
+                        let s = endpoint_receive_share(&mut tapes[tape_idx], &share)
+                            .expect("unmask + verify share");
                         shares.push(s);
-                        tape_states[tape_idx].consumed = range_start + 16 + share.masked.len() as u64;
-                        tape_states[tape_idx].deliveries.push(persist::RecordedDelivery {
-                            from: EndpointTag(share.from.0),
-                            base: share.base,
-                            len: share.masked.len() as u16,
-                        });
+                        tape_states[tape_idx].consumed =
+                            range_start + 16 + share.masked.len() as u64;
+                        tape_states[tape_idx]
+                            .deliveries
+                            .push(persist::RecordedDelivery {
+                                from: EndpointTag(share.from.0),
+                                base: share.base,
+                                len: share.masked.len() as u16,
+                            });
                         save_endpoint_state(&state_dir, &tape_states);
                         eprintln!(
                             "[{name}] masked share received and unmasked (tape {}, now {} B consumed)",
@@ -353,8 +417,11 @@ fn main() {
                         // the PERSISTED bytes (the live stream erased them)
                         // and unmask from the same source. No ledger event —
                         // the rebuilt ledger already replayed this range.
-                        let dir = state_dir.as_ref().expect("replayed delivery needs the state dir");
-                        let raw = persist::read_tape_bytes(dir, &share.stream).expect("persisted tape bytes");
+                        let dir = state_dir
+                            .as_ref()
+                            .expect("replayed delivery needs the state dir");
+                        let raw = persist::read_tape_bytes(dir, &share.stream)
+                            .expect("persisted tape bytes");
                         let start = (share.base - 16) as usize;
                         let pad: [u8; 16] = raw[start..start + 16].try_into().expect("16");
                         let body = &raw[start + 16..start + 16 + share.masked.len()];
@@ -368,8 +435,12 @@ fn main() {
                         if !key.verify_folded(&blocks, t3s_core::mac::Tag(pad), &share.tag) {
                             panic!("replayed delivery at base {} failed its tag", share.base);
                         }
-                        let unmasked: Vec<u8> =
-                            share.masked.iter().zip(body.iter()).map(|(m, p)| m ^ p).collect();
+                        let unmasked: Vec<u8> = share
+                            .masked
+                            .iter()
+                            .zip(body.iter())
+                            .map(|(m, p)| m ^ p)
+                            .collect();
                         shares.push(unmasked);
                         eprintln!(
                             "[{name}] replayed share at range start {} re-derived from persisted tape bytes",
@@ -385,8 +456,12 @@ fn main() {
                 msg::AUDITKEY => {
                     if payload.len() == 32 && audit_key.is_none() {
                         audit_key = Some(t3s_core::mac::AffineKey {
-                            a: t3s_core::field::FieldElem::from_be_bytes(payload[0..16].try_into().expect("16")),
-                            b: t3s_core::field::FieldElem::from_be_bytes(payload[16..32].try_into().expect("16")),
+                            a: t3s_core::field::FieldElem::from_be_bytes(
+                                payload[0..16].try_into().expect("16"),
+                            ),
+                            b: t3s_core::field::FieldElem::from_be_bytes(
+                                payload[16..32].try_into().expect("16"),
+                            ),
                         });
                         eprintln!("[{name}] audit key received (KSV verifier armed)");
                     }
@@ -404,7 +479,10 @@ fn main() {
                         persist::hex(&session_id.0)
                     );
                 }
-                msg::RELAY => eprintln!("[{name}] relayed frame ({} B) (demo FINISH relay path)", payload.len()),
+                msg::RELAY => eprintln!(
+                    "[{name}] relayed frame ({} B) (demo FINISH relay path)",
+                    payload.len()
+                ),
                 other => eprintln!("[{name}] ignoring control message type {other}"),
             }
         }
@@ -427,14 +505,25 @@ fn main() {
     // authenticated establishment is the FINISH exchange.
     let audit_key = audit_key.expect("audit key must arrive before ESTABLISHED");
     let ksv = ksv_tag(&k, audit_key);
-    eprintln!("[{name}] KSV {} (demo-only accident check — not an adversarial confirmation)", persist::hex(&ksv.0));
+    eprintln!(
+        "[{name}] KSV {} (demo-only accident check — not an adversarial confirmation)",
+        persist::hex(&ksv.0)
+    );
 
     let layout = CarveLayout::DEFAULT;
-    let carve = SessionCarve::carve(PadStream::new(session_id, k.into_boxed_slice()), layout).expect("carve");
+    let carve = SessionCarve::carve(PadStream::new(session_id, k.into_boxed_slice()), layout)
+        .expect("carve");
     // The --listen side is the session initiator; --connect is the responder.
-    let side = if listen_port.is_some() { Side::Initiator } else { Side::Responder };
-    let session = Session::from_carve(carve, MSGS_PER_EPOCH, TIER_FEDERATED, side).expect("session");
-    eprintln!("[{name}] session open (tier federated, {MSGS_PER_EPOCH} msgs/epoch) — data plane next");
+    let side = if listen_port.is_some() {
+        Side::Initiator
+    } else {
+        Side::Responder
+    };
+    let session =
+        Session::from_carve(carve, MSGS_PER_EPOCH, TIER_FEDERATED, side).expect("session");
+    eprintln!(
+        "[{name}] session open (tier federated, {MSGS_PER_EPOCH} msgs/epoch) — data plane next"
+    );
 
     // ---- data plane ------------------------------------------------------
     let data: TcpStream = if let Some(l) = &data_listener {
@@ -455,7 +544,13 @@ fn main() {
         outbound: Arc::new(Mutex::new(data)),
         listener: data_listener,
         connect_addr,
-        recon: Arc::new((Mutex::new(Recon { in_progress: false, generation: 0 }), Condvar::new())),
+        recon: Arc::new((
+            Mutex::new(Recon {
+                in_progress: false,
+                generation: 0,
+            }),
+            Condvar::new(),
+        )),
         sender_done: Arc::new(AtomicBool::new(false)),
         receiver_done: Arc::new(AtomicBool::new(false)),
     });
@@ -487,7 +582,10 @@ fn main() {
                         Err(ConnError::Link(_)) => {
                             attempts += 1;
                             if attempts > RECONNECT_TRIES {
-                                eprintln!("[{}] peer unreachable — giving up on this line", dp.name);
+                                eprintln!(
+                                    "[{}] peer unreachable — giving up on this line",
+                                    dp.name
+                                );
                                 break 'feed;
                             }
                             let my_gen = dp.my_gen();
@@ -507,7 +605,11 @@ fn main() {
                     break;
                 }
             }
-            let _ = dp.outbound.lock().expect("outbound").shutdown(Shutdown::Write);
+            let _ = dp
+                .outbound
+                .lock()
+                .expect("outbound")
+                .shutdown(Shutdown::Write);
             sender_done.store(true, Ordering::SeqCst);
             eprintln!("[{}] sender done ({sent} lines)", dp.name);
         });
@@ -545,7 +647,10 @@ fn main() {
                             match ev {
                                 Ok(ConnEvent::Data(p)) => {
                                     if p == b"BYE" {
-                                        eprintln!("[{}] peer signed off (BYE, MAC-verified)", dp.name);
+                                        eprintln!(
+                                            "[{}] peer signed off (BYE, MAC-verified)",
+                                            dp.name
+                                        );
                                         break;
                                     }
                                     println!("[{peer_name}] {}", String::from_utf8_lossy(&p));
@@ -567,7 +672,10 @@ fn main() {
                             }
                         }
                         if break_after == Some(reads) {
-                            eprintln!("[{}] (demo) breaking the data link after {reads} reads", dp.name);
+                            eprintln!(
+                                "[{}] (demo) breaking the data link after {reads} reads",
+                                dp.name
+                            );
                             dp.shut_link();
                             let report = dp_reconnect(&dp, my_gen);
                             match report {
@@ -592,7 +700,10 @@ fn main() {
                             my_gen = gen_now;
                             continue;
                         }
-                        eprintln!("[{}] link error: {e} — resyncing from ledger state", dp.name);
+                        eprintln!(
+                            "[{}] link error: {e} — resyncing from ledger state",
+                            dp.name
+                        );
                         match dp_reconnect(&dp, my_gen) {
                             None => {}
                             Some(Ok(_)) => failed_reconnects = 0,
@@ -623,7 +734,10 @@ fn main() {
 }
 
 fn is_would_block(e: &std::io::Error) -> bool {
-    matches!(e.kind(), std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut)
+    matches!(
+        e.kind(),
+        std::io::ErrorKind::WouldBlock | std::io::ErrorKind::TimedOut
+    )
 }
 
 fn save_endpoint_state(dir: &Option<PathBuf>, states: &[persist::TapeState]) {
@@ -668,7 +782,7 @@ fn parse_delivery(payload: &[u8], name: &str) -> Option<MaskedShare> {
 }
 
 #[cfg(test)]
-mod review_systems_tests {
+mod acceptance_tests {
     use super::*;
 
     #[test]
@@ -679,7 +793,10 @@ mod review_systems_tests {
             p[32..34].copy_from_slice(&8u16.to_be_bytes());
             p
         };
-        assert!(parse_delivery(&good, "a").is_some(), "exactly-shaped frame parses");
+        assert!(
+            parse_delivery(&good, "a").is_some(),
+            "exactly-shaped frame parses"
+        );
         // len claims bytes past the payload — the old code sliced here.
         let mut over = vec![0u8; 34 + 4];
         over[32..34].copy_from_slice(&40u16.to_be_bytes());

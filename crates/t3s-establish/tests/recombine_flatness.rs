@@ -15,7 +15,7 @@ mod dudect;
 
 use t3s_establish::split::threshold_recombine;
 
-use dudect::{dudect_median, T_FLAT, Xs};
+use dudect::{dudect_median, Xs, T_FLAT};
 
 const K_LEN: usize = 128;
 const T: usize = 2;
@@ -59,7 +59,10 @@ fn threshold_recombine_is_share_value_flat() {
             black_box(k.is_ok());
         },
     );
-    assert!(t.abs() < T_FLAT, "threshold_recombine separates share-value classes: t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "threshold_recombine separates share-value classes: t={t}"
+    );
 }
 
 #[test]
@@ -90,5 +93,8 @@ fn xor_recombine_is_share_value_flat() {
             black_box(t3s_establish::kdc::recombine(p));
         },
     );
-    assert!(t.abs() < T_FLAT, "xor recombine separates share-value classes: t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "xor recombine separates share-value classes: t={t}"
+    );
 }

@@ -14,7 +14,10 @@ pub enum LinkError {
     Closed,
     /// A frame larger than the negotiated maximum (DoS guard; the demo
     /// cap is small on purpose).
-    FrameTooLarge { got: usize, max: usize },
+    FrameTooLarge {
+        got: usize,
+        max: usize,
+    },
     Wire(crate::wire::WireError),
 }
 
@@ -44,7 +47,10 @@ pub const MAX_FRAME: usize = 64 * 1024;
 /// Write one length-prefixed frame.
 pub fn write_frame(stream: &mut impl ReadWrite, bytes: &[u8]) -> Result<(), LinkError> {
     if bytes.len() > MAX_FRAME {
-        return Err(LinkError::FrameTooLarge { got: bytes.len(), max: MAX_FRAME });
+        return Err(LinkError::FrameTooLarge {
+            got: bytes.len(),
+            max: MAX_FRAME,
+        });
     }
     stream.write_all(&(bytes.len() as u32).to_le_bytes())?;
     stream.write_all(bytes)?;
@@ -58,7 +64,10 @@ pub fn read_frame(stream: &mut impl ReadWrite) -> Result<Vec<u8>, LinkError> {
     stream.read_exact(&mut len_buf)?;
     let len = u32::from_le_bytes(len_buf) as usize;
     if len > MAX_FRAME {
-        return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
+        return Err(LinkError::FrameTooLarge {
+            got: len,
+            max: MAX_FRAME,
+        });
     }
     let mut buf = vec![0u8; len];
     stream.read_exact(&mut buf)?;

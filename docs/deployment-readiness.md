@@ -19,8 +19,9 @@ Lean-proved affine/poly WC-MAC family over GF(2^128), positional carving,
 double-entry ledgers with a runtime conservation identity, the
 TLC-mirrored session guards, Yamamoto/direct ramp + IDA, and the
 GroupEpochs state machine with an exhaustive model-check mirror, plus
-two demos and a criterion bench suite. **214 `#[test]` functions pass
-214/214** (counted from source and verified
+two demos and a criterion bench suite. **215 `#[test]` functions in source,
+214 run** (the bench target's tests are excluded from `cargo test
+--workspace`); counted from source and verified
 in a clean private-target-dir run; shared-target-dir run counts are unreliable
 while other clones build concurrently: libtest binary names collide across
 clones); `cargo build --workspace --all-targets` is zero-warnings; both
@@ -56,7 +57,7 @@ re-verified 2026-12-25):
   note); strict wire-level REQ/BRIDGE/DELIVERY/FINISH encodings with
   positional tape-MAC discipline, the FINISH proof binds the full
   identity context (direction, requester, peer, nonce, stream, epoch0,
-  msgs/epoch: docs/symbolic F-2's label binding completed to the
+  msgs/epoch: docs/symbolic DF-2's label binding completed to the
   machine-validated hardened form); bounded one-time prep windows
   (15 §5) with loud revocation; ETSI 014-shaped QKD and SKG sources **as
   simulator stubs** (§2). 35 tests.
@@ -101,7 +102,7 @@ queries true; Tamarin model written, unrun: PARTIAL), and
 [`fuzzing-report.md`](fuzzing-report.md) (5 libFuzzer+ASan parser targets
 × 15 min; 1 real bug found and fixed; the ≥ 24 h gate remains open).
 Routed one-liners also on main: KSV labeled demo-only in code + demo
-scripts (docs/symbolic F-1), KDC courier-envelope and endpoint reload-copy
+scripts (docs/symbolic DF-1), KDC courier-envelope and endpoint reload-copy
 erasure, `ct_eq` on the persisted audit key and the tape-byte
 re-delivery compare (the erasure-audit routings).
 
@@ -275,7 +276,7 @@ repository may soften any row of that table.
    (offset arithmetic on the per-side audit split), the dispersal
    client's placement selection (provider order is data-dependent), and
    the groups tree mask carving; then the hardware dudect run against the
-   production target. Scope: 1-2 weeks of specialist attention.
+   production target. Scope: 1-2 weeks of focused work.
    **Status 2026-12-25: first pass DONE** for the original scope
    (core/transport/tape/establish: `constant-time-audit.md`, CT-1..CT-6
    fixed with disassembly evidence); **still owed:** the dispersal
@@ -288,7 +289,7 @@ repository may soften any row of that table.
    (the DD-23 harness doubles as the reviewer's checklist); a
    supply-chain review of the three external deps (`getrandom`,
    `criterion`, and the test-harness set) against the DD-1 data-path
-   rule. **Status 2026-12-25: IN FLIGHT** (the max-readiness swarm's
+   rule. **Status 2026-12-25: IN FLIGHT** (the independent adversarial
    independent adversarial review threads; this document is one of the
    artifacts they read).
 4. **Institutional build-out (parallel, not optional):** draft the

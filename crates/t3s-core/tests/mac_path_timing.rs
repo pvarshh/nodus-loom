@@ -18,7 +18,7 @@ use t3s_core::field::FieldElem;
 use t3s_core::mac::{message_blocks, AffineKey, Direction, PolyMac, SessionMac, Tag};
 use t3s_core::pad::{PadStream, StreamId};
 
-use dudect::{dudect_median, T_FLAT, Xs};
+use dudect::{dudect_median, Xs, T_FLAT};
 
 const N_BLOCKS: usize = 4;
 
@@ -39,14 +39,22 @@ fn blocks_of(class: usize, rng: &mut Xs) -> Vec<FieldElem> {
 /// A deterministic tagpad pattern; both endpoints of a test sample rebuild
 /// identical streams from it.
 fn tagpad_bytes(len: usize) -> Vec<u8> {
-    (0..len).map(|i| (i as u8).wrapping_mul(31).wrapping_add(17)).collect()
+    (0..len)
+        .map(|i| (i as u8).wrapping_mul(31).wrapping_add(17))
+        .collect()
 }
 
 fn mac_stream(id_byte: u8, len: usize) -> PadStream {
-    PadStream::new(StreamId([id_byte; 16]), tagpad_bytes(len).into_boxed_slice())
+    PadStream::new(
+        StreamId([id_byte; 16]),
+        tagpad_bytes(len).into_boxed_slice(),
+    )
 }
 
-const KEY: AffineKey = AffineKey { a: FieldElem(0xdead_beef_u64 as u128), b: FieldElem(42) };
+const KEY: AffineKey = AffineKey {
+    a: FieldElem(0xdead_beef_u64 as u128),
+    b: FieldElem(42),
+};
 
 /// tagpad_len covers one sample's signs (batch × 16 B) with margin.
 const TAGPAD_LEN: usize = 4096;
@@ -70,7 +78,10 @@ fn session_mac_sign_is_content_flat() {
             black_box(p.0.sign(&p.1));
         },
     );
-    assert!(t.abs() < T_FLAT, "SessionMac::sign separates content classes: t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "SessionMac::sign separates content classes: t={t}"
+    );
 }
 
 #[test]
@@ -102,7 +113,10 @@ fn session_mac_verify_is_content_flat() {
             black_box(p.0.verify(&p.1, &p.2));
         },
     );
-    assert!(t.abs() < T_FLAT, "SessionMac::verify separates content classes: t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "SessionMac::verify separates content classes: t={t}"
+    );
 }
 
 #[test]
@@ -117,14 +131,19 @@ fn poly_mac_sign_is_content_flat() {
         &mut |rng: &mut Xs, class| {
             let blocks = blocks_of(class, rng);
             let pad = Tag([0x5a; 16]);
-            let mac = PolyMac { k: FieldElem(0x1234_5678_9abc_def0u128) };
+            let mac = PolyMac {
+                k: FieldElem(0x1234_5678_9abc_def0u128),
+            };
             (mac, blocks, pad)
         },
         &mut |p: &mut (PolyMac, Vec<FieldElem>, Tag)| {
             black_box(p.0.sign(&p.1, p.2));
         },
     );
-    assert!(t.abs() < T_FLAT, "PolyMac::sign separates content classes: t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "PolyMac::sign separates content classes: t={t}"
+    );
 }
 
 #[test]
@@ -149,5 +168,8 @@ fn message_blocks_encoding_is_length_only_flat() {
             black_box(message_blocks(p));
         },
     );
-    assert!(t.abs() < T_FLAT, "message_blocks separates content classes: t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "message_blocks separates content classes: t={t}"
+    );
 }

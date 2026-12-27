@@ -72,8 +72,17 @@ impl EpochManifest {
             .iter()
             .copied()
             .collect::<Vec<_>>();
-        let membership_version = state.bound_version(epoch).ok_or(GroupError::EpochNotInitialized(epoch))?;
-        Ok(EpochManifest { group_id, epoch, membership_version, material_len, flags, recipients })
+        let membership_version = state
+            .bound_version(epoch)
+            .ok_or(GroupError::EpochNotInitialized(epoch))?;
+        Ok(EpochManifest {
+            group_id,
+            epoch,
+            membership_version,
+            material_len,
+            flags,
+            recipients,
+        })
     }
 
     pub fn encode(&self) -> Vec<u8> {
@@ -129,7 +138,14 @@ impl EpochManifest {
             }
             recipients.push(id);
         }
-        Ok(EpochManifest { group_id, epoch, membership_version, material_len, flags, recipients })
+        Ok(EpochManifest {
+            group_id,
+            epoch,
+            membership_version,
+            material_len,
+            flags,
+            recipients,
+        })
     }
 }
 
@@ -189,7 +205,11 @@ mod tests {
         let man = EpochManifest::for_epoch([7u8; 16], &g, e1, 4096, 0).unwrap();
         assert_eq!(man.epoch, e1);
         assert_eq!(man.membership_version, 1);
-        assert_eq!(man.recipients, vec![m(2)], "epoch 1 is bound to the post-removal list");
+        assert_eq!(
+            man.recipients,
+            vec![m(2)],
+            "epoch 1 is bound to the post-removal list"
+        );
         // Epoch 0 stays bound to version 0 even after the membership change.
         let man0 = EpochManifest::for_epoch([7u8; 16], &g, e0, 4096, 0).unwrap();
         assert_eq!(man0.membership_version, 0);
@@ -209,19 +229,34 @@ mod tests {
         .encode();
         // Trailing byte.
         bytes.push(0);
-        assert!(matches!(EpochManifest::decode(&bytes), Err(ManifestError::TrailingBytes)));
+        assert!(matches!(
+            EpochManifest::decode(&bytes),
+            Err(ManifestError::TrailingBytes)
+        ));
         // Truncation.
-        assert!(matches!(EpochManifest::decode(&bytes[..40]), Err(ManifestError::TooShort)));
+        assert!(matches!(
+            EpochManifest::decode(&bytes[..40]),
+            Err(ManifestError::TooShort)
+        ));
         // Unknown flag bit.
         bytes.truncate(bytes.len() - 1);
         bytes[40] = 0x80;
-        assert!(matches!(EpochManifest::decode(&bytes), Err(ManifestError::UnknownFlags(0x80))));
+        assert!(matches!(
+            EpochManifest::decode(&bytes),
+            Err(ManifestError::UnknownFlags(0x80))
+        ));
         bytes[40] = 0;
         // Disorder: member 2's id drops below member 1's.
         bytes[47..51].copy_from_slice(&[0u8; 4]);
-        assert!(matches!(EpochManifest::decode(&bytes), Err(ManifestError::UnsortedRecipients)));
+        assert!(matches!(
+            EpochManifest::decode(&bytes),
+            Err(ManifestError::UnsortedRecipients)
+        ));
         // Count mismatch.
         bytes[41] = 5;
-        assert!(matches!(EpochManifest::decode(&bytes), Err(ManifestError::Truncated)));
+        assert!(matches!(
+            EpochManifest::decode(&bytes),
+            Err(ManifestError::Truncated)
+        ));
     }
 }

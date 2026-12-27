@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! t3s-groups — delivery epochs + membership epochs (doc 16; DD-12/DD-13).
 //!
 //! This crate is a faithful port of the TLC-verified `GroupEpochs` machine
@@ -188,7 +199,11 @@ pub enum GroupError {
     Replayed { member: MemberId, counter: u64 },
     /// The message's counter is ahead of the receiver's expected pointer (a
     /// gap — records were lost). Rejected without burning; resync.
-    CounterGap { member: MemberId, expected: u64, got: u64 },
+    CounterGap {
+        member: MemberId,
+        expected: u64,
+        got: u64,
+    },
     /// The tag did not verify. The receiver's pad slice is burned and its
     /// expected counter advanced exactly as on success (pad parity across
     /// endpoints is an invariant — IMPL-NOTES deviation 5); the record is
@@ -219,31 +234,57 @@ impl fmt::Display for GroupError {
             GroupError::AlreadyDelivered { member, epoch } => {
                 write!(f, "{:?} already holds epoch {}", member.0, epoch)
             }
-            GroupError::NotHeld { member, epoch } => write!(f, "{:?} does not hold epoch {}", member.0, epoch),
+            GroupError::NotHeld { member, epoch } => {
+                write!(f, "{:?} does not hold epoch {}", member.0, epoch)
+            }
             GroupError::NotMember(m) => write!(f, "{:?} is not a current member", m.0),
             GroupError::BelowComposeFloor { epoch, floor } => {
-                write!(f, "epoch {} below composition floor {} (removal closed it)", epoch, floor)
+                write!(
+                    f,
+                    "epoch {} below composition floor {} (removal closed it)",
+                    epoch, floor
+                )
             }
             GroupError::MaxMessages => write!(f, "message budget exhausted"),
             GroupError::MaxEpochs => write!(f, "epoch budget exhausted"),
             GroupError::MaxMembershipVersions => write!(f, "membership version budget exhausted"),
             GroupError::MembershipState(m) => write!(f, "membership state error for {:?}", m.0),
-            GroupError::EpochMaterialMissing(e) => write!(f, "epoch {} has no installed material", e),
-            GroupError::EpochMaterialAlreadyInstalled(e) => write!(f, "epoch {} material already installed", e),
+            GroupError::EpochMaterialMissing(e) => {
+                write!(f, "epoch {} has no installed material", e)
+            }
+            GroupError::EpochMaterialAlreadyInstalled(e) => {
+                write!(f, "epoch {} material already installed", e)
+            }
             GroupError::TagpadExhausted { member, epoch } => {
                 write!(f, "{:?} tagpad exhausted for epoch {}", member.0, epoch)
             }
-            GroupError::Replayed { member, counter } => write!(f, "replayed message {:?} counter {}", member.0, counter),
-            GroupError::CounterGap { member, expected, got } => {
-                write!(f, "{:?} counter gap: expected {}, got {}", member.0, expected, got)
+            GroupError::Replayed { member, counter } => {
+                write!(f, "replayed message {:?} counter {}", member.0, counter)
+            }
+            GroupError::CounterGap {
+                member,
+                expected,
+                got,
+            } => {
+                write!(
+                    f,
+                    "{:?} counter gap: expected {}, got {}",
+                    member.0, expected, got
+                )
             }
             GroupError::TagMismatch { member, counter } => {
-                write!(f, "{:?} tag mismatch at counter {} (slice burned, record lost)", member.0, counter)
+                write!(
+                    f,
+                    "{:?} tag mismatch at counter {} (slice burned, record lost)",
+                    member.0, counter
+                )
             }
             GroupError::NoCommitteeInstalled => write!(f, "no committee attestation hook wired"),
             GroupError::CommitteeDeclined => write!(f, "the committee declined to attest"),
             GroupError::MalformedMessage(why) => write!(f, "malformed group message: {}", why),
-            GroupError::MaterialLayout(why) => write!(f, "material does not fit the carve layout: {}", why),
+            GroupError::MaterialLayout(why) => {
+                write!(f, "material does not fit the carve layout: {}", why)
+            }
         }
     }
 }
@@ -287,10 +328,18 @@ pub struct GroupState {
 }
 
 impl GroupState {
-    pub fn new(persons: impl IntoIterator<Item = MemberId>, initial: impl IntoIterator<Item = MemberId>, max_epochs: u64, max_msgs: u64) -> GroupState {
+    pub fn new(
+        persons: impl IntoIterator<Item = MemberId>,
+        initial: impl IntoIterator<Item = MemberId>,
+        max_epochs: u64,
+        max_msgs: u64,
+    ) -> GroupState {
         let persons: BTreeSet<MemberId> = persons.into_iter().collect();
         let mem_list: BTreeSet<MemberId> = initial.into_iter().collect();
-        debug_assert!(mem_list.iter().all(|m| persons.contains(m)), "initial members must be persons");
+        debug_assert!(
+            mem_list.iter().all(|m| persons.contains(m)),
+            "initial members must be persons"
+        );
         let mut list_hist = BTreeMap::new();
         list_hist.insert(0, mem_list.clone());
         let mut removal = BTreeMap::new();
@@ -354,7 +403,12 @@ impl GroupState {
         if self.opened.contains(&e) {
             return Err(GroupError::AlreadyOpen(e));
         }
-        if self.delivered.get(&e).map(|d| d != &recipients).unwrap_or(true) {
+        if self
+            .delivered
+            .get(&e)
+            .map(|d| d != &recipients)
+            .unwrap_or(true)
+        {
             return Err(GroupError::DeliveryIncomplete(e));
         }
         self.opened.insert(e);
@@ -390,7 +444,11 @@ impl GroupState {
             self.burn_bridged_prep();
         }
         let next_list = self.list_hist[&self.mem_ver].clone();
-        let next_list = { let mut l = next_list; l.remove(&m); l };
+        let next_list = {
+            let mut l = next_list;
+            l.remove(&m);
+            l
+        };
         self.list_hist.insert(self.mem_ver + 1, next_list);
         self.mem_ver += 1;
         self.mem_list.remove(&m);
@@ -417,7 +475,11 @@ impl GroupState {
         if !self.diag_prep_bridges {
             self.burn_bridged_prep();
         }
-        let next_list = { let mut l = self.list_hist[&self.mem_ver].clone(); l.insert(m); l };
+        let next_list = {
+            let mut l = self.list_hist[&self.mem_ver].clone();
+            l.insert(m);
+            l
+        };
         self.list_hist.insert(self.mem_ver + 1, next_list);
         self.mem_ver += 1;
         self.mem_list.insert(m);
@@ -490,11 +552,20 @@ impl GroupState {
             None => return Err(GroupError::EpochNotInitialized(e)),
         };
         if !recipients.contains(&m) {
-            return Err(GroupError::NotRecipient { member: m, epoch: e });
+            return Err(GroupError::NotRecipient {
+                member: m,
+                epoch: e,
+            });
         }
-        let d = self.delivered.get_mut(&e).ok_or(GroupError::EpochNotInitialized(e))?;
+        let d = self
+            .delivered
+            .get_mut(&e)
+            .ok_or(GroupError::EpochNotInitialized(e))?;
         if !d.insert(m) {
-            return Err(GroupError::AlreadyDelivered { member: m, epoch: e });
+            return Err(GroupError::AlreadyDelivered {
+                member: m,
+                epoch: e,
+            });
         }
         self.held.entry(m).or_default().insert(e);
         Ok(())
@@ -511,15 +582,26 @@ impl GroupState {
             return Err(GroupError::EpochNotInitialized(e));
         }
         if !self.held.get(&m).map(|h| h.contains(&e)).unwrap_or(false) {
-            return Err(GroupError::NotHeld { member: m, epoch: e });
+            return Err(GroupError::NotHeld {
+                member: m,
+                epoch: e,
+            });
         }
         if !self.mem_list.contains(&m) {
             return Err(GroupError::NotMember(m));
         }
         if !self.diag_permissive_compose && e < self.compose_floor {
-            return Err(GroupError::BelowComposeFloor { epoch: e, floor: self.compose_floor });
+            return Err(GroupError::BelowComposeFloor {
+                epoch: e,
+                floor: self.compose_floor,
+            });
         }
-        let msg = GroupMessage { epoch: e, from: m, id: self.msg_ct, tick: self.msg_ct };
+        let msg = GroupMessage {
+            epoch: e,
+            from: m,
+            id: self.msg_ct,
+            tick: self.msg_ct,
+        };
         self.composed.insert(msg);
         self.msg_ct += 1;
         Ok(msg)
@@ -528,8 +610,16 @@ impl GroupState {
     /// Read: readable iff the reader holds the message's epoch's material —
     /// possession is the only gate; there is nothing to cryptanalyze.
     pub fn read(&mut self, m: MemberId, msg: &GroupMessage) -> Result<(), GroupError> {
-        if !self.held.get(&m).map(|h| h.contains(&msg.epoch)).unwrap_or(false) {
-            return Err(GroupError::NotHeld { member: m, epoch: msg.epoch });
+        if !self
+            .held
+            .get(&m)
+            .map(|h| h.contains(&msg.epoch))
+            .unwrap_or(false)
+        {
+            return Err(GroupError::NotHeld {
+                member: m,
+                epoch: msg.epoch,
+            });
         }
         self.reads.entry(m).or_default().insert(msg.id);
         Ok(())
@@ -542,7 +632,10 @@ impl GroupState {
     pub fn held_within_membership(&self) -> bool {
         self.persons.iter().all(|m| {
             let removal_at = self.removal.get(m).copied().unwrap_or(self.max_epochs);
-            self.held.get(m).map(|h| h.iter().all(|&e| e < removal_at)).unwrap_or(true)
+            self.held
+                .get(m)
+                .map(|h| h.iter().all(|&e| e < removal_at))
+                .unwrap_or(true)
         })
     }
 
@@ -554,12 +647,23 @@ impl GroupState {
             if removal_at >= self.max_epochs {
                 return true; // never removed
             }
-            let tick = self.removal_tick.get(m).copied().unwrap_or(self.max_msgs + 1);
-            self.reads.get(m).map(|r| {
-                r.iter().all(|id| {
-                    self.composed.iter().find(|msg| msg.id == *id).map(|msg| msg.tick < tick).unwrap_or(true)
+            let tick = self
+                .removal_tick
+                .get(m)
+                .copied()
+                .unwrap_or(self.max_msgs + 1);
+            self.reads
+                .get(m)
+                .map(|r| {
+                    r.iter().all(|id| {
+                        self.composed
+                            .iter()
+                            .find(|msg| msg.id == *id)
+                            .map(|msg| msg.tick < tick)
+                            .unwrap_or(true)
+                    })
                 })
-            }).unwrap_or(true)
+                .unwrap_or(true)
         })
     }
 
@@ -574,11 +678,19 @@ impl GroupState {
                 if self.mem_list.contains(p) {
                     return true;
                 }
-                let holds = self.held.get(p).map(|h| h.contains(&msg.epoch)).unwrap_or(false);
+                let holds = self
+                    .held
+                    .get(p)
+                    .map(|h| h.contains(&msg.epoch))
+                    .unwrap_or(false);
                 if !holds {
                     return true;
                 }
-                let tick = self.removal_tick.get(p).copied().unwrap_or(self.max_msgs + 1);
+                let tick = self
+                    .removal_tick
+                    .get(p)
+                    .copied()
+                    .unwrap_or(self.max_msgs + 1);
                 msg.tick < tick
             })
         })
@@ -632,7 +744,10 @@ impl GroupState {
 
     /// The message tick a member was removed at (`max_msgs + 1` = never).
     pub fn removal_tick_of(&self, m: MemberId) -> u64 {
-        self.removal_tick.get(&m).copied().unwrap_or(self.max_msgs + 1)
+        self.removal_tick
+            .get(&m)
+            .copied()
+            .unwrap_or(self.max_msgs + 1)
     }
 
     /// The message ids a member has read (the FS observability surface).
@@ -645,7 +760,12 @@ impl GroupState {
     /// member set (the outstanding bridge a membership change would burn).
     pub fn prep_bridged(&self) -> bool {
         self.ep_init < self.max_epochs
-            && self.mem_list.iter().any(|m| self.held.get(m).map(|h| h.contains(&self.ep_init)).unwrap_or(false))
+            && self.mem_list.iter().any(|m| {
+                self.held
+                    .get(m)
+                    .map(|h| h.contains(&self.ep_init))
+                    .unwrap_or(false)
+            })
     }
 
     pub fn composed_messages(&self) -> impl Iterator<Item = &GroupMessage> {

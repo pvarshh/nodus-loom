@@ -1,0 +1,404 @@
+=== bench pad_throughput 2026-12-26T21:00:03Z df=3GB-free ===
+   Compiling proc-macro2 v1.0.107
+   Compiling quote v1.0.47
+   Compiling unicode-ident v1.0.27
+   Compiling crossbeam-utils v0.8.23
+   Compiling libc v0.2.192
+   Compiling serde_core v1.0.230
+   Compiling crossbeam-epoch v0.9.21
+   Compiling zerocopy v0.8.66
+   Compiling autocfg v1.5.2
+   Compiling zmij v1.0.23
+   Compiling serde v1.0.230
+   Compiling crossbeam-deque v0.8.8
+   Compiling num-traits v0.2.19
+   Compiling either v1.19.0
+   Compiling getrandom v0.3.4
+   Compiling t3s-core v0.1.0 (<workdir>/compare/crates/t3s-core)
+   Compiling serde_json v1.0.157
+   Compiling rayon-core v1.13.0
+   Compiling clap_lex v1.1.2
+   Compiling anstyle v1.0.15
+   Compiling ciborium-io v0.2.2
+   Compiling memchr v2.8.4
+   Compiling itoa v1.0.19
+   Compiling regex-syntax v0.8.12
+   Compiling syn v2.0.119
+   Compiling syn v3.0.10
+   Compiling plotters-backend v0.3.7
+   Compiling plotters-svg v0.3.7
+   Compiling clap_builder v4.6.10
+   Compiling t3s-tape v0.1.0 (<workdir>/compare/crates/t3s-tape)
+   Compiling itertools v0.10.5
+   Compiling same-file v1.0.6
+   Compiling cast v0.3.0
+   Compiling regex-automata v0.4.19
+   Compiling plotters v0.3.7
+   Compiling criterion-plot v0.5.0
+   Compiling t3s-establish v0.1.0 (<workdir>/compare/crates/t3s-establish)
+   Compiling walkdir v2.5.1
+   Compiling serde_derive v1.0.230
+   Compiling clap v4.6.10
+   Compiling rayon v1.12.0
+   Compiling is-terminal v0.4.17
+   Compiling anes v0.1.6
+   Compiling oorandom v11.1.5
+   Compiling once_cell v1.21.4
+   Compiling t3s-transport v0.1.0 (<workdir>/compare/crates/t3s-transport)
+   Compiling zerocopy-derive v0.8.66
+   Compiling regex v1.13.2
+   Compiling t3s-dispersal v0.1.0 (<workdir>/compare/crates/t3s-dispersal)
+   Compiling tinytemplate v1.2.1
+   Compiling half v2.7.1
+   Compiling ciborium-ll v0.2.2
+   Compiling ciborium v0.2.2
+   Compiling criterion v0.5.1
+   Compiling t3s-benches v0.1.0 (<workdir>/compare/benches)
+    Finished `bench` profile [optimized] target(s) in 10.91s
+     Running benches/pad_throughput.rs (<target-dir>/release/deps/pad_throughput-ddb1aa796eade823)
+Gnuplot not found, using plotters backend
+Benchmarking pad-xor/seal-65536B
+Benchmarking pad-xor/seal-65536B: Warming up for 3.0000 s
+Benchmarking pad-xor/seal-65536B: Collecting 100 samples in estimated 5.0341 s (258k iterations)
+Benchmarking pad-xor/seal-65536B: Analyzing
+pad-xor/seal-65536B     time:   [3.6661 µs 3.7019 µs 3.7377 µs]
+                        thrpt:  [16.330 GiB/s 16.488 GiB/s 16.648 GiB/s]
+Found 2 outliers among 100 measurements (2.00%)
+  2 (2.00%) high mild
+Benchmarking pad-xor/seal-1048576B
+Benchmarking pad-xor/seal-1048576B: Warming up for 3.0000 s
+Benchmarking pad-xor/seal-1048576B: Collecting 100 samples in estimated 5.2308 s (15k iterations)
+Benchmarking pad-xor/seal-1048576B: Analyzing
+pad-xor/seal-1048576B   time:   [60.204 µs 68.872 µs 79.902 µs]
+                        thrpt:  [12.222 GiB/s 14.179 GiB/s 16.221 GiB/s]
+Found 9 outliers among 100 measurements (9.00%)
+  2 (2.00%) high mild
+  7 (7.00%) high severe
+Benchmarking pad-xor/seal-16777216B
+Benchmarking pad-xor/seal-16777216B: Warming up for 3.0000 s
+Benchmarking pad-xor/seal-16777216B: Collecting 100 samples in estimated 5.2037 s (1500 iterations)
+Benchmarking pad-xor/seal-16777216B: Analyzing
+pad-xor/seal-16777216B  time:   [650.22 µs 689.09 µs 750.17 µs]
+                        thrpt:  [20.829 GiB/s 22.675 GiB/s 24.030 GiB/s]
+Found 9 outliers among 100 measurements (9.00%)
+  2 (2.00%) high mild
+  7 (7.00%) high severe
+
+exit=0
+=== bench mac_rate 2026-12-26T21:00:44Z df=2GB-free ===
+   Compiling t3s-benches v0.1.0 (<workdir>/compare/benches)
+    Finished `bench` profile [optimized] target(s) in 1.11s
+     Running benches/mac_rate.rs (<target-dir>/release/deps/mac_rate-faa2dd9fa74aa5d6)
+Gnuplot not found, using plotters backend
+Benchmarking wc-mac/affine-folded-64B
+Benchmarking wc-mac/affine-folded-64B: Warming up for 3.0000 s
+Benchmarking wc-mac/affine-folded-64B: Collecting 100 samples in estimated 5.0025 s (8.9M iterations)
+Benchmarking wc-mac/affine-folded-64B: Analyzing
+wc-mac/affine-folded-64B
+                        time:   [578.31 ns 583.96 ns 590.24 ns]
+                        thrpt:  [103.41 MiB/s 104.52 MiB/s 105.54 MiB/s]
+Found 7 outliers among 100 measurements (7.00%)
+  3 (3.00%) high mild
+  4 (4.00%) high severe
+Benchmarking wc-mac/poly-sign-64B
+Benchmarking wc-mac/poly-sign-64B: Warming up for 3.0000 s
+Benchmarking wc-mac/poly-sign-64B: Collecting 100 samples in estimated 5.0022 s (8.8M iterations)
+Benchmarking wc-mac/poly-sign-64B: Analyzing
+wc-mac/poly-sign-64B    time:   [528.43 ns 530.66 ns 533.33 ns]
+                        thrpt:  [114.44 MiB/s 115.02 MiB/s 115.50 MiB/s]
+Found 1 outliers among 100 measurements (1.00%)
+  1 (1.00%) high mild
+Benchmarking wc-mac/message-blocks-encode-64B
+Benchmarking wc-mac/message-blocks-encode-64B: Warming up for 3.0000 s
+Benchmarking wc-mac/message-blocks-encode-64B: Collecting 100 samples in estimated 5.0001 s (180M iterations)
+Benchmarking wc-mac/message-blocks-encode-64B: Analyzing
+wc-mac/message-blocks-encode-64B
+                        time:   [27.625 ns 27.756 ns 27.899 ns]
+                        thrpt:  [2.1364 GiB/s 2.1475 GiB/s 2.1577 GiB/s]
+Found 1 outliers among 100 measurements (1.00%)
+  1 (1.00%) high mild
+Benchmarking wc-mac/affine-folded-1500B
+Benchmarking wc-mac/affine-folded-1500B: Warming up for 3.0000 s
+Benchmarking wc-mac/affine-folded-1500B: Collecting 100 samples in estimated 5.0045 s (465k iterations)
+Benchmarking wc-mac/affine-folded-1500B: Analyzing
+wc-mac/affine-folded-1500B
+                        time:   [9.9124 µs 9.9877 µs 10.074 µs]
+                        thrpt:  [142.00 MiB/s 143.23 MiB/s 144.32 MiB/s]
+Found 7 outliers among 100 measurements (7.00%)
+  5 (5.00%) high mild
+  2 (2.00%) high severe
+Benchmarking wc-mac/poly-sign-1500B
+Benchmarking wc-mac/poly-sign-1500B: Warming up for 3.0000 s
+Benchmarking wc-mac/poly-sign-1500B: Collecting 100 samples in estimated 5.0431 s (515k iterations)
+Benchmarking wc-mac/poly-sign-1500B: Analyzing
+wc-mac/poly-sign-1500B  time:   [9.6729 µs 9.6904 µs 9.7115 µs]
+                        thrpt:  [147.30 MiB/s 147.62 MiB/s 147.89 MiB/s]
+Found 20 outliers among 100 measurements (20.00%)
+  3 (3.00%) high mild
+  17 (17.00%) high severe
+Benchmarking wc-mac/message-blocks-encode-1500B
+Benchmarking wc-mac/message-blocks-encode-1500B: Warming up for 3.0000 s
+Benchmarking wc-mac/message-blocks-encode-1500B: Collecting 100 samples in estimated 5.0003 s (18M iterations)
+Benchmarking wc-mac/message-blocks-encode-1500B: Analyzing
+wc-mac/message-blocks-encode-1500B
+                        time:   [267.57 ns 269.21 ns 270.82 ns]
+                        thrpt:  [5.1583 GiB/s 5.1891 GiB/s 5.2211 GiB/s]
+Found 6 outliers among 100 measurements (6.00%)
+  1 (1.00%) low mild
+  3 (3.00%) high mild
+  2 (2.00%) high severe
+Benchmarking wc-mac/affine-folded-8192B
+Benchmarking wc-mac/affine-folded-8192B: Warming up for 3.0000 s
+Benchmarking wc-mac/affine-folded-8192B: Collecting 100 samples in estimated 5.1569 s (96k iterations)
+Benchmarking wc-mac/affine-folded-8192B: Analyzing
+wc-mac/affine-folded-8192B
+                        time:   [52.965 µs 53.173 µs 53.457 µs]
+                        thrpt:  [146.15 MiB/s 146.93 MiB/s 147.50 MiB/s]
+Found 12 outliers among 100 measurements (12.00%)
+  1 (1.00%) low mild
+  2 (2.00%) high mild
+  9 (9.00%) high severe
+Benchmarking wc-mac/poly-sign-8192B
+Benchmarking wc-mac/poly-sign-8192B: Warming up for 3.0000 s
+Benchmarking wc-mac/poly-sign-8192B: Collecting 100 samples in estimated 5.0219 s (96k iterations)
+Benchmarking wc-mac/poly-sign-8192B: Analyzing
+wc-mac/poly-sign-8192B  time:   [52.267 µs 52.355 µs 52.453 µs]
+                        thrpt:  [148.94 MiB/s 149.22 MiB/s 149.47 MiB/s]
+Found 15 outliers among 100 measurements (15.00%)
+  2 (2.00%) high mild
+  13 (13.00%) high severe
+Benchmarking wc-mac/message-blocks-encode-8192B
+Benchmarking wc-mac/message-blocks-encode-8192B: Warming up for 3.0000 s
+Benchmarking wc-mac/message-blocks-encode-8192B: Collecting 100 samples in estimated 5.0064 s (3.6M iterations)
+Benchmarking wc-mac/message-blocks-encode-8192B: Analyzing
+wc-mac/message-blocks-encode-8192B
+                        time:   [1.4078 µs 1.4190 µs 1.4289 µs]
+                        thrpt:  [5.3392 GiB/s 5.3766 GiB/s 5.4194 GiB/s]
+Benchmarking wc-mac/affine-sign-64B
+Benchmarking wc-mac/affine-sign-64B: Warming up for 3.0000 s
+Benchmarking wc-mac/affine-sign-64B: Collecting 100 samples in estimated 5.0002 s (48M iterations)
+Benchmarking wc-mac/affine-sign-64B: Analyzing
+wc-mac/affine-sign-64B  time:   [103.88 ns 104.01 ns 104.22 ns]
+                        thrpt:  [585.62 MiB/s 586.81 MiB/s 587.56 MiB/s]
+Found 16 outliers among 100 measurements (16.00%)
+  5 (5.00%) high mild
+  11 (11.00%) high severe
+Benchmarking wc-mac/gf2128-mul
+Benchmarking wc-mac/gf2128-mul: Warming up for 3.0000 s
+Benchmarking wc-mac/gf2128-mul: Collecting 100 samples in estimated 5.0004 s (48M iterations)
+Benchmarking wc-mac/gf2128-mul: Analyzing
+wc-mac/gf2128-mul       time:   [103.20 ns 103.48 ns 103.87 ns]
+                        thrpt:  [587.62 MiB/s 589.85 MiB/s 591.42 MiB/s]
+Found 14 outliers among 100 measurements (14.00%)
+  3 (3.00%) low mild
+  5 (5.00%) high mild
+  6 (6.00%) high severe
+Benchmarking wc-mac/session-mac-1500B
+Benchmarking wc-mac/session-mac-1500B: Warming up for 3.0000 s
+Benchmarking wc-mac/session-mac-1500B: Collecting 100 samples in estimated 5.0061 s (500k iterations)
+Benchmarking wc-mac/session-mac-1500B: Analyzing
+wc-mac/session-mac-1500B
+                        time:   [9.8945 µs 9.9040 µs 9.9164 µs]
+                        thrpt:  [144.26 MiB/s 144.44 MiB/s 144.58 MiB/s]
+Found 10 outliers among 100 measurements (10.00%)
+  2 (2.00%) low mild
+  5 (5.00%) high mild
+  3 (3.00%) high severe
+
+exit=0
+=== bench handshake 2026-12-26T21:02:39Z df=31GB-free ===
+   Compiling t3s-benches v0.1.0 (<workdir>/compare/benches)
+    Finished `bench` profile [optimized] target(s) in 0.80s
+     Running benches/handshake.rs (<target-dir>/release/deps/handshake-de5c22e45bb561d7)
+Gnuplot not found, using plotters backend
+Benchmarking handshake/ring-span
+Benchmarking handshake/ring-span: Warming up for 3.0000 s
+Benchmarking handshake/ring-span: Collecting 100 samples in estimated 5.0114 s (1.3M iterations)
+Benchmarking handshake/ring-span: Analyzing
+handshake/ring-span     time:   [3.0486 µs 3.0543 µs 3.0616 µs]
+Found 17 outliers among 100 measurements (17.00%)
+  12 (12.00%) high mild
+  5 (5.00%) high severe
+Benchmarking handshake/federated-span-3kdc-split
+Benchmarking handshake/federated-span-3kdc-split: Warming up for 3.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 5.4s, enable flat sampling, or reduce sample count to 60.
+Benchmarking handshake/federated-span-3kdc-split: Collecting 100 samples in estimated 5.4321 s (5050 iterations)
+Benchmarking handshake/federated-span-3kdc-split: Analyzing
+handshake/federated-span-3kdc-split
+                        time:   [719.73 µs 844.31 µs 972.03 µs]
+Found 11 outliers among 100 measurements (11.00%)
+  4 (4.00%) high mild
+  7 (7.00%) high severe
+Benchmarking handshake/physics-span
+Benchmarking handshake/physics-span: Warming up for 3.0000 s
+Benchmarking handshake/physics-span: Collecting 100 samples in estimated 5.2617 s (101k iterations)
+Benchmarking handshake/physics-span: Analyzing
+handshake/physics-span  time:   [44.788 µs 45.146 µs 45.542 µs]
+Found 8 outliers among 100 measurements (8.00%)
+  6 (6.00%) high mild
+  2 (2.00%) high severe
+Benchmarking handshake/prep-open-after-batch8
+Benchmarking handshake/prep-open-after-batch8: Warming up for 3.0000 s
+Benchmarking handshake/prep-open-after-batch8: Collecting 100 samples in estimated 5.0962 s (1200 iterations)
+Benchmarking handshake/prep-open-after-batch8: Analyzing
+handshake/prep-open-after-batch8
+                        time:   [7.7881 µs 7.8684 µs 7.9555 µs]
+Found 6 outliers among 100 measurements (6.00%)
+  5 (5.00%) high mild
+  1 (1.00%) high severe
+
+exit=0
+=== bench groups 2026-12-26T21:03:19Z df=30GB-free ===
+   Compiling t3s-benches v0.1.0 (<workdir>/compare/benches)
+    Finished `bench` profile [optimized] target(s) in 0.70s
+     Running benches/groups.rs (<target-dir>/release/deps/groups-c43cbaf973e9366a)
+Gnuplot not found, using plotters backend
+Benchmarking group-fanout/epoch-delivery-open-10
+Benchmarking group-fanout/epoch-delivery-open-10: Warming up for 3.0000 s
+Benchmarking group-fanout/epoch-delivery-open-10: Collecting 100 samples in estimated 5.0044 s (2.6M iterations)
+Benchmarking group-fanout/epoch-delivery-open-10: Analyzing
+group-fanout/epoch-delivery-open-10
+                        time:   [1.4973 µs 1.5038 µs 1.5109 µs]
+                        thrpt:  [6.6185 Melem/s 6.6500 Melem/s 6.6789 Melem/s]
+Found 4 outliers among 100 measurements (4.00%)
+  4 (4.00%) high mild
+Benchmarking group-fanout/epoch-with-removal-10
+Benchmarking group-fanout/epoch-with-removal-10: Warming up for 3.0000 s
+Benchmarking group-fanout/epoch-with-removal-10: Collecting 100 samples in estimated 5.0136 s (1.7M iterations)
+Benchmarking group-fanout/epoch-with-removal-10: Analyzing
+group-fanout/epoch-with-removal-10
+                        time:   [1.4163 µs 1.4231 µs 1.4324 µs]
+                        thrpt:  [6.9811 Melem/s 7.0270 Melem/s 7.0608 Melem/s]
+Found 3 outliers among 100 measurements (3.00%)
+  1 (1.00%) high mild
+  2 (2.00%) high severe
+Benchmarking group-fanout/epoch-delivery-open-100
+Benchmarking group-fanout/epoch-delivery-open-100: Warming up for 3.0000 s
+Benchmarking group-fanout/epoch-delivery-open-100: Collecting 100 samples in estimated 5.1693 s (106k iterations)
+Benchmarking group-fanout/epoch-delivery-open-100: Analyzing
+group-fanout/epoch-delivery-open-100
+                        time:   [44.331 µs 44.515 µs 44.728 µs]
+                        thrpt:  [2.2357 Melem/s 2.2464 Melem/s 2.2558 Melem/s]
+Found 6 outliers among 100 measurements (6.00%)
+  2 (2.00%) high mild
+  4 (4.00%) high severe
+Benchmarking group-fanout/epoch-with-removal-100
+Benchmarking group-fanout/epoch-with-removal-100: Warming up for 3.0000 s
+Benchmarking group-fanout/epoch-with-removal-100: Collecting 100 samples in estimated 5.4188 s (61k iterations)
+Benchmarking group-fanout/epoch-with-removal-100: Analyzing
+group-fanout/epoch-with-removal-100
+                        time:   [43.516 µs 43.656 µs 43.819 µs]
+                        thrpt:  [2.2821 Melem/s 2.2906 Melem/s 2.2980 Melem/s]
+Found 7 outliers among 100 measurements (7.00%)
+  3 (3.00%) high mild
+  4 (4.00%) high severe
+Benchmarking group-fanout/epoch-delivery-open-1000
+Benchmarking group-fanout/epoch-delivery-open-1000: Warming up for 3.0000 s
+Benchmarking group-fanout/epoch-delivery-open-1000: Collecting 100 samples in estimated 5.1599 s (25k iterations)
+Benchmarking group-fanout/epoch-delivery-open-1000: Analyzing
+group-fanout/epoch-delivery-open-1000
+                        time:   [203.21 µs 208.15 µs 213.53 µs]
+                        thrpt:  [4.6832 Melem/s 4.8041 Melem/s 4.9211 Melem/s]
+Found 12 outliers among 100 measurements (12.00%)
+  1 (1.00%) low mild
+  1 (1.00%) high mild
+  10 (10.00%) high severe
+Benchmarking group-fanout/epoch-with-removal-1000
+Benchmarking group-fanout/epoch-with-removal-1000: Warming up for 3.0000 s
+Benchmarking group-fanout/epoch-with-removal-1000: Collecting 100 samples in estimated 6.8991 s (15k iterations)
+Benchmarking group-fanout/epoch-with-removal-1000: Analyzing
+group-fanout/epoch-with-removal-1000
+                        time:   [203.07 µs 204.33 µs 205.62 µs]
+                        thrpt:  [4.8633 Melem/s 4.8940 Melem/s 4.9244 Melem/s]
+Found 1 outliers among 100 measurements (1.00%)
+  1 (1.00%) high severe
+
+exit=0
+=== groups std-time run 1 2026-12-26T21:04:16Z ===
+    Finished `bench` profile [optimized] target(s) in 0.02s
+     Running benches/fanout.rs (<target-dir>/release/deps/fanout-3e053ce3f6cd7c41)
+
+running 1 test
+--- group epoch delivery (possession bookkeeping)
+  epoch-delivery-open-100 (0 ns/member)                49.2 µs
+  epoch-delivery-open-1000 (3 ns/member)             3000.2 µs
+--- membership change + fresh epoch
+  epoch-with-removal-100                               93.8 µs
+  epoch-with-removal-1000                            6119.7 µs
+--- delivery trees (OQ-26 plan bookkeeping)
+  delivery-tree-plan-100-fanout-4                       1.5 µs
+  delivery-tree-plan-100-fanout-16                      1.4 µs
+  delivery-tree-plan-100-fanout-64                      1.4 µs
+  delivery-tree-plan-1000-fanout-4                     24.2 µs
+  delivery-tree-plan-1000-fanout-16                    23.2 µs
+  delivery-tree-plan-1000-fanout-64                    22.8 µs
+--- membership MAC (DD-13 default row)
+  membership-mac-tag-100 (carve+sign+verify)            1.8 µs
+  membership-mac-tag-1000 (carve+sign+verify)          10.2 µs
+--- per-sender attribution layout (DD-13 opt-in row)
+  attribution-layout-100 (n² grid)                     21.9 µs
+  attribution-layout-1000 (n² grid)                  1642.4 µs
+test bench_fanout_100_and_1000 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.17s
+
+exit=0
+=== groups std-time run 2 2026-12-26T21:04:16Z ===
+    Finished `bench` profile [optimized] target(s) in 0.00s
+     Running benches/fanout.rs (<target-dir>/release/deps/fanout-3e053ce3f6cd7c41)
+
+running 1 test
+--- group epoch delivery (possession bookkeeping)
+  epoch-delivery-open-100 (1 ns/member)                50.2 µs
+  epoch-delivery-open-1000 (3 ns/member)             3042.5 µs
+--- membership change + fresh epoch
+  epoch-with-removal-100                               93.7 µs
+  epoch-with-removal-1000                            6066.0 µs
+--- delivery trees (OQ-26 plan bookkeeping)
+  delivery-tree-plan-100-fanout-4                       1.5 µs
+  delivery-tree-plan-100-fanout-16                      1.5 µs
+  delivery-tree-plan-100-fanout-64                      1.5 µs
+  delivery-tree-plan-1000-fanout-4                     26.2 µs
+  delivery-tree-plan-1000-fanout-16                    25.4 µs
+  delivery-tree-plan-1000-fanout-64                    25.0 µs
+--- membership MAC (DD-13 default row)
+  membership-mac-tag-100 (carve+sign+verify)            1.8 µs
+  membership-mac-tag-1000 (carve+sign+verify)          10.6 µs
+--- per-sender attribution layout (DD-13 opt-in row)
+  attribution-layout-100 (n² grid)                     20.0 µs
+  attribution-layout-1000 (n² grid)                  1647.2 µs
+test bench_fanout_100_and_1000 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+exit=0
+=== groups std-time run 3 2026-12-26T21:04:16Z ===
+    Finished `bench` profile [optimized] target(s) in 0.00s
+     Running benches/fanout.rs (<target-dir>/release/deps/fanout-3e053ce3f6cd7c41)
+
+running 1 test
+--- group epoch delivery (possession bookkeeping)
+  epoch-delivery-open-100 (1 ns/member)                52.0 µs
+  epoch-delivery-open-1000 (3 ns/member)             3076.2 µs
+--- membership change + fresh epoch
+  epoch-with-removal-100                               93.6 µs
+  epoch-with-removal-1000                            6026.2 µs
+--- delivery trees (OQ-26 plan bookkeeping)
+  delivery-tree-plan-100-fanout-4                       1.5 µs
+  delivery-tree-plan-100-fanout-16                      1.4 µs
+  delivery-tree-plan-100-fanout-64                      1.5 µs
+  delivery-tree-plan-1000-fanout-4                     25.7 µs
+  delivery-tree-plan-1000-fanout-16                    24.8 µs
+  delivery-tree-plan-1000-fanout-64                    24.1 µs
+--- membership MAC (DD-13 default row)
+  membership-mac-tag-100 (carve+sign+verify)            1.8 µs
+  membership-mac-tag-1000 (carve+sign+verify)          10.3 µs
+--- per-sender attribution layout (DD-13 opt-in row)
+  attribution-layout-100 (n² grid)                     18.7 µs
+  attribution-layout-1000 (n² grid)                  1658.0 µs
+test bench_fanout_100_and_1000 ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.18s
+
+exit=0

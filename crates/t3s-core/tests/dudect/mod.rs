@@ -32,7 +32,8 @@ pub fn welch_t(s0: &[f64], s1: &[f64]) -> f64 {
     }
     let mean = |s: &[f64]| s.iter().sum::<f64>() / s.len() as f64;
     let (m0, m1) = (mean(s0), mean(s1));
-    let var = |s: &[f64], m: f64| s.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (s.len() - 1) as f64;
+    let var =
+        |s: &[f64], m: f64| s.iter().map(|x| (x - m) * (x - m)).sum::<f64>() / (s.len() - 1) as f64;
     let (v0, v1) = (var(s0, m0), var(s1, m1));
     let se = (v0 / n0 as f64 + v1 / n1 as f64).sqrt();
     if se == 0.0 {
@@ -103,10 +104,21 @@ where
     pooled.sort_by(|a, b| a.partial_cmp(b).unwrap());
     let cut = pooled[((pooled.len() as f64) * keep_pct) as usize % pooled.len()];
     let cropped = [
-        times[0].iter().copied().filter(|&t| t <= cut).collect::<Vec<_>>(),
-        times[1].iter().copied().filter(|&t| t <= cut).collect::<Vec<_>>(),
+        times[0]
+            .iter()
+            .copied()
+            .filter(|&t| t <= cut)
+            .collect::<Vec<_>>(),
+        times[1]
+            .iter()
+            .copied()
+            .filter(|&t| t <= cut)
+            .collect::<Vec<_>>(),
     ];
-    assert!(cropped[0].len() >= n / 4 && cropped[1].len() >= n / 4, "crop starved a class");
+    assert!(
+        cropped[0].len() >= n / 4 && cropped[1].len() >= n / 4,
+        "crop starved a class"
+    );
     let dbg_med = |s: &[f64]| {
         let mut v = s.to_vec();
         v.sort_by(|a, b| a.partial_cmp(b).unwrap());

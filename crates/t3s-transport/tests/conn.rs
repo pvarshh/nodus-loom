@@ -6,7 +6,9 @@ use std::net::{TcpListener, TcpStream};
 
 use t3s_core::carve::{CarveLayout, SessionCarve};
 use t3s_core::pad::{PadStream, StreamId};
-use t3s_transport::conn::{dispatch_buffer, reconnect, send_data, Budgets, ConnError, ConnEvent, LinkGuard};
+use t3s_transport::conn::{
+    dispatch_buffer, reconnect, send_data, Budgets, ConnError, ConnEvent, LinkGuard,
+};
 use t3s_transport::link::read_frame;
 use t3s_transport::session::{Protection, Session, Side};
 use t3s_transport::wire::TIER_FEDERATED;
@@ -16,11 +18,19 @@ const STREAM: StreamId = StreamId([0xC1; 16]);
 
 fn layout() -> CarveLayout {
     // 32-byte keys + 8 epochs × 4 msgs × 16 B per direction; OTP 1 KiB.
-    CarveLayout { tagpad_send: 32 + 8 * MPE as usize * 16, tagpad_recv: 32 + 8 * MPE as usize * 16, otp_allowance: 1024, prep: 0, audit_pad: 1024 }
+    CarveLayout {
+        tagpad_send: 32 + 8 * MPE as usize * 16,
+        tagpad_recv: 32 + 8 * MPE as usize * 16,
+        otp_allowance: 1024,
+        prep: 0,
+        audit_pad: 1024,
+    }
 }
 
 fn delivered_pad(seed: u8) -> PadStream {
-    let bytes: Vec<u8> = (0..layout().total()).map(|i| (i as u8).wrapping_mul(seed).wrapping_add(0x71)).collect();
+    let bytes: Vec<u8> = (0..layout().total())
+        .map(|i| (i as u8).wrapping_mul(seed).wrapping_add(0x71))
+        .collect();
     PadStream::new(STREAM, bytes.into_boxed_slice())
 }
 
@@ -96,7 +106,10 @@ fn reconnect_resyncs_from_ledger_state_over_tcp() {
         (ra, rep.expect("b resyncs"), b_back, budgets_back, s2_back)
     };
     assert!(rep_b.aligned, "b was behind and aligned forward");
-    assert_eq!(rep_b.burned_tagpad, 16, "exactly the lost record's pad burned");
+    assert_eq!(
+        rep_b.burned_tagpad, 16,
+        "exactly the lost record's pad burned"
+    );
     assert_eq!(rep_b.peer.send_total, 3);
     assert_eq!(b.total_accepted(), a.total_sent(), "counters converged");
     assert_eq!(b.recv_epoch(), a.send_epoch());
@@ -117,7 +130,10 @@ fn reconnect_resyncs_from_ledger_state_over_tcp() {
 #[test]
 fn bad_frame_budget_tears_the_link_down() {
     let (mut a, mut b) = pair();
-    let mut budgets = Budgets::new(LinkGuard { max_bad_frames: 3, max_resyncs: 16 });
+    let mut budgets = Budgets::new(LinkGuard {
+        max_bad_frames: 3,
+        max_resyncs: 16,
+    });
     let (mut c, mut s) = socketpair();
 
     // One honest record first.
@@ -127,7 +143,8 @@ fn bad_frame_budget_tears_the_link_down() {
     // Garbage frames (bad magic) — strikes 1..=3 are survivable errors.
     // The garbage goes through the PEER's end (c); s is the receiver.
     for strike in 1..=3 {
-        c.write_all(&[0x05, 0x00, 0x00, 0x00, 9, 9, 9, 9, 9]).expect("write garbage");
+        c.write_all(&[0x05, 0x00, 0x00, 0x00, 9, 9, 9, 9, 9])
+            .expect("write garbage");
         c.flush().expect("flush");
         let buf = {
             // read_frame on the receiver thread stand-in: read the bogus
@@ -142,18 +159,27 @@ fn bad_frame_budget_tears_the_link_down() {
             all.extend_from_slice(&body);
             all
         };
-        let err = dispatch_buffer(&mut b, &mut budgets, &buf, None::<&mut TcpStream>).expect_err("garbage must be rejected");
-        assert!(matches!(err, ConnError::BadFrame { strikes, budget: 3 } if strikes == strike), "got {err:?}");
+        let err = dispatch_buffer(&mut b, &mut budgets, &buf, None::<&mut TcpStream>)
+            .expect_err("garbage must be rejected");
+        assert!(
+            matches!(err, ConnError::BadFrame { strikes, budget: 3 } if strikes == strike),
+            "got {err:?}"
+        );
     }
     // The fourth strike kills the link (no read needed — the dispatch is
     // fed the garbage directly).
     let _ = c.write_all(&[0x05, 0x00, 0x00, 0x00, 9, 9, 9, 9, 9]);
-    let err = dispatch_buffer(&mut b, &mut budgets, &[9; 9], None::<&mut TcpStream>).expect_err("budget out");
-    assert!(matches!(err, ConnError::BudgetExhausted { bad_frames: 4, .. }), "got {err:?}");
+    let err = dispatch_buffer(&mut b, &mut budgets, &[9; 9], None::<&mut TcpStream>)
+        .expect_err("budget out");
+    assert!(
+        matches!(err, ConnError::BudgetExhausted { bad_frames: 4, .. }),
+        "got {err:?}"
+    );
     assert!(budgets.is_dead());
     // A dead link refuses everything, even honest frames.
     let honest = a.send_record(&[2; 4], Protection::MacOnly).expect("send");
-    let err = dispatch_buffer(&mut b, &mut budgets, &honest, None::<&mut TcpStream>).expect_err("dead link");
+    let err = dispatch_buffer(&mut b, &mut budgets, &honest, None::<&mut TcpStream>)
+        .expect_err("dead link");
     assert!(matches!(err, ConnError::BudgetExhausted { .. }));
 }
 
@@ -169,9 +195,22 @@ fn tier_announce_downgrades_loudly_refuses_upgrades() {
     let wire = a.announce_tier(3).expect("downgrade announce");
     t3s_transport::link::write_frame(&mut c, &wire).expect("write announce");
     let ev = pump(&mut b, &mut budgets_b, &mut s);
-    assert!(matches!(ev, ConnEvent::TierChanged { from: TIER_FEDERATED, to: 3 }), "got {ev:?}");
+    assert!(
+        matches!(
+            ev,
+            ConnEvent::TierChanged {
+                from: TIER_FEDERATED,
+                to: 3
+            }
+        ),
+        "got {ev:?}"
+    );
     assert_eq!(b.tier(), 3, "the label moved loudly");
-    assert_eq!(a.tier(), 3, "the sender's own label moved when it announced");
+    assert_eq!(
+        a.tier(),
+        3,
+        "the sender's own label moved when it announced"
+    );
 
     // Upgrade refused on both sides.
     assert!(matches!(
@@ -188,17 +227,25 @@ fn tier_announce_downgrades_loudly_refuses_upgrades() {
 #[test]
 fn resync_budget_bounds_the_exchange() {
     let (mut a, mut b) = pair();
-    let mut budgets = Budgets::new(LinkGuard { max_bad_frames: 64, max_resyncs: 2 });
+    let mut budgets = Budgets::new(LinkGuard {
+        max_bad_frames: 64,
+        max_resyncs: 2,
+    });
     let (_c, _s) = socketpair();
 
     // First two exchanges are fine (a req each; no peer reply needed for
     // the budget to move — handle counts the frame).
     for i in 1..=2u32 {
         let req = t3s_transport::encode_resync_req(&mut a, i).expect("req");
-        dispatch_buffer(&mut b, &mut budgets, &req, None::<&mut TcpStream>).expect("exchange 1 and 2 fine");
+        dispatch_buffer(&mut b, &mut budgets, &req, None::<&mut TcpStream>)
+            .expect("exchange 1 and 2 fine");
     }
     // The third exchange exceeds max_resyncs = 2 → link dead.
     let req3 = t3s_transport::encode_resync_req(&mut a, 3).expect("req");
-    let err = dispatch_buffer(&mut b, &mut budgets, &req3, None::<&mut TcpStream>).expect_err("budget out");
-    assert!(matches!(err, ConnError::BudgetExhausted { resyncs: 3, .. }), "got {err:?}");
+    let err = dispatch_buffer(&mut b, &mut budgets, &req3, None::<&mut TcpStream>)
+        .expect_err("budget out");
+    assert!(
+        matches!(err, ConnError::BudgetExhausted { resyncs: 3, .. }),
+        "got {err:?}"
+    );
 }

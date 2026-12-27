@@ -138,7 +138,11 @@ pub fn encode_resync_ack(session: &mut Session, req_id: u32) -> Result<Vec<u8>, 
     encode_resync_frame(session, FrameType::ResyncAck, req_id)
 }
 
-fn encode_resync_frame(session: &mut Session, frame_type: FrameType, req_id: u32) -> Result<Vec<u8>, SessionError> {
+fn encode_resync_frame(
+    session: &mut Session,
+    frame_type: FrameType,
+    req_id: u32,
+) -> Result<Vec<u8>, SessionError> {
     let mut payload = Vec::with_capacity(STATE_BLOCK_LEN);
     payload.extend_from_slice(&req_id.to_le_bytes());
     session.ledger_state().encode(&mut payload);
@@ -152,14 +156,19 @@ fn encode_resync_frame(session: &mut Session, frame_type: FrameType, req_id: u32
         payload,
     };
     let blocks = t3s_core::mac::message_blocks(&frame.mac_input());
-    let tag = session.audit_sign(&blocks).ok_or(SessionError::TagpadExhausted)?;
+    let tag = session
+        .audit_sign(&blocks)
+        .ok_or(SessionError::TagpadExhausted)?;
     Ok(encode_frame(&frame, &tag))
 }
 
 /// Align THIS side forward from the PEER's ledger state — the in-process
 /// form (tests, and callers that hold both endpoints). Same burn-forward
 /// semantics as the wire path; never rewinds.
-pub fn resync_to_peer_counts(session: &mut Session, peer: LedgerState) -> Result<ResyncReport, SessionError> {
+pub fn resync_to_peer_counts(
+    session: &mut Session,
+    peer: LedgerState,
+) -> Result<ResyncReport, SessionError> {
     let mpe = session.msgs_per_epoch();
     let expected = session.total_accepted();
     let mut burned_tagpad = 0u64;
@@ -177,12 +186,24 @@ pub fn resync_to_peer_counts(session: &mut Session, peer: LedgerState) -> Result
         session.recv_guard_mut().skip_to(peer.send_total, mpe)?;
         aligned = true;
     }
-    let otp_gap = peer.send_otp_offset.saturating_sub(session.otp_recv_offset());
+    let otp_gap = peer
+        .send_otp_offset
+        .saturating_sub(session.otp_recv_offset());
     if otp_gap > 0 {
-        session.otp_recv_mut().skip(otp_gap).ok_or(SessionError::OtpExhausted)?;
+        session
+            .otp_recv_mut()
+            .skip(otp_gap)
+            .ok_or(SessionError::OtpExhausted)?;
         aligned = true;
     }
-    Ok(ResyncReport { frame: ResyncFrame::Ack, req_id: 0, peer, burned_tagpad, burned_otp: otp_gap, aligned })
+    Ok(ResyncReport {
+        frame: ResyncFrame::Ack,
+        req_id: 0,
+        peer,
+        burned_tagpad,
+        burned_otp: otp_gap,
+        aligned,
+    })
 }
 
 /// Handle one inbound resync frame: strict-parse, verify under the shared
@@ -190,7 +211,10 @@ pub fn resync_to_peer_counts(session: &mut Session, peer: LedgerState) -> Result
 /// state except the audit-pad slice a failed verify burns (the same
 /// one-time discipline as data tags — an attacker can spend one audit slice
 /// per attempt, and the counter moves on both sides only in lockstep).
-pub fn handle_resync(session: &mut Session, wire_bytes: &[u8]) -> Result<ResyncReport, SessionError> {
+pub fn handle_resync(
+    session: &mut Session,
+    wire_bytes: &[u8],
+) -> Result<ResyncReport, SessionError> {
     let (frame, tag) = decode_frame(wire_bytes)?;
     handle_resync_frame(session, frame, tag)
 }
@@ -203,12 +227,19 @@ pub fn handle_resync_frame(
     tag: t3s_core::mac::Tag,
 ) -> Result<ResyncReport, SessionError> {
     if frame.stream_id != session.stream_id {
-        return Err(SessionError::WrongStream { got: frame.stream_id, expected: session.stream_id });
+        return Err(SessionError::WrongStream {
+            got: frame.stream_id,
+            expected: session.stream_id,
+        });
     }
     let resync_frame = match frame.frame_type {
         FrameType::ResyncReq => ResyncFrame::Req,
         FrameType::ResyncAck => ResyncFrame::Ack,
-        _ => return Err(SessionError::NotData { frame_type: frame.frame_type }),
+        _ => {
+            return Err(SessionError::NotData {
+                frame_type: frame.frame_type,
+            })
+        }
     };
     if frame.payload.len() != STATE_BLOCK_LEN {
         return Err(SessionError::BadResyncPayload);
@@ -219,7 +250,9 @@ pub fn handle_resync_frame(
     // a pointer). A failed verify burns its audit slice exactly as a
     // successful one does — the counter stays in lockstep.
     let blocks = t3s_core::mac::message_blocks(&frame.mac_input());
-    let ok = session.audit_verify(&blocks, &tag).ok_or(SessionError::TagpadExhausted)?;
+    let ok = session
+        .audit_verify(&blocks, &tag)
+        .ok_or(SessionError::TagpadExhausted)?;
     if !ok {
         return Err(SessionError::BadAuditTag);
     }
@@ -231,7 +264,10 @@ pub fn handle_resync_frame(
 
 /// Answer an inbound `ResyncReq`: verify/apply it, then emit the ack. This
 /// is the "ahead side" half of the exchange.
-pub fn answer_resync_req(session: &mut Session, req: ResyncReport) -> Result<Vec<u8>, SessionError> {
+pub fn answer_resync_req(
+    session: &mut Session,
+    req: ResyncReport,
+) -> Result<Vec<u8>, SessionError> {
     if req.frame != ResyncFrame::Req {
         return Err(SessionError::BadResyncPayload);
     }

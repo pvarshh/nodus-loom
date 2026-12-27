@@ -101,9 +101,13 @@ fn membership_mac_tag(n: u64) -> f64 {
     let material: Vec<u8> = (0..(ms.len() * 64)).map(|i| (i * 7 % 251) as u8).collect();
     best_of_us(50, || {
         let mut pads = GroupTagpads::carve(0, &material, &ms).expect("carve");
-        let tag = pads.tag(ms[0], 0, b"bench payload for the membership mac").expect("tag");
+        let tag = pads
+            .tag(ms[0], 0, b"bench payload for the membership mac")
+            .expect("tag");
         let mut recv = pads.clone();
-        assert!(recv.verify(ms[0], 0, b"bench payload for the membership mac", &tag).unwrap());
+        assert!(recv
+            .verify(ms[0], 0, b"bench payload for the membership mac", &tag)
+            .unwrap());
     })
 }
 
@@ -134,7 +138,10 @@ fn bench_fanout_100_and_1000() {
     for n in [100u64, 1000] {
         let us = epoch_delivery_open(n);
         let per_member = us / n as f64;
-        delivery.push((format!("epoch-delivery-open-{n} ({per_member:.0} ns/member)"), us));
+        delivery.push((
+            format!("epoch-delivery-open-{n} ({per_member:.0} ns/member)"),
+            us,
+        ));
     }
     report("group epoch delivery (possession bookkeeping)", &delivery);
 

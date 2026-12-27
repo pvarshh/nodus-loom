@@ -46,7 +46,10 @@ pub struct LinkGuard {
 
 impl Default for LinkGuard {
     fn default() -> LinkGuard {
-        LinkGuard { max_bad_frames: 8, max_resyncs: 16 }
+        LinkGuard {
+            max_bad_frames: 8,
+            max_resyncs: 16,
+        }
     }
 }
 
@@ -69,7 +72,13 @@ impl Default for Budgets {
 
 impl Budgets {
     pub fn new(guard: LinkGuard) -> Budgets {
-        Budgets { guard, bad_frames: 0, resyncs: 0, next_req_id: 1, dead: false }
+        Budgets {
+            guard,
+            bad_frames: 0,
+            resyncs: 0,
+            next_req_id: 1,
+            dead: false,
+        }
     }
 
     pub fn bad_frames(&self) -> u32 {
@@ -86,7 +95,10 @@ impl Budgets {
 
     fn mark_dead(&mut self) -> ConnError {
         self.dead = true;
-        ConnError::BudgetExhausted { bad_frames: self.bad_frames, resyncs: self.resyncs }
+        ConnError::BudgetExhausted {
+            bad_frames: self.bad_frames,
+            resyncs: self.resyncs,
+        }
     }
 
     /// Record one invalid frame and get the error to return: `BadFrame`
@@ -96,14 +108,20 @@ impl Budgets {
         if self.bad_frames > self.guard.max_bad_frames {
             self.mark_dead()
         } else {
-            ConnError::BadFrame { strikes: self.bad_frames, budget: self.guard.max_bad_frames }
+            ConnError::BadFrame {
+                strikes: self.bad_frames,
+                budget: self.guard.max_bad_frames,
+            }
         }
     }
 
     /// Take the next resync request id (monotone, session-lifetime).
     pub fn next_req_id(&mut self) -> Result<u32, ConnError> {
         if self.dead {
-            return Err(ConnError::BudgetExhausted { bad_frames: self.bad_frames, resyncs: self.resyncs });
+            return Err(ConnError::BudgetExhausted {
+                bad_frames: self.bad_frames,
+                resyncs: self.resyncs,
+            });
         }
         let id = self.next_req_id;
         self.next_req_id = self.next_req_id.wrapping_add(1).max(1);
@@ -129,7 +147,10 @@ pub enum ConnEvent {
     /// A resync frame was handled. When this side must send the ack itself
     /// (no reply stream was available to the dispatcher), `ack_to_send`
     /// carries the encoded ack bytes; otherwise it is empty.
-    Resync { report: ResyncReport, ack_to_send: Vec<u8> },
+    Resync {
+        report: ResyncReport,
+        ack_to_send: Vec<u8>,
+    },
 }
 
 #[derive(Debug)]
@@ -137,9 +158,15 @@ pub enum ConnError {
     Link(LinkError),
     Session(SessionError),
     /// A frame failed its checks; the link lives but the budget moved.
-    BadFrame { strikes: u32, budget: u32 },
+    BadFrame {
+        strikes: u32,
+        budget: u32,
+    },
     /// A budget ran out — the link must be torn down.
-    BudgetExhausted { bad_frames: u32, resyncs: u32 },
+    BudgetExhausted {
+        bad_frames: u32,
+        resyncs: u32,
+    },
 }
 
 impl From<std::io::Error> for ConnError {
@@ -165,9 +192,18 @@ impl core::fmt::Display for ConnError {
         match self {
             ConnError::Link(e) => write!(f, "link: {}", e),
             ConnError::Session(e) => write!(f, "session: {}", e),
-            ConnError::BadFrame { strikes, budget } => write!(f, "bad frame (strike {}/{})", strikes, budget),
-            ConnError::BudgetExhausted { bad_frames, resyncs } => {
-                write!(f, "budget exhausted ({} bad frames, {} resyncs) — link torn down", bad_frames, resyncs)
+            ConnError::BadFrame { strikes, budget } => {
+                write!(f, "bad frame (strike {}/{})", strikes, budget)
+            }
+            ConnError::BudgetExhausted {
+                bad_frames,
+                resyncs,
+            } => {
+                write!(
+                    f,
+                    "budget exhausted ({} bad frames, {} resyncs) — link torn down",
+                    bad_frames, resyncs
+                )
             }
         }
     }
@@ -199,7 +235,11 @@ pub fn send_data(
 }
 
 /// Send a tier announce (downgrade only) and write it.
-pub fn send_tier_announce(session: &mut Session, stream: &mut impl ReadWrite, new_tier: u8) -> Result<(), ConnError> {
+pub fn send_tier_announce(
+    session: &mut Session,
+    stream: &mut impl ReadWrite,
+    new_tier: u8,
+) -> Result<(), ConnError> {
     let wire = session.announce_tier(new_tier)?;
     write_frame(stream, &wire)?;
     Ok(())
@@ -207,7 +247,11 @@ pub fn send_tier_announce(session: &mut Session, stream: &mut impl ReadWrite, ne
 
 /// Receive one frame and dispatch it. Data flows the strict punctual gate;
 /// resync frames ride the audit path; everything else is a strike.
-pub fn recv_event(session: &mut Session, budgets: &mut Budgets, stream: &mut impl ReadWrite) -> Result<ConnEvent, ConnError> {
+pub fn recv_event(
+    session: &mut Session,
+    budgets: &mut Budgets,
+    stream: &mut impl ReadWrite,
+) -> Result<ConnEvent, ConnError> {
     let buf = match read_frame(stream) {
         Ok(b) => b,
         Err(e) => return Err(ConnError::Link(e)),
@@ -226,7 +270,10 @@ pub fn dispatch_buffer(
     mut reply_stream: Option<&mut impl ReadWrite>,
 ) -> Result<ConnEvent, ConnError> {
     if budgets.is_dead() {
-        return Err(ConnError::BudgetExhausted { bad_frames: budgets.bad_frames(), resyncs: budgets.resyncs() });
+        return Err(ConnError::BudgetExhausted {
+            bad_frames: budgets.bad_frames(),
+            resyncs: budgets.resyncs(),
+        });
     }
     let (frame, tag) = match decode_frame(buf) {
         Ok(x) => x,
@@ -235,31 +282,47 @@ pub fn dispatch_buffer(
     match frame.frame_type {
         FrameType::Data | FrameType::TierAnnounce => match session.recv_frame(frame, tag) {
             Ok(crate::session::RecvOutcome::Data(p)) => Ok(ConnEvent::Data(p)),
-            Ok(crate::session::RecvOutcome::TierChanged { from, to }) => Ok(ConnEvent::TierChanged { from, to }),
+            Ok(crate::session::RecvOutcome::TierChanged { from, to }) => {
+                Ok(ConnEvent::TierChanged { from, to })
+            }
             Err(SessionError::Guard(_) | SessionError::BadTag { .. }) => Err(budgets.note_bad()),
             Err(e) => Err(e.into()),
         },
-        FrameType::ResyncReq | FrameType::ResyncAck => match resync::handle_resync_frame(session, frame, tag) {
-            Ok(report) => {
-                budgets.note_resync()?;
-                if report.frame == ResyncFrame::Req {
-                    let id = report.req_id;
-                    let ack = resync::encode_resync_ack(session, id).map_err(ConnError::Session)?;
-                    if let Some(w) = reply_stream.as_deref_mut() {
-                        write_frame(w, &ack)?;
-                        Ok(ConnEvent::Resync { report, ack_to_send: Vec::new() })
+        FrameType::ResyncReq | FrameType::ResyncAck => {
+            match resync::handle_resync_frame(session, frame, tag) {
+                Ok(report) => {
+                    budgets.note_resync()?;
+                    if report.frame == ResyncFrame::Req {
+                        let id = report.req_id;
+                        let ack =
+                            resync::encode_resync_ack(session, id).map_err(ConnError::Session)?;
+                        if let Some(w) = reply_stream.as_deref_mut() {
+                            write_frame(w, &ack)?;
+                            Ok(ConnEvent::Resync {
+                                report,
+                                ack_to_send: Vec::new(),
+                            })
+                        } else {
+                            Ok(ConnEvent::Resync {
+                                report,
+                                ack_to_send: ack,
+                            })
+                        }
                     } else {
-                        Ok(ConnEvent::Resync { report, ack_to_send: ack })
+                        Ok(ConnEvent::Resync {
+                            report,
+                            ack_to_send: Vec::new(),
+                        })
                     }
-                } else {
-                    Ok(ConnEvent::Resync { report, ack_to_send: Vec::new() })
                 }
+                Err(
+                    SessionError::BadAuditTag
+                    | SessionError::BadResyncPayload
+                    | SessionError::WrongStream { .. },
+                ) => Err(budgets.note_bad()),
+                Err(e) => Err(e.into()),
             }
-            Err(SessionError::BadAuditTag | SessionError::BadResyncPayload | SessionError::WrongStream { .. }) => {
-                Err(budgets.note_bad())
-            }
-            Err(e) => Err(e.into()),
-        },
+        }
         // v0 routes establishment-wave frames nowhere on this link; a peer
         // sending them here is broken or hostile either way.
         _ => Err(budgets.note_bad()),
@@ -305,7 +368,8 @@ pub fn reconnect(
         };
         match frame.frame_type {
             FrameType::ResyncReq | FrameType::ResyncAck => {
-                let report = resync::handle_resync_frame(session, frame, tag).map_err(ConnError::Session)?;
+                let report =
+                    resync::handle_resync_frame(session, frame, tag).map_err(ConnError::Session)?;
                 budgets.note_resync()?;
                 total_burned_tagpad += report.burned_tagpad;
                 total_burned_otp += report.burned_otp;
@@ -331,7 +395,8 @@ pub fn reconnect(
                         }
                     }
                     ResyncFrame::Req => {
-                        let ack = resync::encode_resync_ack(session, report.req_id).map_err(ConnError::Session)?;
+                        let ack = resync::encode_resync_ack(session, report.req_id)
+                            .map_err(ConnError::Session)?;
                         write_frame(stream, &ack)?;
                     }
                 }

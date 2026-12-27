@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! Shared demo plumbing for the two binaries: the demo control-channel
 //! codec and argument parsing. Everything real lives in the library crates —
 //! the CLI is a thin driver over `t3s-establish`'s federation state machines
@@ -25,7 +36,7 @@ pub mod msg {
     pub const KSV: u8 = 6; // payload: name ‖ ksv tag — DEMO-ONLY confirmation (F-1: forgeable by reflection; the authenticated path is the FINISH exchange)
     pub const ESTABLISHED: u8 = 7; // payload: "ok"
     pub const AUDITKEY: u8 = 8; // payload: 32-byte positional audit key (shared KSV verifier)
-    // ---- federation (KDC↔KDC, one process per node) ----
+                                // ---- federation (KDC↔KDC, one process per node) ----
     pub const KDCHELLO: u8 = 9; // peer → coordinator: node index (u8)
     pub const BRIDGE: u8 = 10; // coordinator → peer: req_id(4) ‖ session(16) ‖ a ‖ b ‖ audit_key(32)
     pub const SHAREDONE: u8 = 11; // peer → coordinator: req_id(4)
@@ -48,7 +59,10 @@ pub fn recv_msg(stream: &mut TcpStream) -> std::io::Result<(u8, Vec<u8>)> {
     let kind = head[0];
     let len = u32::from_le_bytes(head[1..5].try_into().expect("4 bytes")) as usize;
     if len > MAX_CTRL {
-        return Err(std::io::Error::new(std::io::ErrorKind::InvalidData, "control message too large"));
+        return Err(std::io::Error::new(
+            std::io::ErrorKind::InvalidData,
+            "control message too large",
+        ));
     }
     let mut payload = vec![0u8; len];
     stream.read_exact(&mut payload)?;
@@ -88,4 +102,23 @@ pub fn arg_flag(args: &[String], key: &str) -> bool {
 pub fn usage(prog: &str, lines: &str) -> ! {
     eprintln!("usage: {prog} {lines}");
     std::process::exit(2);
+}
+
+/// Flag validation for the demo binaries: a real `--help`/`-h` (prints the
+/// usage, exits 0) and a loud unknown flag (exit 2, mirroring the
+/// usage-on-error path). Unknown flags previously fell through silently and
+/// the server started anyway, which stranded a first-time reader in a
+/// foreground process that taught nothing.
+pub fn check_flags(prog: &str, args: &[String], known: &[&str], help_lines: &str) {
+    if args.iter().any(|a| a == "--help" || a == "-h") {
+        println!("usage: {prog} {help_lines}");
+        std::process::exit(0);
+    }
+    for a in args {
+        if a.starts_with("--") && !known.contains(&a.as_str()) {
+            eprintln!("unknown flag: {a}");
+            eprintln!("usage: {prog} {help_lines}");
+            std::process::exit(2);
+        }
+    }
 }

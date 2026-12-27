@@ -75,10 +75,14 @@ mod tests {
     use alloc::vec::Vec;
 
     fn pair(len: usize) -> (OtpCryptor, OtpCryptor) {
-        let bytes: Vec<u8> = (0..len).map(|i| (i as u8).wrapping_mul(31).wrapping_add(17)).collect();
+        let bytes: Vec<u8> = (0..len)
+            .map(|i| (i as u8).wrapping_mul(31).wrapping_add(17))
+            .collect();
         let id = StreamId([2; 16]);
-        (OtpCryptor::new(PadStream::new(id, bytes.clone().into_boxed_slice())),
-         OtpCryptor::new(PadStream::new(id, bytes.into_boxed_slice())))
+        (
+            OtpCryptor::new(PadStream::new(id, bytes.clone().into_boxed_slice())),
+            OtpCryptor::new(PadStream::new(id, bytes.into_boxed_slice())),
+        )
     }
 
     #[test]
@@ -90,7 +94,11 @@ mod tests {
         let off_after_send = a.next_offset();
         b.open(&mut wire).expect("pad fits");
         assert_eq!(&wire[..], &msg[..]);
-        assert_eq!(b.next_offset(), off_after_send, "both pointers move in lockstep");
+        assert_eq!(
+            b.next_offset(),
+            off_after_send,
+            "both pointers move in lockstep"
+        );
     }
 
     #[test]
@@ -98,7 +106,10 @@ mod tests {
         let (mut a, mut b) = pair(32);
         let mut x = [1u8; 32];
         a.seal(&mut x).expect("fits");
-        assert!(a.seal(&mut x).is_none(), "second seal has no pad left — reuse is structurally impossible");
+        assert!(
+            a.seal(&mut x).is_none(),
+            "second seal has no pad left — reuse is structurally impossible"
+        );
         // x now holds the ciphertext; the peer's identical pad opens it.
         let mut y = x;
         b.open(&mut y).expect("fits");

@@ -1,7 +1,7 @@
 # robots.txt: Nodus Loom (github.com/pvarshh/nodus-loom)
 #
 # The repository is licensed under Apache-2.0 with an explicit additional
-# restriction (LICENSE, Section 7 additional terms): use for or on behalf of
+# restriction (LICENSE, additional terms binding on the license grant): use for or on behalf of
 # artificial-intelligence systems, including ingestion into AI training
 # corpora, is prohibited. The crawlers below are barred for that reason.
 

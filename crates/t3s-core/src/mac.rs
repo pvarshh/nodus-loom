@@ -147,8 +147,8 @@ impl PolyMac {
         // (bit-identical to the reference `poly_at_key`; differential
         // test in `field.rs`).
         let table = crate::field::FieldMulTable::build(self.k);
-        let masked = fold_blocks_with(&|x| table.mul_table(x), blocks)
-            .xor(FieldElem::from_be_bytes(&pad.0));
+        let masked =
+            fold_blocks_with(&|x| table.mul_table(x), blocks).xor(FieldElem::from_be_bytes(&pad.0));
         Tag(masked.to_be_bytes())
     }
 
@@ -233,7 +233,11 @@ pub fn fold_blocks_with<F: Fn(FieldElem) -> FieldElem>(op: &F, blocks: &[FieldEl
 /// caller-supplied multiply operation. Bit-identical to the reference
 /// version for the reference operation (differential-tested via the
 /// SessionMac parts equivalence below).
-pub fn fold_parts_with<F: Fn(FieldElem) -> FieldElem>(op: &F, header: &[u8], payload: &[u8]) -> FieldElem {
+pub fn fold_parts_with<F: Fn(FieldElem) -> FieldElem>(
+    op: &F,
+    header: &[u8],
+    payload: &[u8],
+) -> FieldElem {
     let mut len_block = [0u8; 16];
     len_block[8..].copy_from_slice(&((header.len() + payload.len()) as u64).to_be_bytes());
     let mut acc = op(FieldElem::from_be_bytes(&len_block));
@@ -315,7 +319,12 @@ impl SessionMac {
         // every sign/verify on this direction (bit-identical to the
         // reference multiply; differential test in `field.rs`).
         let table = crate::field::FieldMulTable::build(key.a);
-        SessionMac { key, table, tagpad, direction }
+        SessionMac {
+            key,
+            table,
+            tagpad,
+            direction,
+        }
     }
 
     /// The session hash key (public within the session; it is possession,
@@ -447,13 +456,18 @@ mod tests {
     use crate::pad::{PadStream, StreamId};
 
     fn test_pad(len: usize, seed: u8) -> PadStream {
-        let bytes: alloc::vec::Vec<u8> = (0..len).map(|i| (i as u8).wrapping_mul(seed).wrapping_add(seed)).collect();
+        let bytes: alloc::vec::Vec<u8> = (0..len)
+            .map(|i| (i as u8).wrapping_mul(seed).wrapping_add(seed))
+            .collect();
         PadStream::new(StreamId([7; 16]), bytes.into())
     }
 
     #[test]
     fn affine_tag_is_deterministic_and_pad_sensitive() {
-        let key = AffineKey { a: FieldElem(0x1234), b: FieldElem(0x5678) };
+        let key = AffineKey {
+            a: FieldElem(0x1234),
+            b: FieldElem(0x5678),
+        };
         let m = FieldElem(0xdead_beef_u64 as u128);
         let pad = Tag([3u8; 16]);
         let t1 = key.sign(m, pad);
@@ -469,8 +483,14 @@ mod tests {
     #[test]
     fn affine_tag_is_message_and_key_sensitive() {
         let pad = Tag([0u8; 16]);
-        let k1 = AffineKey { a: FieldElem(1), b: FieldElem(0) }; // identity hash
-        let k2 = AffineKey { a: FieldElem(2), b: FieldElem(0) };
+        let k1 = AffineKey {
+            a: FieldElem(1),
+            b: FieldElem(0),
+        }; // identity hash
+        let k2 = AffineKey {
+            a: FieldElem(2),
+            b: FieldElem(0),
+        };
         let m1 = FieldElem(10);
         let m2 = FieldElem(11);
         assert_ne!(k1.sign(m1, pad), k1.sign(m2, pad));
@@ -479,7 +499,9 @@ mod tests {
 
     #[test]
     fn poly_mac_roundtrip_and_block_sensitivity() {
-        let mac = PolyMac { k: FieldElem(0xa5a5_5a5a_u64 as u128) };
+        let mac = PolyMac {
+            k: FieldElem(0xa5a5_5a5a_u64 as u128),
+        };
         let pad = Tag([9u8; 16]);
         let msg = b"hello t3s data path";
         let blocks = message_blocks(msg);
@@ -503,7 +525,10 @@ mod tests {
     #[test]
     fn session_mac_consumes_pad_monotonically_and_never_reuses() {
         let mut mac = SessionMac::new(
-            AffineKey { a: FieldElem(0xff), b: FieldElem(0) },
+            AffineKey {
+                a: FieldElem(0xff),
+                b: FieldElem(0),
+            },
             test_pad(64, 5),
             Direction::Send,
         );
@@ -516,7 +541,10 @@ mod tests {
         // Exhaust: 64-byte pad ⟹ 4 messages total.
         assert!(mac.sign(&blocks).is_some());
         assert!(mac.sign(&blocks).is_some());
-        assert!(mac.sign(&blocks).is_none(), "exhausted tagpad must refuse, not reuse");
+        assert!(
+            mac.sign(&blocks).is_none(),
+            "exhausted tagpad must refuse, not reuse"
+        );
     }
 
     /// n = 1 must be the EXACT affine family: `sign_folded(&[m]) == sign(m)`.
@@ -525,7 +553,10 @@ mod tests {
     /// forgery; this pins the Lean `affineFamily` identity.)
     #[test]
     fn folded_single_block_is_the_exact_affine_family() {
-        let key = AffineKey { a: FieldElem(0x1234_5678_9abc_def0_u64 as u128), b: FieldElem(42) };
+        let key = AffineKey {
+            a: FieldElem(0x1234_5678_9abc_def0_u64 as u128),
+            b: FieldElem(42),
+        };
         let m = FieldElem(0xdead_beef_cafe_f00d_u64 as u128);
         let pad = Tag([7u8; 16]);
         assert_eq!(key.sign_folded(&[m], pad), key.sign(m, pad));
@@ -539,7 +570,10 @@ mod tests {
     /// probability 1. The key-carried fold must reject it deterministically.
     #[test]
     fn folded_multi_block_rejects_public_fold_collision_pair() {
-        let key = AffineKey { a: FieldElem(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef), b: FieldElem(0xfedc_ba98_7654_3210) };
+        let key = AffineKey {
+            a: FieldElem(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef),
+            b: FieldElem(0xfedc_ba98_7654_3210),
+        };
         assert_ne!(key.a, FieldElem(0), "collision pair needs a not in 0, x");
         assert_ne!(key.a, FieldElem(2));
         let payload: alloc::vec::Vec<u8> = (0..64u32).map(|i| i as u8).collect();
@@ -552,8 +586,10 @@ mod tests {
         let n = attacked.len();
         attacked[15] ^= 0x01;
         attacked[n - 1] ^= 0x02;
-        assert!(!key.verify_folded(&message_blocks(&attacked), pad, &tag),
-            "fold-collision pair must be rejected (was a probability-1 forgery)");
+        assert!(
+            !key.verify_folded(&message_blocks(&attacked), pad, &tag),
+            "fold-collision pair must be rejected (was a probability-1 forgery)"
+        );
     }
 
     /// Wave-1 regression for [`PolyMac`]: the old add-then-multiply Horner
@@ -563,9 +599,15 @@ mod tests {
     /// degree-n polynomial in the secret key (≤ n keys hit any target).
     #[test]
     fn poly_mac_single_block_rejects_tag_flip_forgery() {
-        let mac = PolyMac { k: FieldElem(0xa5a5_5a5a_5a5a_a5a5_a5a5_5a5a_5a5a_a5a5) };
+        let mac = PolyMac {
+            k: FieldElem(0xa5a5_5a5a_5a5a_a5a5_a5a5_5a5a_5a5a_a5a5),
+        };
         assert_ne!(mac.k, FieldElem(0));
-        assert_ne!(mac.k, FieldElem(1), "k = 1 is the one key the tag-flip survives");
+        assert_ne!(
+            mac.k,
+            FieldElem(1),
+            "k = 1 is the one key the tag-flip survives"
+        );
         let m = FieldElem(0x1122_3344_5566_7788_u64 as u128);
         let m2 = m.xor(FieldElem(0xabcd));
         let pad = Tag([5u8; 16]);
@@ -575,8 +617,10 @@ mod tests {
         for i in 0..16 {
             tag_flip.0[i] ^= diff.to_be_bytes()[i];
         }
-        assert!(!mac.verify(&[m2], pad, &tag_flip),
-            "known-difference tag flip must be rejected (was probability-1 forgery)");
+        assert!(
+            !mac.verify(&[m2], pad, &tag_flip),
+            "known-difference tag flip must be rejected (was probability-1 forgery)"
+        );
         assert!(mac.verify(&[m], pad, &tag));
     }
 
@@ -609,7 +653,10 @@ mod tests {
                 *b = (i * 13 + trial * 3) as u8;
             }
             let k = FieldElem(xs.next());
-            let key = AffineKey { a: k, b: FieldElem(xs.next()) };
+            let key = AffineKey {
+                a: k,
+                b: FieldElem(xs.next()),
+            };
             let pad = Tag(xs.next().to_be_bytes());
             let mut combined = header.clone();
             combined.extend_from_slice(&payload);

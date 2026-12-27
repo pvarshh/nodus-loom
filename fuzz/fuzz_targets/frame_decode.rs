@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! Fuzz target: the wire-v0 frame envelope decoder (`t3s-transport::wire`).
 //!
 //! Oracle: any buffer that decodes must re-encode and re-decode to the

@@ -34,7 +34,7 @@
 //! for dealer-free threshold recovery.
 use crate::source::{EntropyError, KeySource};
 use alloc::vec::Vec;
-use t3s_core::field8::{Gf8, eval_points};
+use t3s_core::field8::{eval_points, Gf8};
 use t3s_core::pad::erase_bytes;
 
 /// How the federation splits the delivered key (the seam IMPL-NOTES
@@ -79,7 +79,9 @@ pub fn threshold_evals_from(
     // silently wrong in release builds (inverse(0) → 0 folds the term to
     // zero) — a debug_assert alone left release misconfigurations undetected.
     if t == 0 || t > n || n > 255 {
-        return Err(EntropyError("t-of-n needs 1 ≤ t ≤ n ≤ 255 (GF(2^8) evaluation points)"));
+        return Err(EntropyError(
+            "t-of-n needs 1 ≤ t ≤ n ≤ 255 (GF(2^8) evaluation points)",
+        ));
     }
     let points = eval_points(n);
     // coefficients[deg][byte]; degree 0 is the key contribution c_i.
@@ -129,17 +131,31 @@ fn lagrange_constants_at_zero(points: &[Gf8]) -> Vec<Gf8> {
 /// positions and recovers `K = F(0)` by Lagrange (any t of the n assembled
 /// columns work; the first t is the deterministic choice both endpoints
 /// make identically).
-pub fn threshold_recombine(contribs: &[Vec<u8>], k_len: usize, t: usize, n: usize) -> Result<Vec<u8>, SplitError> {
+pub fn threshold_recombine(
+    contribs: &[Vec<u8>],
+    k_len: usize,
+    t: usize,
+    n: usize,
+) -> Result<Vec<u8>, SplitError> {
     if t == 0 || t > n || n > 255 {
         return Err(SplitError::BadShape);
     }
     if contribs.len() < t {
-        return Err(SplitError::UnderThreshold { active: contribs.len(), threshold: t });
+        return Err(SplitError::UnderThreshold {
+            active: contribs.len(),
+            threshold: t,
+        });
     }
-    let expected = n.checked_mul(k_len).ok_or(SplitError::LengthMismatch { got: usize::MAX, expected: usize::MAX })?;
+    let expected = n.checked_mul(k_len).ok_or(SplitError::LengthMismatch {
+        got: usize::MAX,
+        expected: usize::MAX,
+    })?;
     for c in contribs {
         if c.len() != expected {
-            return Err(SplitError::LengthMismatch { got: c.len(), expected });
+            return Err(SplitError::LengthMismatch {
+                got: c.len(),
+                expected,
+            });
         }
     }
     let points = eval_points(n);
@@ -212,8 +228,10 @@ mod tests {
         // Two nodes contribute independent polynomials; K = c_1 ⊕ c_2.
         let k_len = 64;
         let (t, n) = (2usize, 3usize);
-        let e1 = threshold_evals_from(&mut DeterministicSource::seeded(11), k_len, t, n).expect("e1");
-        let e2 = threshold_evals_from(&mut DeterministicSource::seeded(12), k_len, t, n).expect("e2");
+        let e1 =
+            threshold_evals_from(&mut DeterministicSource::seeded(11), k_len, t, n).expect("e1");
+        let e2 =
+            threshold_evals_from(&mut DeterministicSource::seeded(12), k_len, t, n).expect("e2");
         let flat = |e: &Vec<Vec<u8>>| e.iter().flatten().copied().collect::<Vec<u8>>();
         let (f1, f2) = (flat(&e1), flat(&e2));
         let k = threshold_recombine(&[f1.clone(), f2.clone()], k_len, t, n).expect("recombine");
@@ -223,13 +241,17 @@ mod tests {
         assert_eq!(k, expect, "K = ⊕ c_i — no dealer held it");
         // Availability: KDC 2 down — the two survivors still deliver (t=2 of
         // n=3; the assembled columns from the active set recombine).
-        let k_down = threshold_recombine(&[f1.clone(), f2.clone()], k_len, t, n).expect("active set");
+        let k_down =
+            threshold_recombine(&[f1.clone(), f2.clone()], k_len, t, n).expect("active set");
         assert_eq!(k_down, k);
         // Under threshold: one contribution alone (t−1 < t) is refused —
         // and would be uniform even if attempted.
         assert!(matches!(
             threshold_recombine(&[f1.clone()], k_len, t, n),
-            Err(SplitError::UnderThreshold { active: 1, threshold: 2 })
+            Err(SplitError::UnderThreshold {
+                active: 1,
+                threshold: 2
+            })
         ));
         // t−1 assembled columns cannot be K (they interpolate a different
         // polynomial): here a single column IS degenerate, so assert the
@@ -242,7 +264,8 @@ mod tests {
     #[test]
     fn threshold_rejects_bad_shapes() {
         let k_len = 32;
-        let evals = threshold_evals_from(&mut DeterministicSource::seeded(5), k_len, 2, 3).expect("evals");
+        let evals =
+            threshold_evals_from(&mut DeterministicSource::seeded(5), k_len, 2, 3).expect("evals");
         let mut flat: Vec<u8> = Vec::new();
         for e in &evals {
             flat.extend_from_slice(e);
@@ -255,7 +278,10 @@ mod tests {
         ));
         assert!(matches!(
             threshold_recombine(&[], k_len, 1, 3),
-            Err(SplitError::UnderThreshold { active: 0, threshold: 1 })
+            Err(SplitError::UnderThreshold {
+                active: 0,
+                threshold: 1
+            })
         ));
         // The qualified-set floor: ONE active contribution with t=2 is
         // refused — with a single contributor the "joint" key would be that
@@ -263,7 +289,10 @@ mod tests {
         // privacy needs ≥ t contributors).
         assert!(matches!(
             threshold_recombine(&[flat], k_len, 2, 3),
-            Err(SplitError::UnderThreshold { active: 1, threshold: 2 })
+            Err(SplitError::UnderThreshold {
+                active: 1,
+                threshold: 2
+            })
         ));
     }
 }

@@ -1,0 +1,417 @@
+df gate: 33653 MiB free
+go version go1.26.5 darwin/arm64
+OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)
+cargo 1.99.0 (5f94df478 2026-08-27)
+rustc 1.99.0 (b940084d7 2026-09-28)
+TLS1.3 full-handshake group=X25519MLKEM768 suite=DEFAULT dial n=1500 min=25.042µs p50=40.792µs p95=48.75µs mean=40.978µs
+TLS1.3 full-handshake group=X25519MLKEM768 suite=DEFAULT handshake-only n=1500 min=237.625µs p50=276µs p95=324.125µs mean=281.155µs
+TLS1.3 full-handshake group=X25519MLKEM768 suite=DEFAULT dial+handshake n=1500 min=264.459µs p50=316.541µs p95=379.875µs mean=322.133µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519MLKEM768 suite=DEFAULT dial n=1500 min=25.708µs p50=34.833µs p95=41.709µs mean=35.335µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519MLKEM768 suite=DEFAULT handshake-only n=1500 min=202.333µs p50=228.458µs p95=257µs mean=234.457µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519MLKEM768 suite=DEFAULT dial+handshake n=1500 min=229.792µs p50=263.375µs p95=296.708µs mean=269.793µs
+resume-proof: 1599/1500 connections reported DidResume=true
+TLS1.3 full-handshake group=X25519 suite=DEFAULT dial n=1500 min=25.084µs p50=39.167µs p95=44.458µs mean=38.766µs
+TLS1.3 full-handshake group=X25519 suite=DEFAULT handshake-only n=1500 min=164.209µs p50=194.709µs p95=213.833µs mean=196.606µs
+TLS1.3 full-handshake group=X25519 suite=DEFAULT dial+handshake n=1500 min=192.584µs p50=233.833µs p95=253.708µs mean=235.372µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519 suite=DEFAULT dial n=1500 min=24.208µs p50=35.875µs p95=43.5µs mean=37.167µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519 suite=DEFAULT handshake-only n=1500 min=122.916µs p50=151.167µs p95=167.916µs mean=153.648µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519 suite=DEFAULT dial+handshake n=1500 min=149.75µs p50=187.125µs p95=209.75µs mean=190.816µs
+resume-proof: 1599/1500 connections reported DidResume=true
+TLS1.3 full-handshake group=DEFAULT suite=DEFAULT dial n=1500 min=25.875µs p50=39.458µs p95=44.625µs mean=39.486µs
+TLS1.3 full-handshake group=DEFAULT suite=DEFAULT handshake-only n=1500 min=240µs p50=274.625µs p95=312µs mean=278.56µs
+TLS1.3 full-handshake group=DEFAULT suite=DEFAULT dial+handshake n=1500 min=268.416µs p50=314.167µs p95=355.542µs mean=318.046µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=DEFAULT suite=DEFAULT dial n=1500 min=25.667µs p50=35.25µs p95=42.417µs mean=35.831µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=DEFAULT suite=DEFAULT handshake-only n=1500 min=200.042µs p50=231.5µs p95=263.75µs mean=235.261µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=DEFAULT suite=DEFAULT dial+handshake n=1500 min=228.083µs p50=267.25µs p95=303.542µs mean=271.092µs
+resume-proof: 1599/1500 connections reported DidResume=true
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=1500B iters=44739 elapsed=708.744916ms payload-echo-rate=9.47e+07 B/s (90.3 MiB/s per direction-equivalent payload, 2×64 MiB on wire)
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=65536B iters=4096 elapsed=227.258375ms payload-echo-rate=1.18e+09 B/s (1.13e+03 MiB/s per direction-equivalent payload, 2×256 MiB on wire)
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=1500B iters=44739 elapsed=705.313375ms payload-echo-rate=9.51e+07 B/s (90.7 MiB/s per direction-equivalent payload, 2×64 MiB on wire)
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=65536B iters=4096 elapsed=225.716541ms payload-echo-rate=1.19e+09 B/s (1.13e+03 MiB/s per direction-equivalent payload, 2×256 MiB on wire)
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=1500B iters=44739 elapsed=704.8605ms payload-echo-rate=9.52e+07 B/s (90.8 MiB/s per direction-equivalent payload, 2×64 MiB on wire)
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=65536B iters=4096 elapsed=226.060333ms payload-echo-rate=1.19e+09 B/s (1.13e+03 MiB/s per direction-equivalent payload, 2×256 MiB on wire)
+TLS1.3 wire: payload=1500B counted-window(both directions)=3044 framing-overhead-vs-2xpayload=+44 (TLS1.3 math: 22 B/record/direction)
+TLS1.3 wire: payload=16384B counted-window(both directions)=32900 framing-overhead-vs-2xpayload=+132 (TLS1.3 math: 22 B/record/direction)
+TLS1.3 wire: payload=65536B counted-window(both directions)=131292 framing-overhead-vs-2xpayload=+220 (TLS1.3 math: 22 B/record/direction)
+-- first client flights (X25519MLKEM768) --
+handshakeW:1425
+handshakeW:64
+-- first client flights (X25519) --
+handshakeW:241
+handshakeW:64
+Doing AES-128-GCM ops for 2s on 16 size blocks: 25118495 AES-128-GCM ops in 1.97s
+Doing AES-128-GCM ops for 2s on 64 size blocks: 26184671 AES-128-GCM ops in 1.98s
+Doing AES-128-GCM ops for 2s on 256 size blocks: 21290210 AES-128-GCM ops in 1.99s
+Doing AES-128-GCM ops for 2s on 1024 size blocks: 12668348 AES-128-GCM ops in 1.99s
+Doing AES-128-GCM ops for 2s on 8192 size blocks: 2692539 AES-128-GCM ops in 1.99s
+Doing AES-128-GCM ops for 2s on 16384 size blocks: 1417251 AES-128-GCM ops in 1.99s
+version: 4.1.1
+built on: Tue Dec  1 14:08:34 2026 UTC
+options: bn(64,64)
+compiler: clang -fPIC -arch arm64 -O3 -Wall -DL_ENDIAN -DOPENSSL_PIC -D_REENTRANT -DNDEBUG
+CPUINFO: OPENSSL_armcap=0x987d
+The 'numbers' are in 1000s of bytes per second processed.
+type             16 bytes     64 bytes    256 bytes   1024 bytes   8192 bytes  16384 bytes
+AES-128-GCM     204008.08k   846373.20k  2738841.09k  6518788.12k 11084060.04k 11668462.50k
+Doing ChaCha20-Poly1305 ops for 2s on 16 size blocks: 73832673 ChaCha20-Poly1305 ops in 1.99s
+Doing ChaCha20-Poly1305 ops for 2s on 64 size blocks: 27653341 ChaCha20-Poly1305 ops in 1.98s
+Doing ChaCha20-Poly1305 ops for 2s on 256 size blocks: 13342624 ChaCha20-Poly1305 ops in 1.99s
+Doing ChaCha20-Poly1305 ops for 2s on 1024 size blocks: 4768853 ChaCha20-Poly1305 ops in 2.00s
+Doing ChaCha20-Poly1305 ops for 2s on 8192 size blocks: 584110 ChaCha20-Poly1305 ops in 1.96s
+Doing ChaCha20-Poly1305 ops for 2s on 16384 size blocks: 294719 ChaCha20-Poly1305 ops in 1.98s
+version: 4.1.1
+built on: Tue Dec  1 14:08:34 2026 UTC
+options: bn(64,64)
+compiler: clang -fPIC -arch arm64 -O3 -Wall -DL_ENDIAN -DOPENSSL_PIC -D_REENTRANT -DNDEBUG
+CPUINFO: OPENSSL_armcap=0x987d
+The 'numbers' are in 1000s of bytes per second processed.
+type             16 bytes     64 bytes    256 bytes   1024 bytes   8192 bytes  16384 bytes
+ChaCha20-Poly1305   593629.53k   893845.37k  1716438.06k  2441652.74k  2441341.39k  2438725.30k
+Doing AES-256-GCM ops for 2s on 16 size blocks: 25404469 AES-256-GCM ops in 1.98s
+Doing AES-256-GCM ops for 2s on 64 size blocks: 27208376 AES-256-GCM ops in 1.98s
+Doing AES-256-GCM ops for 2s on 256 size blocks: 19137105 AES-256-GCM ops in 1.99s
+Doing AES-256-GCM ops for 2s on 1024 size blocks: 11311777 AES-256-GCM ops in 1.99s
+Doing AES-256-GCM ops for 2s on 8192 size blocks: 2287531 AES-256-GCM ops in 1.98s
+Doing AES-256-GCM ops for 2s on 16384 size blocks: 1201376 AES-256-GCM ops in 2.00s
+version: 4.1.1
+built on: Tue Dec  1 14:08:34 2026 UTC
+options: bn(64,64)
+compiler: clang -fPIC -arch arm64 -O3 -Wall -DL_ENDIAN -DOPENSSL_PIC -D_REENTRANT -DNDEBUG
+CPUINFO: OPENSSL_armcap=0x987d
+The 'numbers' are in 1000s of bytes per second processed.
+type             16 bytes     64 bytes    256 bytes   1024 bytes   8192 bytes  16384 bytes
+AES-256-GCM     205288.64k   879462.66k  2461858.73k  5820733.49k  9464370.68k  9841672.19k
+OPENSSL-TLS1.3 full-handshake group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=572000ns p50=2138000ns p95=2410000ns mean=1979778ns
+OPENSSL-TLS1.3 full-handshake group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=52000ns p50=120000ns p95=170000ns mean=121438ns
+OPENSSL-TLS1.3 full-handshake group=X25519 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=380000ns p50=1357000ns p95=1910000ns mean=1248012ns
+OPENSSL-TLS1.3 full-handshake group=X25519 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=49000ns p50=130000ns p95=205000ns mean=137902ns
+OPENSSL-TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=374000ns p50=1832000ns p95=2093000ns mean=1572552ns
+OPENSSL-TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=69000ns p50=150000ns p95=208000ns mean=152540ns
+resume-proof: 499/500 connections reused the session
+OPENSSL-TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=330000ns p50=1249000ns p95=1407000ns mean=1139564ns
+OPENSSL-TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=83000ns p50=146000ns p95=185000ns mean=145898ns
+resume-proof: 499/500 connections reused the session
+OPENSSL-TLS1.3 0-RTT resumption + early data group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=466000ns p50=1716000ns p95=2108000ns mean=1583426ns
+OPENSSL-TLS1.3 0-RTT resumption + early data group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=64000ns p50=147000ns p95=187000ns mean=145896ns
+early-data-proof: 500/500 connections had early data ACCEPTED (of timed)
+OPENSSL-TLS1.3 0-RTT resumption + early data group=X25519 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=277000ns p50=1010000ns p95=1484000ns mean=1043144ns
+OPENSSL-TLS1.3 0-RTT resumption + early data group=X25519 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=53000ns p50=147000ns p95=218000ns mean=150646ns
+early-data-proof: 500/500 connections had early data ACCEPTED (of timed)
+OPENSSL-TLS1.3 bulk group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=528000ns p50=1994000ns p95=2499000ns mean=1805332ns
+OPENSSL-TLS1.3 bulk group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=63000ns p50=126000ns p95=215000ns mean=134116ns
+OPENSSL-TLS1.3 bulk size=65536B iters=4096 elapsed=252.900ms payload-echo-rate=1.06e+09 B/s (1.01e+03 MiB/s per direction-equivalent)
+OPENSSL-TLS1.3 bulk group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=805000ns p50=2195000ns p95=2475000ns mean=2011088ns
+OPENSSL-TLS1.3 bulk group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=51000ns p50=132000ns p95=200000ns mean=135468ns
+OPENSSL-TLS1.3 bulk size=1500B iters=44739 elapsed=765.372ms payload-echo-rate=8.77e+07 B/s (83.6 MiB/s per direction-equivalent)
+    Finished `bench` profile [optimized] target(s) in 0.18s
+     Running compare/t3s_e2e.rs (<target-dir>/release/deps/compare_e2e-631f4c7ea544bd76)
+T3S bulk size=1500B iters=44739 elapsed=3275.206ms payload-echo-rate=2.049e7 B/s (20 MiB/s per direction-equivalent payload)
+    Finished `bench` profile [optimized] target(s) in 0.05s
+     Running compare/t3s_e2e.rs (<target-dir>/release/deps/compare_e2e-631f4c7ea544bd76)
+T3S bulk size=65486B iters=4099 elapsed=7272.598ms payload-echo-rate=3.691e7 B/s (35 MiB/s per direction-equivalent payload)
+    Finished `bench` profile [optimized] target(s) in 0.05s
+     Running compare/t3s_e2e.rs (<target-dir>/release/deps/compare_e2e-631f4c7ea544bd76)
+T3S bulk size=1500B iters=44739 elapsed=3308.888ms payload-echo-rate=2.028e7 B/s (19 MiB/s per direction-equivalent payload)
+    Finished `bench` profile [optimized] target(s) in 0.06s
+     Running compare/t3s_e2e.rs (<target-dir>/release/deps/compare_e2e-631f4c7ea544bd76)
+T3S bulk size=65486B iters=4099 elapsed=7372.743ms payload-echo-rate=3.641e7 B/s (35 MiB/s per direction-equivalent payload)
+    Finished `bench` profile [optimized] target(s) in 0.05s
+     Running compare/t3s_e2e.rs (<target-dir>/release/deps/compare_e2e-631f4c7ea544bd76)
+T3S bulk size=1500B iters=44739 elapsed=3241.728ms payload-echo-rate=2.070e7 B/s (20 MiB/s per direction-equivalent payload)
+    Finished `bench` profile [optimized] target(s) in 0.05s
+     Running compare/t3s_e2e.rs (<target-dir>/release/deps/compare_e2e-631f4c7ea544bd76)
+T3S bulk size=65486B iters=4099 elapsed=7326.442ms payload-echo-rate=3.664e7 B/s (35 MiB/s per direction-equivalent payload)
+    Finished `bench` profile [optimized] target(s) in 0.05s
+     Running compare/t3s_e2e.rs (<target-dir>/release/deps/compare_e2e-631f4c7ea544bd76)
+T3S wire: payload=1500B counted-window(both directions)=3108 framing-overhead-vs-2xpayload=+108 (wire v0 math: 54 B/frame/direction)
+    Finished `bench` profile [optimized] target(s) in 0.05s
+     Running compare/t3s_e2e.rs (<target-dir>/release/deps/compare_e2e-631f4c7ea544bd76)
+T3S wire: payload=65486B counted-window(both directions)=131080 framing-overhead-vs-2xpayload=+108 (wire v0 math: 54 B/frame/direction)
+    Finished `bench` profile [optimized] target(s) in 0.05s
+     Running benches/pad_throughput.rs (<target-dir>/release/deps/pad_throughput-d549bc8585f2d636)
+Gnuplot not found, using plotters backend
+Benchmarking pad-xor/seal-65536B
+Benchmarking pad-xor/seal-65536B: Warming up for 3.0000 s
+Benchmarking pad-xor/seal-65536B: Collecting 100 samples in estimated 5.0027 s (874k iterations)
+Benchmarking pad-xor/seal-65536B: Analyzing
+pad-xor/seal-65536B     time:   [3.5603 µs 3.5749 µs 3.5914 µs]
+                        thrpt:  [16.995 GiB/s 17.073 GiB/s 17.143 GiB/s]
+                 change:
+                        time:   [-12.333% -10.247% -8.3223%] (p = 0.00 < 0.05)
+                        thrpt:  [+9.0778% +11.417% +14.069%]
+                        Performance has improved.
+Found 2 outliers among 100 measurements (2.00%)
+  2 (2.00%) low mild
+Benchmarking pad-xor/seal-1048576B
+Benchmarking pad-xor/seal-1048576B: Warming up for 3.0000 s
+Benchmarking pad-xor/seal-1048576B: Collecting 100 samples in estimated 5.8895 s (20k iterations)
+Benchmarking pad-xor/seal-1048576B: Analyzing
+pad-xor/seal-1048576B   time:   [35.196 µs 35.624 µs 35.966 µs]
+                        thrpt:  [27.152 GiB/s 27.413 GiB/s 27.746 GiB/s]
+                 change:
+                        time:   [-21.546% -19.151% -16.838%] (p = 0.00 < 0.05)
+                        thrpt:  [+20.247% +23.687% +27.463%]
+                        Performance has improved.
+Benchmarking pad-xor/seal-16777216B
+Benchmarking pad-xor/seal-16777216B: Warming up for 3.0000 s
+Benchmarking pad-xor/seal-16777216B: Collecting 100 samples in estimated 5.0837 s (2200 iterations)
+Benchmarking pad-xor/seal-16777216B: Analyzing
+pad-xor/seal-16777216B  time:   [574.21 µs 576.57 µs 579.18 µs]
+                        thrpt:  [26.978 GiB/s 27.100 GiB/s 27.211 GiB/s]
+                 change:
+                        time:   [-10.912% -10.327% -9.7121%] (p = 0.00 < 0.05)
+                        thrpt:  [+10.757% +11.516% +12.249%]
+                        Performance has improved.
+Found 3 outliers among 100 measurements (3.00%)
+  2 (2.00%) high mild
+  1 (1.00%) high severe
+
+    Finished `bench` profile [optimized] target(s) in 0.14s
+     Running benches/mac_rate.rs (<target-dir>/release/deps/mac_rate-34a5af0ef56b0545)
+Gnuplot not found, using plotters backend
+Benchmarking wc-mac/affine-folded-64B
+Benchmarking wc-mac/affine-folded-64B: Warming up for 3.0000 s
+Benchmarking wc-mac/affine-folded-64B: Collecting 100 samples in estimated 5.0022 s (9.6M iterations)
+Benchmarking wc-mac/affine-folded-64B: Analyzing
+wc-mac/affine-folded-64B
+                        time:   [534.15 ns 548.79 ns 566.53 ns]
+                        thrpt:  [107.74 MiB/s 111.22 MiB/s 114.27 MiB/s]
+                 change:
+                        time:   [-7.8399% -5.8789% -3.3855%] (p = 0.00 < 0.05)
+                        thrpt:  [+3.5041% +6.2461% +8.5069%]
+                        Performance has improved.
+Found 15 outliers among 100 measurements (15.00%)
+  5 (5.00%) high mild
+  10 (10.00%) high severe
+Benchmarking wc-mac/poly-sign-64B
+Benchmarking wc-mac/poly-sign-64B: Warming up for 3.0000 s
+Benchmarking wc-mac/poly-sign-64B: Collecting 100 samples in estimated 5.0025 s (9.8M iterations)
+Benchmarking wc-mac/poly-sign-64B: Analyzing
+wc-mac/poly-sign-64B    time:   [516.66 ns 526.03 ns 539.97 ns]
+                        thrpt:  [113.03 MiB/s 116.03 MiB/s 118.13 MiB/s]
+                 change:
+                        time:   [-8.6136% -7.5175% -6.2648%] (p = 0.00 < 0.05)
+                        thrpt:  [+6.6836% +8.1286% +9.4254%]
+                        Performance has improved.
+Found 5 outliers among 100 measurements (5.00%)
+  5 (5.00%) high severe
+Benchmarking wc-mac/message-blocks-encode-64B
+Benchmarking wc-mac/message-blocks-encode-64B: Warming up for 3.0000 s
+Benchmarking wc-mac/message-blocks-encode-64B: Collecting 100 samples in estimated 5.0001 s (185M iterations)
+Benchmarking wc-mac/message-blocks-encode-64B: Analyzing
+wc-mac/message-blocks-encode-64B
+                        time:   [26.991 ns 27.108 ns 27.223 ns]
+                        thrpt:  [2.1895 GiB/s 2.1988 GiB/s 2.2083 GiB/s]
+                 change:
+                        time:   [-10.462% -9.9313% -9.3887%] (p = 0.00 < 0.05)
+                        thrpt:  [+10.362% +11.026% +11.684%]
+                        Performance has improved.
+Found 3 outliers among 100 measurements (3.00%)
+  3 (3.00%) high mild
+Benchmarking wc-mac/affine-folded-1500B
+Benchmarking wc-mac/affine-folded-1500B: Warming up for 3.0000 s
+Benchmarking wc-mac/affine-folded-1500B: Collecting 100 samples in estimated 5.0465 s (510k iterations)
+Benchmarking wc-mac/affine-folded-1500B: Analyzing
+wc-mac/affine-folded-1500B
+                        time:   [9.7933 µs 9.8236 µs 9.8556 µs]
+                        thrpt:  [145.15 MiB/s 145.62 MiB/s 146.07 MiB/s]
+                 change:
+                        time:   [-9.0487% -8.7651% -8.4678%] (p = 0.00 < 0.05)
+                        thrpt:  [+9.2512% +9.6072% +9.9490%]
+                        Performance has improved.
+Found 1 outliers among 100 measurements (1.00%)
+  1 (1.00%) high severe
+Benchmarking wc-mac/poly-sign-1500B
+Benchmarking wc-mac/poly-sign-1500B: Warming up for 3.0000 s
+Benchmarking wc-mac/poly-sign-1500B: Collecting 100 samples in estimated 5.0377 s (525k iterations)
+Benchmarking wc-mac/poly-sign-1500B: Analyzing
+wc-mac/poly-sign-1500B  time:   [9.6235 µs 9.6373 µs 9.6520 µs]
+                        thrpt:  [148.21 MiB/s 148.43 MiB/s 148.65 MiB/s]
+                 change:
+                        time:   [-9.6326% -9.3471% -9.0615%] (p = 0.00 < 0.05)
+                        thrpt:  [+9.9645% +10.311% +10.659%]
+                        Performance has improved.
+Benchmarking wc-mac/message-blocks-encode-1500B
+Benchmarking wc-mac/message-blocks-encode-1500B: Warming up for 3.0000 s
+Benchmarking wc-mac/message-blocks-encode-1500B: Collecting 100 samples in estimated 5.0001 s (19M iterations)
+Benchmarking wc-mac/message-blocks-encode-1500B: Analyzing
+wc-mac/message-blocks-encode-1500B
+                        time:   [263.97 ns 265.09 ns 266.70 ns]
+                        thrpt:  [5.2381 GiB/s 5.2698 GiB/s 5.2921 GiB/s]
+                 change:
+                        time:   [-15.896% -14.535% -12.933%] (p = 0.00 < 0.05)
+                        thrpt:  [+14.855% +17.007% +18.900%]
+                        Performance has improved.
+Found 10 outliers among 100 measurements (10.00%)
+  7 (7.00%) high mild
+  3 (3.00%) high severe
+Benchmarking wc-mac/affine-folded-8192B
+Benchmarking wc-mac/affine-folded-8192B: Warming up for 3.0000 s
+Benchmarking wc-mac/affine-folded-8192B: Collecting 100 samples in estimated 5.2645 s (96k iterations)
+Benchmarking wc-mac/affine-folded-8192B: Analyzing
+wc-mac/affine-folded-8192B
+                        time:   [52.984 µs 53.398 µs 53.922 µs]
+                        thrpt:  [144.88 MiB/s 146.31 MiB/s 147.45 MiB/s]
+                 change:
+                        time:   [-5.3489% -3.3720% -1.3135%] (p = 0.00 < 0.05)
+                        thrpt:  [+1.3310% +3.4897% +5.6512%]
+                        Performance has improved.
+Found 14 outliers among 100 measurements (14.00%)
+  6 (6.00%) high mild
+  8 (8.00%) high severe
+Benchmarking wc-mac/poly-sign-8192B
+Benchmarking wc-mac/poly-sign-8192B: Warming up for 3.0000 s
+Benchmarking wc-mac/poly-sign-8192B: Collecting 100 samples in estimated 5.0804 s (96k iterations)
+Benchmarking wc-mac/poly-sign-8192B: Analyzing
+wc-mac/poly-sign-8192B  time:   [52.710 µs 53.582 µs 54.642 µs]
+                        thrpt:  [142.98 MiB/s 145.80 MiB/s 148.22 MiB/s]
+                 change:
+                        time:   [-7.3242% -6.5401% -5.5119%] (p = 0.00 < 0.05)
+                        thrpt:  [+5.8334% +6.9978% +7.9030%]
+                        Performance has improved.
+Found 18 outliers among 100 measurements (18.00%)
+  9 (9.00%) low mild
+  4 (4.00%) high mild
+  5 (5.00%) high severe
+Benchmarking wc-mac/message-blocks-encode-8192B
+Benchmarking wc-mac/message-blocks-encode-8192B: Warming up for 3.0000 s
+Benchmarking wc-mac/message-blocks-encode-8192B: Collecting 100 samples in estimated 5.0032 s (3.6M iterations)
+Benchmarking wc-mac/message-blocks-encode-8192B: Analyzing
+wc-mac/message-blocks-encode-8192B
+                        time:   [1.3511 µs 1.3639 µs 1.3806 µs]
+                        thrpt:  [5.5260 GiB/s 5.5939 GiB/s 5.6470 GiB/s]
+                 change:
+                        time:   [-14.107% -13.279% -12.496%] (p = 0.00 < 0.05)
+                        thrpt:  [+14.281% +15.312% +16.423%]
+                        Performance has improved.
+Found 5 outliers among 100 measurements (5.00%)
+  3 (3.00%) high mild
+  2 (2.00%) high severe
+Benchmarking wc-mac/affine-sign-64B
+Benchmarking wc-mac/affine-sign-64B: Warming up for 3.0000 s
+Benchmarking wc-mac/affine-sign-64B: Collecting 100 samples in estimated 5.0005 s (47M iterations)
+Benchmarking wc-mac/affine-sign-64B: Analyzing
+wc-mac/affine-sign-64B  time:   [104.22 ns 105.27 ns 106.54 ns]
+                        thrpt:  [572.87 MiB/s 579.81 MiB/s 585.64 MiB/s]
+                 change:
+                        time:   [-9.5768% -8.4370% -7.2731%] (p = 0.00 < 0.05)
+                        thrpt:  [+7.8436% +9.2144% +10.591%]
+                        Performance has improved.
+Found 7 outliers among 100 measurements (7.00%)
+  7 (7.00%) high severe
+Benchmarking wc-mac/gf2128-mul
+Benchmarking wc-mac/gf2128-mul: Warming up for 3.0000 s
+Benchmarking wc-mac/gf2128-mul: Collecting 100 samples in estimated 5.0001 s (48M iterations)
+Benchmarking wc-mac/gf2128-mul: Analyzing
+wc-mac/gf2128-mul       time:   [102.21 ns 102.32 ns 102.45 ns]
+                        thrpt:  [595.75 MiB/s 596.54 MiB/s 597.18 MiB/s]
+                 change:
+                        time:   [-10.425% -9.7013% -9.0056%] (p = 0.00 < 0.05)
+                        thrpt:  [+9.8969% +10.744% +11.638%]
+                        Performance has improved.
+Found 2 outliers among 100 measurements (2.00%)
+  1 (1.00%) high mild
+  1 (1.00%) high severe
+Benchmarking wc-mac/session-mac-1500B
+Benchmarking wc-mac/session-mac-1500B: Warming up for 3.0000 s
+Benchmarking wc-mac/session-mac-1500B: Collecting 100 samples in estimated 5.0447 s (505k iterations)
+Benchmarking wc-mac/session-mac-1500B: Analyzing
+wc-mac/session-mac-1500B
+                        time:   [9.8560 µs 9.8828 µs 9.9130 µs]
+                        thrpt:  [144.31 MiB/s 144.75 MiB/s 145.14 MiB/s]
+                 change:
+                        time:   [-9.7667% -9.3624% -8.9738%] (p = 0.00 < 0.05)
+                        thrpt:  [+9.8585% +10.329% +10.824%]
+                        Performance has improved.
+
+    Finished `bench` profile [optimized] target(s) in 0.19s
+     Running benches/handshake.rs (<target-dir>/release/deps/handshake-966a30abb0201beb)
+Gnuplot not found, using plotters backend
+Benchmarking handshake/ring-span
+Benchmarking handshake/ring-span: Warming up for 3.0000 s
+Benchmarking handshake/ring-span: Collecting 100 samples in estimated 5.0012 s (1.3M iterations)
+Benchmarking handshake/ring-span: Analyzing
+handshake/ring-span     time:   [3.0646 µs 3.0738 µs 3.0853 µs]
+                        change: [-6.1433% -5.7807% -5.3954%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 8 outliers among 100 measurements (8.00%)
+  4 (4.00%) low mild
+  3 (3.00%) high mild
+  1 (1.00%) high severe
+Benchmarking handshake/federated-span-3kdc-split
+Benchmarking handshake/federated-span-3kdc-split: Warming up for 3.0000 s
+
+Warning: Unable to complete 100 samples in 5.0s. You may wish to increase target time to 5.2s, enable flat sampling, or reduce sample count to 60.
+Benchmarking handshake/federated-span-3kdc-split: Collecting 100 samples in estimated 5.2417 s (5050 iterations)
+Benchmarking handshake/federated-span-3kdc-split: Analyzing
+handshake/federated-span-3kdc-split
+                        time:   [479.11 µs 479.81 µs 480.49 µs]
+                        change: [-7.1359% -6.3854% -5.7435%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 6 outliers among 100 measurements (6.00%)
+  1 (1.00%) low severe
+  5 (5.00%) low mild
+Benchmarking handshake/physics-span
+Benchmarking handshake/physics-span: Warming up for 3.0000 s
+Benchmarking handshake/physics-span: Collecting 100 samples in estimated 5.0842 s (116k iterations)
+Benchmarking handshake/physics-span: Analyzing
+handshake/physics-span  time:   [43.431 µs 43.482 µs 43.539 µs]
+                        change: [-9.3336% -8.5993% -7.9543%] (p = 0.00 < 0.05)
+                        Performance has improved.
+Found 4 outliers among 100 measurements (4.00%)
+  2 (2.00%) high mild
+  2 (2.00%) high severe
+Benchmarking handshake/prep-open-after-batch8
+Benchmarking handshake/prep-open-after-batch8: Warming up for 3.0000 s
+Benchmarking handshake/prep-open-after-batch8: Collecting 100 samples in estimated 5.2814 s (1300 iterations)
+Benchmarking handshake/prep-open-after-batch8: Analyzing
+handshake/prep-open-after-batch8
+                        time:   [8.4022 µs 8.5967 µs 8.7901 µs]
+                        change: [-14.700% -10.775% -6.9893%] (p = 0.00 < 0.05)
+                        Performance has improved.
+
+  epoch-delivery-open-100 (1 ns/member)                50.4 µs
+  epoch-delivery-open-1000 (3 ns/member)             2809.5 µs
+  epoch-with-removal-100                               93.0 µs
+  epoch-with-removal-1000                            5489.2 µs
+  delivery-tree-plan-100-fanout-4                       1.6 µs
+  delivery-tree-plan-100-fanout-16                      1.4 µs
+  delivery-tree-plan-100-fanout-64                      1.4 µs
+  delivery-tree-plan-1000-fanout-4                     22.4 µs
+  delivery-tree-plan-1000-fanout-16                    21.5 µs
+  delivery-tree-plan-1000-fanout-64                    21.5 µs
+  membership-mac-tag-100 (carve+sign+verify)            1.5 µs
+  membership-mac-tag-1000 (carve+sign+verify)           9.0 µs
+--- per-sender attribution layout (DD-13 opt-in row)
+  attribution-layout-100 (n² grid)                     24.6 µs
+  attribution-layout-1000 (n² grid)                  1617.2 µs
+warning: unused import: `openmls_traits::signatures::Signer`
+  --> benches/compare/mls_fanout.rs:29:5
+   |
+29 | use openmls_traits::signatures::Signer;
+   |     ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+   |
+   = note: `#[warn(unused_imports)]` (part of `#[warn(unused)]`) on by default
+
+warning: `t3s-benches` (bench "mls_fanout") generated 1 warning (run `cargo fix --bench "mls_fanout" -p t3s-benches` to apply 1 suggestion)
+    Finished `bench` profile [optimized] target(s) in 0.12s
+     Running compare/mls_fanout.rs (<target-dir>/release/deps/mls_fanout-169cb68ecc7eacb3)
+== ciphersuite 0x0001-classical ==
+MLS(0x0001-classical) key-packages-100 n=1 min=11.8ms p50=11.8ms
+MLS(0x0001-classical) key-packages-1000 n=3 min=90.9ms p50=91.1ms
+MLS(0x0001-classical) group-create-1 n=10 min=146.4µs p50=153.5µs
+MLS(0x0001-classical) add-commit-100 n=5 min=15.7ms p50=15.8ms
+MLS(0x0001-classical) add-commit-1000 n=3 min=223.9ms p50=224.2ms
+== ciphersuite 0x0010-MLKEM768X25519 ==
+MLS(0x0010-MLKEM768X25519) key-packages-100 n=1 min=16.3ms p50=16.3ms
+MLS(0x0010-MLKEM768X25519) key-packages-1000 n=3 min=130.6ms p50=131.3ms
+MLS(0x0010-MLKEM768X25519) group-create-1 n=10 min=219.2µs p50=224.5µs
+MLS(0x0010-MLKEM768X25519) add-commit-100 n=5 min=25.4ms p50=25.6ms
+MLS(0x0010-MLKEM768X25519) add-commit-1000 n=3 min=322.4ms p50=324.5ms
+exit=0

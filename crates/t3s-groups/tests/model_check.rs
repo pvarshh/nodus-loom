@@ -35,7 +35,10 @@ fn exhaustive_model_check_matches_tlc_bounds() {
     let start = GroupState::new([m(1), m(2), m(3)], [m(1), m(2)], 2, 1);
     let (visited, checked) = explore(start, /* include_prep */ false);
     // The exploration must be non-trivial (the TLC run found ~14k distinct).
-    assert!(checked > 1000, "exploration too small to be meaningful: {checked} states");
+    assert!(
+        checked > 1000,
+        "exploration too small to be meaningful: {checked} states"
+    );
     let _ = visited;
 }
 
@@ -46,7 +49,10 @@ fn exhaustive_model_check_with_corrected_prep_still_holds() {
     // all three invariants.
     let start = GroupState::new([m(1), m(2), m(3)], [m(1), m(2)], 2, 1);
     let (_, checked) = explore(start, /* include_prep */ true);
-    assert!(checked > 1000, "exploration too small to be meaningful: {checked} states");
+    assert!(
+        checked > 1000,
+        "exploration too small to be meaningful: {checked} states"
+    );
 }
 
 #[test]
@@ -59,7 +65,10 @@ fn diag_prep_bridge_replays_the_tlc_violation() {
     let mut diag = start.clone();
     diag.diagnostic_prep_bridges();
     let violated = find_violation(diag, |s| s.held_within_membership());
-    assert!(violated, "the naive prep bridge MUST violate HeldWithinMembership");
+    assert!(
+        violated,
+        "the naive prep bridge MUST violate HeldWithinMembership"
+    );
 }
 
 #[test]
@@ -71,7 +80,10 @@ fn diag_permissive_compose_replays_the_tlc_violation() {
     let mut diag = start.clone();
     diag.diagnostic_permissive_compose();
     let violated = find_violation(diag, |s| s.no_post_removal_reads());
-    assert!(violated, "permissive compose MUST violate NoPostRemovalReads");
+    assert!(
+        violated,
+        "permissive compose MUST violate NoPostRemovalReads"
+    );
 }
 
 /// Breadth-first exploration of the whole reachable state space, asserting
@@ -85,7 +97,10 @@ fn explore(start: GroupState, include_prep: bool) -> (usize, usize) {
     let mut checked = 0usize;
     while let Some(state) = queue.pop_front() {
         checked += 1;
-        assert!(visited.len() < 2_000_000, "state space blew past the model bound");
+        assert!(
+            visited.len() < 2_000_000,
+            "state space blew past the model bound"
+        );
         assert!(
             state.fs_invariants_hold(),
             "FS invariant violated in reachable state: {state:?}"
@@ -109,7 +124,10 @@ fn find_violation(start: GroupState, check: impl Fn(&GroupState) -> bool) -> boo
     visited.insert(start);
 
     while let Some(state) = queue.pop_front() {
-        assert!(visited.len() < 2_000_000, "state space blew past the model bound");
+        assert!(
+            visited.len() < 2_000_000,
+            "state space blew past the model bound"
+        );
         if !check(&state) {
             return true;
         }
@@ -238,7 +256,10 @@ fn removal_takes_effect_at_the_next_epoch_boundary() {
     // recipient and the delivery gate refuses them (mail stops).
     let e1 = g.init_epoch().unwrap();
     assert!(!g.recipients_of(e1).unwrap().contains(&m(1)));
-    assert!(matches!(g.deliver(e1, m(1)), Err(GroupError::NotRecipient { .. })));
+    assert!(matches!(
+        g.deliver(e1, m(1)),
+        Err(GroupError::NotRecipient { .. })
+    ));
     // m2 reads e1; m1 can never hold e1 ⟹ HeldWithinMembership holds.
     g.deliver(e1, m(2)).unwrap();
     g.open_epoch(e1).unwrap();
@@ -257,7 +278,10 @@ fn epoch_open_erases_older_held_material() {
     g.deliver(e1, m(2)).unwrap();
     g.open_epoch(e1).unwrap();
     // Opening e1 erased e0's material from holders' sets.
-    assert!(!g.held_epochs(m(1)).unwrap().contains(&e0), "FS by erasure at epoch open");
+    assert!(
+        !g.held_epochs(m(1)).unwrap().contains(&e0),
+        "FS by erasure at epoch open"
+    );
     assert!(g.held_epochs(m(1)).unwrap().contains(&e1));
 }
 
@@ -265,7 +289,10 @@ fn epoch_open_erases_older_held_material() {
 fn sender_auth_price_table_matches_dd13() {
     use t3s_groups::SenderAuth;
     assert_eq!(SenderAuth::MembershipClaimed.tags_per_message(100, 5), 1);
-    assert_eq!(SenderAuth::PerSenderAttribution.tags_per_message(100, 5), 100);
+    assert_eq!(
+        SenderAuth::PerSenderAttribution.tags_per_message(100, 5),
+        100
+    );
     assert_eq!(SenderAuth::CommitteeAttested.tags_per_message(100, 5), 5);
 }
 
@@ -301,8 +328,14 @@ fn membership_change_burns_the_bridge_and_fresh_delivery_fills_the_epoch() {
     // any more; the epoch will be delivered fresh to the post-change set.
     g.remove_member(m(1)).unwrap();
     assert!(!g.prep_bridged());
-    assert!(!g.held_epochs(m(2)).unwrap().contains(&0), "bridge burned on removal");
-    assert!(!g.held_epochs(m(1)).unwrap().contains(&0), "bridge burned for the removed member too");
+    assert!(
+        !g.held_epochs(m(2)).unwrap().contains(&0),
+        "bridge burned on removal"
+    );
+    assert!(
+        !g.held_epochs(m(1)).unwrap().contains(&0),
+        "bridge burned for the removed member too"
+    );
     assert!(g.held_within_membership());
     // The same burn fires on a JOIN.
     let mut g2 = GroupState::new([m(1), m(2), m(3)], [m(1), m(2)], 4, 4);
@@ -320,7 +353,10 @@ fn prep_then_remove_never_leaves_the_future_in_removed_hands() {
     let mut g = GroupState::new([m(1), m(2)], [m(1), m(2)], 4, 4);
     g.prep_epoch().unwrap(); // bridge epoch 0 to {m1, m2}
     g.remove_member(m(1)).unwrap(); // removal[m1] = 0 — burn fires first
-    assert!(!g.held_epochs(m(1)).unwrap().contains(&0), "the bridge did not survive the removal");
+    assert!(
+        !g.held_epochs(m(1)).unwrap().contains(&0),
+        "the bridge did not survive the removal"
+    );
     assert!(g.held_within_membership());
     // The epoch initializes bound to the post-change list and stays clean.
     g.init_epoch().unwrap();

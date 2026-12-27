@@ -79,18 +79,31 @@ impl AttributionPads {
             return Err(GroupError::MaterialLayout("empty member list"));
         }
         let n = members.len();
-        let grid = n.checked_mul(n).ok_or(GroupError::MaterialLayout("member grid overflows"))?;
+        let grid = n
+            .checked_mul(n)
+            .ok_or(GroupError::MaterialLayout("member grid overflows"))?;
         if material.len() < grid * ATTR_BLOCK_MIN {
-            return Err(GroupError::MaterialLayout("material too small for the attribution grid"));
+            return Err(GroupError::MaterialLayout(
+                "material too small for the attribution grid",
+            ));
         }
         if material.len() % grid != 0 {
-            return Err(GroupError::MaterialLayout("material length not divisible by the grid size"));
+            return Err(GroupError::MaterialLayout(
+                "material length not divisible by the grid size",
+            ));
         }
         let block_len = material.len() / grid;
         if block_len % TAG_LEN != 0 {
-            return Err(GroupError::MaterialLayout("block length must be a multiple of the tag size"));
+            return Err(GroupError::MaterialLayout(
+                "block length must be a multiple of the tag size",
+            ));
         }
-        Ok(AttributionPads { epoch, members, block_len, material: material.to_vec() })
+        Ok(AttributionPads {
+            epoch,
+            members,
+            block_len,
+            material: material.to_vec(),
+        })
     }
 
     pub fn epoch(&self) -> u64 {
@@ -132,10 +145,14 @@ impl AttributionPads {
             .block_range(sender, recipient)
             .ok_or(GroupError::NotMember(sender))?;
         let a = Field2_128::from_be_bytes(
-            self.material[start..start + 16].try_into().expect("block_len ≥ 48"),
+            self.material[start..start + 16]
+                .try_into()
+                .expect("block_len ≥ 48"),
         );
         let b = Field2_128::from_be_bytes(
-            self.material[start + 16..start + 32].try_into().expect("block_len ≥ 48"),
+            self.material[start + 16..start + 32]
+                .try_into()
+                .expect("block_len ≥ 48"),
         );
         Ok((a, b))
     }
@@ -180,9 +197,14 @@ impl AttributionPads {
         let (a, b) = self.key_of(sender, recipient)?;
         let pad = self
             .pad_at(sender, recipient, counter)
-            .ok_or(GroupError::TagpadExhausted { member: sender, epoch: self.epoch })?;
+            .ok_or(GroupError::TagpadExhausted {
+                member: sender,
+                epoch: self.epoch,
+            })?;
         let blocks = message_blocks(self.epoch, sender, counter, payload);
-        let masked = fold_at_key(a, &blocks).xor(b).xor(Field2_128::from_be_bytes(&pad));
+        let masked = fold_at_key(a, &blocks)
+            .xor(b)
+            .xor(Field2_128::from_be_bytes(&pad));
         Ok(masked.to_be_bytes())
     }
 
@@ -213,7 +235,9 @@ mod tests {
     }
 
     fn material(len: usize) -> Vec<u8> {
-        (0..len).map(|i| (i as u8).wrapping_mul(13).wrapping_add(5)).collect()
+        (0..len)
+            .map(|i| (i as u8).wrapping_mul(13).wrapping_add(5))
+            .collect()
     }
 
     #[test]
@@ -226,17 +250,30 @@ mod tests {
         // holding the same epoch material) CANNOT verify it — the tag under
         // (m1→m2)'s pad does not match the (m1→m3) recomputation.
         let tag_to_m2 = pads.tag(m(1), m(2), 0, b"attributed").unwrap();
-        assert!(bob.verify(m(1), m(2), 0, b"attributed", &tag_to_m2).unwrap());
-        assert!(!eve.verify(m(1), m(3), 0, b"attributed", &tag_to_m2).unwrap());
+        assert!(bob
+            .verify(m(1), m(2), 0, b"attributed", &tag_to_m2)
+            .unwrap());
+        assert!(!eve
+            .verify(m(1), m(3), 0, b"attributed", &tag_to_m2)
+            .unwrap());
     }
 
     #[test]
     fn grid_sizing_matches_the_price_table() {
         // n tags per message; n² pad blocks per epoch.
         assert_eq!(SenderAuthLite::tags(100), 100);
-        assert_eq!(AttributionPads::required_material(100, 48), Some(100 * 100 * 48));
-        assert_eq!(AttributionPads::required_material(1000, 48), Some(48_000_000));
-        assert_eq!(AttributionPads::required_material(u64::MAX as usize, 48), None);
+        assert_eq!(
+            AttributionPads::required_material(100, 48),
+            Some(100 * 100 * 48)
+        );
+        assert_eq!(
+            AttributionPads::required_material(1000, 48),
+            Some(48_000_000)
+        );
+        assert_eq!(
+            AttributionPads::required_material(u64::MAX as usize, 48),
+            None
+        );
     }
 
     /// Review-crypto regression (the core-audit defect class this crate inherited):
@@ -252,7 +289,10 @@ mod tests {
         payload[0] = 0xAA;
         payload[16] = 0xBB;
         let tag = pads.tag(m(1), m(2), 0, &payload).unwrap();
-        assert!(pads.verify(m(1), m(2), 0, &payload, &tag).unwrap(), "untampered verifies");
+        assert!(
+            pads.verify(m(1), m(2), 0, &payload, &tag).unwrap(),
+            "untampered verifies"
+        );
         let mut forged = payload.clone();
         forged[15] ^= 0x01; // bit 0 of block n−2 (second-to-last payload chunk)
         forged[31] ^= 0x02; // bit 1 of block n−1 (last payload chunk)
@@ -274,7 +314,9 @@ mod tests {
     fn tag_differences_are_key_dependent_not_public() {
         let members = [m(1), m(2)];
         let mut pads_a = AttributionPads::carve(0, &material(2 * 2 * 64), &members).unwrap();
-        let alt: Vec<u8> = (0..2 * 2 * 64).map(|i| (i as u8).wrapping_mul(41).wrapping_add(97)).collect();
+        let alt: Vec<u8> = (0..2 * 2 * 64)
+            .map(|i| (i as u8).wrapping_mul(41).wrapping_add(97))
+            .collect();
         let mut pads_b = AttributionPads::carve(0, &alt, &members).unwrap();
         let payload_a = [0x11u8; 32];
         let payload_b = [0x22u8; 32];
@@ -284,7 +326,10 @@ mod tests {
         let tb2 = pads_b.tag(m(1), m(2), 1, &payload_b).unwrap();
         let diff_a: [u8; TAG_LEN] = core::array::from_fn(|i| ta1[i] ^ ta2[i]);
         let diff_b: [u8; TAG_LEN] = core::array::from_fn(|i| tb1[i] ^ tb2[i]);
-        assert_ne!(diff_a, diff_b, "tag differences must depend on the secret per-pair key");
+        assert_ne!(
+            diff_a, diff_b,
+            "tag differences must depend on the secret per-pair key"
+        );
     }
 
     #[test]
@@ -318,15 +363,21 @@ mod review_systems_tests {
     }
 
     fn material(len: usize) -> Vec<u8> {
-        (0..len).map(|i| (i as u8).wrapping_mul(13).wrapping_add(5)).collect()
+        (0..len)
+            .map(|i| (i as u8).wrapping_mul(13).wrapping_add(5))
+            .collect()
     }
 
     #[test]
     fn huge_counters_are_exhaustion_not_a_release_wrap() {
         // review-systems R-8, grid form (see GroupTagpads' twin test).
-        let pads = AttributionPads::carve(0, &material(2 * 2 * ATTR_BLOCK_MIN), &[m(1), m(2)]).unwrap();
+        let pads =
+            AttributionPads::carve(0, &material(2 * 2 * ATTR_BLOCK_MIN), &[m(1), m(2)]).unwrap();
         let huge = (usize::MAX / TAG_LEN) as u64;
-        assert!(pads.pad_at(m(1), m(2), huge).is_none(), "huge counter is exhaustion");
+        assert!(
+            pads.pad_at(m(1), m(2), huge).is_none(),
+            "huge counter is exhaustion"
+        );
         assert!(pads.pad_at(m(1), m(2), u64::MAX).is_none());
     }
 }

@@ -37,7 +37,11 @@ pub struct StreamId(pub [u8; 16]);
 
 impl fmt::Display for StreamId {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "stream:{:02x}{:02x}…{:02x}{:02x}", self.0[0], self.0[1], self.0[14], self.0[15])
+        write!(
+            f,
+            "stream:{:02x}{:02x}…{:02x}{:02x}",
+            self.0[0], self.0[1], self.0[14], self.0[15]
+        )
     }
 }
 
@@ -126,7 +130,12 @@ impl PadStream {
     /// an establishment span (`t3s-establish`) or a physics source — never by
     /// generation in-process (there is no KDF to "stretch" anything).
     pub fn new(id: StreamId, pad: Box<[u8]>) -> PadStream {
-        PadStream { id, buf: pad, next: 0, erased_so_far: 0 }
+        PadStream {
+            id,
+            buf: pad,
+            next: 0,
+            erased_so_far: 0,
+        }
     }
 
     pub fn id(&self) -> StreamId {
@@ -163,7 +172,10 @@ impl PadStream {
         erase_bytes(&mut self.buf[start..end]);
         self.next += len as u64;
         self.erased_so_far += len as u64;
-        Some(PadSlice { offset: start as u64, bytes: out.into_boxed_slice() })
+        Some(PadSlice {
+            offset: start as u64,
+            bytes: out.into_boxed_slice(),
+        })
     }
 
     /// XOR `data` in place with the next `data.len()` pad bytes (the
@@ -231,7 +243,10 @@ mod tests {
         assert!(s.take(16).is_some());
         assert_eq!(s.remaining(), 0);
         assert!(s.take(1).is_none(), "exhaustion must refuse, not wrap");
-        assert!(s.take(0).is_some(), "a zero-length carve at the end is a no-op");
+        assert!(
+            s.take(0).is_some(),
+            "a zero-length carve at the end is a no-op"
+        );
     }
 
     /// The take contract the carve's key guard rests on: `Some` always
@@ -244,7 +259,11 @@ mod tests {
         let mut s = pad(200); // 0+1+15+16+31+32+64 = 159 must all fit
         for len in [0usize, 1, 15, 16, 31, 32, 64] {
             let mut slice = s.take(len).expect("fits");
-            assert_eq!(slice.bytes.len(), len, "take({len}) must return exactly {len} bytes");
+            assert_eq!(
+                slice.bytes.len(),
+                len,
+                "take({len}) must return exactly {len} bytes"
+            );
             slice.erase();
         }
         assert_eq!(s.remaining(), 41, "159 of 200 consumed");
@@ -270,7 +289,10 @@ mod tests {
         let mut s = pad(8);
         let mut data = [0xaau8; 16];
         assert!(s.xor_into(&mut data).is_none());
-        assert!(data.iter().all(|&b| b == 0xaa), "failed carve must not partially consume");
+        assert!(
+            data.iter().all(|&b| b == 0xaa),
+            "failed carve must not partially consume"
+        );
         assert_eq!(s.next_offset(), 0);
     }
 
@@ -284,8 +306,14 @@ mod tests {
         let mut buf: Vec<u8> = (0..64).map(|i| i as u8 ^ 0x5a).collect();
         erase_bytes(&mut buf);
         assert!(buf.iter().all(|&b| b == 0), "erase_bytes must zero");
-        let mut slice = PadSlice { offset: 7, bytes: alloc::vec![0xff; 96].into_boxed_slice() };
+        let mut slice = PadSlice {
+            offset: 7,
+            bytes: alloc::vec![0xff; 96].into_boxed_slice(),
+        };
         slice.erase();
-        assert!(slice.bytes.iter().all(|&b| b == 0), "PadSlice::erase must zero");
+        assert!(
+            slice.bytes.iter().all(|&b| b == 0),
+            "PadSlice::erase must zero"
+        );
     }
 }

@@ -39,10 +39,12 @@ tooling). Do not protect real traffic with it before reading that document.
   [docs/benchmark-comparison.md](docs/benchmark-comparison.md) (§3 Row 3).
 - **Failed verification burns material.** Parity is an invariant: a failed
   MAC check consumes the one-time material it guarded (documented in
-  [docs/symbolic/README.md](docs/symbolic/README.md), F-5/F-6). An on-path
+  [docs/symbolic/README.md](docs/symbolic/README.md), DF-5/DF-6; that
+  report's findings are numbered DF-1..DF-8, distinct from the formal
+  verification items F-01..F-18). An on-path
   attacker can burn pads by replaying frames. Recovery is resync or
   re-commission, bounded by the conservation ledger.
 - **Resync frames are MAC'd but not sealed**: ledger counters are
-  wire-visible traffic analysis (F-7).
+  wire-visible traffic analysis (DF-7).
 - The demo path confirms sessions by KSV comparison and is **not** the
-  wire protocol (F-1/F-4); the authenticated path is the FINISH exchange.
+  wire protocol (DF-1/DF-4); the authenticated path is the FINISH exchange.

@@ -2398,7 +2398,6 @@ name = "t3s-transport"
 version = "0.1.0"
 dependencies = [
  "t3s-core",
- "t3s-establish",
  "t3s-tape",
 ]
 

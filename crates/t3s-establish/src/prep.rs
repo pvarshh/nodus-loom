@@ -63,7 +63,10 @@ impl PrepWindow {
             return Err(SpanError::SelfSession);
         }
         if depth == 0 || depth > MAX_PREP_DEPTH {
-            return Err(SpanError::PrepWindowTooDeep { requested: depth, max: MAX_PREP_DEPTH });
+            return Err(SpanError::PrepWindowTooDeep {
+                requested: depth,
+                max: MAX_PREP_DEPTH,
+            });
         }
         let epochs = span.prep_deliver(a, b, depth)?;
         let mut slots = Vec::with_capacity(epochs.len());
@@ -81,7 +84,11 @@ impl PrepWindow {
     /// Open one half of one slot — exactly once. A second open (or an index
     /// that never existed, or an already-revoked slot) is the replay signal:
     /// [`PrepError::AlreadyOpened`].
-    pub fn open(&mut self, side: PrepSide, index: usize) -> Result<(SessionCarve, EpochLabel), PrepError> {
+    pub fn open(
+        &mut self,
+        side: PrepSide,
+        index: usize,
+    ) -> Result<(SessionCarve, EpochLabel), PrepError> {
         let slot = self.slots.get_mut(index).ok_or(PrepError::AlreadyOpened)?;
         let half = match side {
             PrepSide::A => &mut slot.a,
@@ -122,7 +129,10 @@ impl PrepWindow {
     }
 
     pub fn sealed_count(&self) -> usize {
-        self.slots.iter().filter(|s| s.a.is_some() || s.b.is_some()).count()
+        self.slots
+            .iter()
+            .filter(|s| s.a.is_some() || s.b.is_some())
+            .count()
     }
 }
 
@@ -143,18 +153,28 @@ mod tests {
                 KdcNode::new(KdcId([i + 1; 8]), src)
             })
             .collect();
-        let mut span = FederatedSpan::new(nodes, CarveLayout::DEFAULT, AffineKey { a: FieldElem(1), b: FieldElem(2) })
-            .expect("federation of 3");
-        span.commission(EndpointTag([1; 8]), 24 * 1024).expect("commission a");
-        span.commission(EndpointTag([2; 8]), 24 * 1024).expect("commission b");
+        let mut span = FederatedSpan::new(
+            nodes,
+            CarveLayout::DEFAULT,
+            AffineKey {
+                a: FieldElem(1),
+                b: FieldElem(2),
+            },
+        )
+        .expect("federation of 3");
+        span.commission(EndpointTag([1; 8]), 24 * 1024)
+            .expect("commission a");
+        span.commission(EndpointTag([2; 8]), 24 * 1024)
+            .expect("commission b");
         span
     }
 
     #[test]
     fn prep_window_opens_each_half_exactly_once() {
         let mut span = fed();
-        let mut window = PrepWindow::deliver(&mut span, EndpointTag([1; 8]), EndpointTag([2; 8]), 4)
-            .expect("window");
+        let mut window =
+            PrepWindow::deliver(&mut span, EndpointTag([1; 8]), EndpointTag([2; 8]), 4)
+                .expect("window");
         assert_eq!(window.depth, 4);
         assert!(window.is_sealed(PrepSide::A, 0));
         let (carve_a, label_a) = window.open(PrepSide::A, 0).expect("open a0");
@@ -162,31 +182,53 @@ mod tests {
         assert_eq!(label_a.stream_id, carve_a.stream_id);
         assert_eq!(label_a.msgs_per_epoch, span.msgs_per_epoch);
         assert!(!window.is_sealed(PrepSide::A, 0));
-        assert!(matches!(window.open(PrepSide::A, 0), Err(PrepError::AlreadyOpened)));
+        assert!(matches!(
+            window.open(PrepSide::A, 0),
+            Err(PrepError::AlreadyOpened)
+        ));
         // B's half of slot 0 is independent — and also one-time.
         assert!(window.is_sealed(PrepSide::B, 0));
         assert!(window.open(PrepSide::B, 0).is_ok());
-        assert!(matches!(window.open(PrepSide::B, 0), Err(PrepError::AlreadyOpened)));
+        assert!(matches!(
+            window.open(PrepSide::B, 0),
+            Err(PrepError::AlreadyOpened)
+        ));
         // An index that never existed is the same replay signal.
-        assert!(matches!(window.open(PrepSide::A, 99), Err(PrepError::AlreadyOpened)));
+        assert!(matches!(
+            window.open(PrepSide::A, 99),
+            Err(PrepError::AlreadyOpened)
+        ));
     }
 
     #[test]
     fn prep_window_bounds_depth_and_revokes_loudly() {
         let mut span = fed();
         assert!(matches!(
-            PrepWindow::deliver(&mut span, EndpointTag([1; 8]), EndpointTag([2; 8]), MAX_PREP_DEPTH + 1),
-            Err(SpanError::PrepWindowTooDeep { requested: 65, max: 64 })
+            PrepWindow::deliver(
+                &mut span,
+                EndpointTag([1; 8]),
+                EndpointTag([2; 8]),
+                MAX_PREP_DEPTH + 1
+            ),
+            Err(SpanError::PrepWindowTooDeep {
+                requested: 65,
+                max: 64
+            })
         ));
         assert!(matches!(
             PrepWindow::deliver(&mut span, EndpointTag([1; 8]), EndpointTag([2; 8]), 0),
             Err(SpanError::PrepWindowTooDeep { .. })
         ));
-        let mut window = PrepWindow::deliver(&mut span, EndpointTag([1; 8]), EndpointTag([2; 8]), 3).expect("window");
+        let mut window =
+            PrepWindow::deliver(&mut span, EndpointTag([1; 8]), EndpointTag([2; 8]), 3)
+                .expect("window");
         assert!(window.open(PrepSide::A, 1).is_ok());
         assert_eq!(window.sealed_count(), 3);
         assert_eq!(window.revoke(), 5, "5 sealed halves burned (one spent)");
         assert_eq!(window.sealed_count(), 0);
-        assert!(matches!(window.open(PrepSide::B, 0), Err(PrepError::AlreadyOpened)));
+        assert!(matches!(
+            window.open(PrepSide::B, 0),
+            Err(PrepError::AlreadyOpened)
+        ));
     }
 }

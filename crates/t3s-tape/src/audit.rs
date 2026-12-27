@@ -14,23 +14,27 @@ use alloc::string::String;
 pub fn issuer_audit(issuer: &IssuerLedger) -> String {
     let c = issuer.counters;
     let mut s = String::new();
-    s.push_str(&format!(
-        "issuer stream={}\n",
-        issuer.stream()
-    ));
+    s.push_str(&format!("issuer stream={}\n", issuer.stream()));
     s.push_str(&format!(
         "  counters: issued={} acked={} outstanding={} written_off={} destroyed={}\n",
         c.issued, c.acked, c.outstanding, c.written_off, c.destroyed
     ));
     s.push_str(&format!(
         "  conservation (F-05): {}\n",
-        if issuer.check_conservation().is_ok() { "OK" } else { "BROKEN" }
+        if issuer.check_conservation().is_ok() {
+            "OK"
+        } else {
+            "BROKEN"
+        }
     ));
     s.push_str(&format!("  poisoned: {}\n", issuer.is_poisoned()));
     s.push_str(&format!("  superseded: {}\n", issuer.superseded()));
     s.push_str(&format!("  next offset: {}\n", issuer.next_offset()));
     let in_flight = issuer.outstanding_ranges();
-    s.push_str(&format!("  in flight (dispatched, unacked): {} range(s)\n", in_flight.len()));
+    s.push_str(&format!(
+        "  in flight (dispatched, unacked): {} range(s)\n",
+        in_flight.len()
+    ));
     for r in &in_flight {
         s.push_str(&format!("    {}\n", r));
     }
@@ -50,11 +54,18 @@ pub fn holder_audit(holder: &HolderLedger) -> String {
     ));
     s.push_str(&format!(
         "  conservation (F-05): {}\n",
-        if holder.check_conservation().is_ok() { "OK" } else { "BROKEN" }
+        if holder.check_conservation().is_ok() {
+            "OK"
+        } else {
+            "BROKEN"
+        }
     ));
     s.push_str(&format!("  poisoned: {}\n", holder.is_poisoned()));
     s.push_str(&format!("  superseded: {}\n", holder.superseded()));
-    s.push_str(&format!("  pointer (next expected): {}\n", holder.next_offset()));
+    s.push_str(&format!(
+        "  pointer (next expected): {}\n",
+        holder.next_offset()
+    ));
     let records = holder.consumption_records();
     s.push_str(&format!(
         "  compromise accounting: {} event(s), {} byte(s) countable (bounded by issued)\n",
@@ -77,7 +88,10 @@ pub fn holder_audit(holder: &HolderLedger) -> String {
 pub fn audit_report(issuer: &IssuerLedger, holder: &HolderLedger) -> String {
     let recon = reconcile(issuer, holder);
     let mut s = String::new();
-    s.push_str(&format!("audit stream={} (issuer vs holder)\n", issuer.stream()));
+    s.push_str(&format!(
+        "audit stream={} (issuer vs holder)\n",
+        issuer.stream()
+    ));
     s.push_str(&format!(
         "  pointers: issuer next={}, holder next={} (delta={})\n",
         recon.issuer_next,
@@ -96,12 +110,23 @@ pub fn audit_report(issuer: &IssuerLedger, holder: &HolderLedger) -> String {
         recon.in_flight.len()
     ));
     for r in &recon.in_flight {
-        s.push_str(&format!("    {} (resyncable: burn on the next resync)\n", r));
+        s.push_str(&format!(
+            "    {} (resyncable: burn on the next resync)\n",
+            r
+        ));
     }
     s.push_str(&format!(
         "  conservation: issuer {}, holder {}\n",
-        if issuer.check_conservation().is_ok() { "OK" } else { "BROKEN" },
-        if holder.check_conservation().is_ok() { "OK" } else { "BROKEN" },
+        if issuer.check_conservation().is_ok() {
+            "OK"
+        } else {
+            "BROKEN"
+        },
+        if holder.check_conservation().is_ok() {
+            "OK"
+        } else {
+            "BROKEN"
+        },
     ));
     let records = holder.consumption_records();
     s.push_str(&format!(

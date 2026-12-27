@@ -137,7 +137,6 @@ impl Drop for FieldMulTable {
     }
 }
 
-
 impl core::ops::Add for FieldElem {
     type Output = FieldElem;
     fn add(self, other: FieldElem) -> FieldElem {
@@ -187,7 +186,10 @@ mod tests {
         }
         assert_eq!(acc, FieldElem(FieldElem::REDUCE_LOW));
         // And directly: x^127 · x = x^128.
-        assert_eq!(FieldElem(1u128 << 127).mul(x), FieldElem(FieldElem::REDUCE_LOW));
+        assert_eq!(
+            FieldElem(1u128 << 127).mul(x),
+            FieldElem(FieldElem::REDUCE_LOW)
+        );
     }
 
     #[test]
@@ -255,7 +257,6 @@ mod tests {
         }
     }
 
-
     /// Differential: the per-key table multiply must equal the reference
     /// multiply bit for bit (edge and random vectors).
     #[test]
@@ -289,7 +290,10 @@ mod tests {
             let k = xs.next();
             let x = xs.next();
             let table = FieldMulTable::build(FieldElem(k));
-            assert_eq!(table.mul_table(FieldElem(x)), FieldElem(x).mul(FieldElem(k)));
+            assert_eq!(
+                table.mul_table(FieldElem(x)),
+                FieldElem(x).mul(FieldElem(k))
+            );
         }
     }
 }

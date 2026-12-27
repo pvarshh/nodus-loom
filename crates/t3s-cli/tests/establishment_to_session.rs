@@ -32,15 +32,29 @@ fn established_carve_opens_as_a_working_session() {
     // The regression: from_carve on the ESTABLISHED carves must succeed —
     // it failed with TagpadExhausted while mutual_finish stranded the
     // tagpads.
-    let mut a = Session::from_carve(sess_a.carve, sess_a.label.msgs_per_epoch, 0, Side::Initiator)
-        .expect("initiator session opens from the established carve");
-    let mut b = Session::from_carve(sess_b.carve, sess_b.label.msgs_per_epoch, 0, Side::Responder)
-        .expect("responder session opens from the established carve");
+    let mut a = Session::from_carve(
+        sess_a.carve,
+        sess_a.label.msgs_per_epoch,
+        0,
+        Side::Initiator,
+    )
+    .expect("initiator session opens from the established carve");
+    let mut b = Session::from_carve(
+        sess_b.carve,
+        sess_b.label.msgs_per_epoch,
+        0,
+        Side::Responder,
+    )
+    .expect("responder session opens from the established carve");
     // And the pair works end to end: both directions, OTP-protected.
-    let wire = a.send_record(b"established and open", Protection::Otp).expect("send a→b");
+    let wire = a
+        .send_record(b"established and open", Protection::Otp)
+        .expect("send a→b");
     let open = b.recv_record(&wire).expect("recv at b");
     assert_eq!(open, b"established and open");
-    let wire_ba = b.send_record(b"ack from b", Protection::Otp).expect("send b→a");
+    let wire_ba = b
+        .send_record(b"ack from b", Protection::Otp)
+        .expect("send b→a");
     let open_ba = a.recv_record(&wire_ba).expect("recv at a");
     assert_eq!(open_ba, b"ack from b");
 }

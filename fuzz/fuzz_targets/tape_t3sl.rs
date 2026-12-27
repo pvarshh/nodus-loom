@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! Fuzz target: the T3SL v1 event-log codec and the ledger replay it feeds
 //! (`t3s-tape::store` + `t3s-tape::ledger`) — the persistence /
 //! replay / corruption surface.

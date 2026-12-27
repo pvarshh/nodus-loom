@@ -1,6 +1,10 @@
 # symbolic: ProVerif/Tamarin verification of t3s establishment
 
 **Readiness ledger #3: the formal-verification-of-implementation gap. 2026-12-25.**
+Note: `proofs/` paths below (the TLA+ cluster, the Lean artifacts) are paths
+in the companion research corpus, NOT in this repository; see
+[../paper/README.md](../paper/README.md). This report's findings are numbered
+DF-1..DF-8, distinct from the formal verification items F-01..F-18.
 
 ## What this is
 
@@ -124,7 +128,7 @@ share leaves its KDC only XOR-masked under a tape the endpoint holds, and the
 recombination needs the honest contributions; (2) the delivery MAC's binding of
 `(tape, base, masked)` makes out-of-order/substituted deliveries fail the tag
 check, tape order is the only valid acceptance order; (3) the FINISH (hardened
-form, see F-2) gives injective agreement on the session/epoch label both ways.
+form, see DF-2) gives injective agreement on the session/epoch label both ways.
 
 ### Corruption scenarios (DD-9 at the message level)
 
@@ -135,7 +139,7 @@ form, see F-2) gives injective agreement on the session/epoch label both ways.
 | kdc2 + kdc3 corrupted (2/3) | **true ×2** | true | the sharp edge: ANY proper subset of the federation, not merely t−1 |
 
 This is the symbolic counterpart of DD-9's "K is uniform given any proper subset
-of shares", and it is STRONGER than the classical threshold phrasing: see F-8.
+of shares", and it is STRONGER than the classical threshold phrasing: see DF-8.
 
 The t-of-n threshold structure's recombination algebra is abstracted by private
 constructors (`comb3` for assembled columns, `lagrange2` for K = F(0)). This is
@@ -169,7 +173,7 @@ TLC's (`ResyncConverges`).
 
 ## Findings by severity
 
-- **F-1 (MEDIUM, demo path is not the protocol):** the demo confirms sessions
+- **DF-1 (MEDIUM, demo path is not the protocol):** the demo confirms sessions
   by KSV comparison (`implementation-spec.md` §8: "the demo uses KSV
   comparison"), and `ksv_tag` is documented as "an accident detector … not an
   adversarial verifier". `diag-ksvonly` makes that precise: a KSV binds the pad
@@ -178,7 +182,7 @@ TLC's (`ResyncConverges`).
   initiator commits without the responder having verified anything. The
   authenticated establishment is the FINISH exchange (`t3s-federated.pv`, it
   passes). The demo's KSV path must never ship as wire behavior.
-- **F-2 (MEDIUM, wire v0): the FINISH tag does not cover the epoch label or the
+- **DF-2 (MEDIUM, wire v0): the FINISH tag does not cover the epoch label or the
   endpoint identities.** `make_finish` signs exactly one block, the nonce
   (`kdc.rs`); the label rides `FinishMessage` in clear. In-process this is
   anchored (the span sets the label for both sides and `mutual_finish` compares
@@ -191,39 +195,39 @@ TLC's (`ResyncConverges`).
   in-process code already guards the nonce per direction (`fm.nonce != nonce`)
   and separates directions by tagpad key, the gap is the label/identity
   binding in the network cut, not the in-process span.
-- **F-3 (LOW-MEDIUM, wire v0): the DELIVERY tag binds `(tape, base, len,
+- **DF-3 (LOW-MEDIUM, wire v0): the DELIVERY tag binds `(tape, base, len,
   masked)` but not the session identity (`req_id`) or the endpoint identities**
   (`from`/`to` ride outside the tag in `delivery_encode`). The model confirms
   substitution and out-of-order acceptance are impossible at the MAC level, and
   a mixed recombination fails the FINISH loudly, but session attribution rests
   on tape order plus that loud failure. v1 improvement: include `req_id` in the
   delivery MAC input (cheap, |K|-independent).
-- **F-4 (LOW, demo plumbing): the demo's BRIDGE is the unauthenticated
+- **DF-4 (LOW, demo plumbing): the demo's BRIDGE is the unauthenticated
   demo-protocol envelope and carries the KSV audit key in clear**
   (`t3s-cli/src/lib.rs` `msg::BRIDGE`: `req_id(4) ‖ session(16) ‖ a ‖ b ‖
   audit_key(32)`), not the MAC'd `BridgeMessage` of `wire.rs` (which the
   spec's flow and the model use). Honest on the localhost demo link ("the
   ceremony is the localhost link"), but if the demo topology is ever treated as
-  a network segment, the KSV verifier key leaks to the link and F-1's path
+  a network segment, the KSV verifier key leaks to the link and DF-1's path
   becomes fully forgeable. The demo should adopt the wire.rs BRIDGE.
-- **F-5 (LOW, availability, documented trade): every failed verify burns its
+- **DF-5 (LOW, availability, documented trade): every failed verify burns its
   one-time material** (pad parity is an invariant). An on-path adversary can
   burn REQ pads (16 per tape, then re-commission) and delivery strides (16 B +
   |K| per replay) by replaying old frames, the frames are rejected (agreement
   holds in the model) but the material is gone. Recovery is resync /
   re-commission, bounded by the I5 conservation ledger. Worth an ops note in
   deployment-readiness.md.
-- **F-6 (LOW, availability): the audit channel has no resync of its own**
+- **DF-6 (LOW, availability): the audit channel has no resync of its own**
   (`resync.rs`: "recovery there is re-establishment"). An attacker can spend one
   audit slice per forgery attempt; a burned slice forces the genuine peer to
   resend with a fresh slice or re-establish. Bounded by the audit pad's size
   (1 KiB ≈ 64 slices per side at the default layout).
-- **F-7 (LOW, metadata): resync frames carry the full two-direction ledger
+- **DF-7 (LOW, metadata): resync frames carry the full two-direction ledger
   state in clear** (MAC'd, not sealed): exact send/recv counters and OTP offsets
   are wire-visible traffic analysis. Span A's "no metadata" claim does not
   extend to the resync channel. Sealing the state block would consume OTP
   allowance, at minimum, document the exposure.
-- **F-8 (INFO, a bound sharpening, good news): the split-delivery privacy bound
+- **DF-8 (INFO, a bound sharpening, good news): the split-delivery privacy bound
   is n−1, not t−1.** `split.rs`'s own argument, each colluding KDC knows its
   own constant term completely, and ONE honest contribution makes K uniform:
   gives IT-secrecy against ANY proper subset of the federation. The doc's
@@ -259,7 +263,7 @@ TLC's (`ResyncConverges`).
 
 1. **The FINISH in the primary models is the hardened form** (label + endpoints
    inside the tag). v0's `make_finish` signs only the nonce, that delta IS
-   finding F-2, and the diag proves it. When the one-line fix lands, the
+   finding DF-2, and the diag proves it. When the one-line fix lands, the
    implementation and `t3s-federated.pv` converge; until then the primary model
    documents the target state, not the shipped one.
 2. **The recombination is expressed by private constructors** in ProVerif:
@@ -277,7 +281,7 @@ TLC's (`ResyncConverges`).
    positions is inside every query. Prep's one-time open (TLC `OneTimePrep`)
    is represented by session 2's injective events, not a separate state machine.
 6. **The KSV audit key is modeled as ceremony-delivered** (out-of-band); the
-   demo's practice of shipping it over the control link is F-4.
+   demo's practice of shipping it over the control link is DF-4.
 7. **Not modeled (and where to look instead):** ledger arithmetic and pointer
    guards (TLC), the OTP data plane after establishment (TLC + transport
    tests), group epochs (TLC `GroupEpochs`), the persistence layer

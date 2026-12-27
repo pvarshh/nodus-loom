@@ -55,7 +55,9 @@ impl DeliveryTree {
     /// authority is the root; members fill the BFS slots in order.
     pub fn plan(members: &[MemberId], fanout: usize) -> Result<Self, GroupError> {
         if fanout < 2 {
-            return Err(GroupError::MaterialLayout("delivery fanout must be at least 2"));
+            return Err(GroupError::MaterialLayout(
+                "delivery fanout must be at least 2",
+            ));
         }
         let mut members = members.to_vec();
         members.sort();
@@ -215,22 +217,35 @@ mod tests {
         let current: Vec<MemberId> = g.members().iter().copied().collect();
         let tree = DeliveryTree::plan(&current, 2).unwrap();
         assert_eq!(tree.len(), 2);
-        assert!(tree.slot_of(m(2)).is_err(), "removed member has no slot — no route exists");
+        assert!(
+            tree.slot_of(m(2)).is_err(),
+            "removed member has no slot — no route exists"
+        );
     }
 
     #[test]
     fn mask_indices_are_dense_and_distinct() {
         let tree = DeliveryTree::plan(&members(100), 8).unwrap();
-        let mut idx: Vec<u64> = tree.members.iter().filter_map(|&m| tree.mask_index(m).ok()).collect();
+        let mut idx: Vec<u64> = tree
+            .members
+            .iter()
+            .filter_map(|&m| tree.mask_index(m).ok())
+            .collect();
         idx.sort_unstable();
-        assert_eq!(idx, (0..100).collect::<Vec<u64>>(), "one mask slice per edge, densely indexed");
+        assert_eq!(
+            idx,
+            (0..100).collect::<Vec<u64>>(),
+            "one mask slice per edge, densely indexed"
+        );
     }
 
     #[test]
     fn fanout_bounds_are_enforced() {
         assert!(matches!(
             DeliveryTree::plan(&members(3), 1),
-            Err(GroupError::MaterialLayout("delivery fanout must be at least 2"))
+            Err(GroupError::MaterialLayout(
+                "delivery fanout must be at least 2"
+            ))
         ));
     }
 }

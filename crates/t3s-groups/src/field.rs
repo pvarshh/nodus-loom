@@ -178,7 +178,10 @@ mod tests {
             acc = acc.mul(x);
         }
         assert_eq!(acc, Field2_128(Field2_128::REDUCE_LOW));
-        assert_eq!(Field2_128(1u128 << 127).mul(x), Field2_128(Field2_128::REDUCE_LOW));
+        assert_eq!(
+            Field2_128(1u128 << 127).mul(x),
+            Field2_128(Field2_128::REDUCE_LOW)
+        );
     }
 
     #[test]
@@ -234,6 +237,10 @@ mod tests {
         let n = blocks.len();
         blocks[n - 2].0 ^= 1;
         blocks[n - 1].0 ^= 2;
-        assert_ne!(fold_at_key(key, &blocks), tag_ref, "keyed fold must not collapse the collision pair");
+        assert_ne!(
+            fold_at_key(key, &blocks),
+            tag_ref,
+            "keyed fold must not collapse the collision pair"
+        );
     }
 }

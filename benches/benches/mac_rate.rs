@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! WC-MAC tag rate — the universal-hash cost model (29 §2's NH kernel,
 //! replaced by the actual GF(2^128) families the transport signs with).
 //! Honest framing per 29 §3: bandwidth overhead is 1.6–3.2% (16 B tags on
@@ -34,8 +45,13 @@ use t3s_core::pad::{PadStream, StreamId};
 
 fn bench_mac(c: &mut Criterion) {
     let mut group = c.benchmark_group("wc-mac");
-    let key = AffineKey { a: FieldElem(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef), b: FieldElem(0xfedc_ba98_7654_3210_fedc_ba98_7654_3210) };
-    let poly = PolyMac { k: FieldElem(0xa5a5_5a5a_5a5a_a5a5_a5a5_5a5a_5a5a_a5a5) };
+    let key = AffineKey {
+        a: FieldElem(0x0123_4567_89ab_cdef_0123_4567_89ab_cdef),
+        b: FieldElem(0xfedc_ba98_7654_3210_fedc_ba98_7654_3210),
+    };
+    let poly = PolyMac {
+        k: FieldElem(0xa5a5_5a5a_5a5a_a5a5_a5a5_5a5a_5a5a_a5a5),
+    };
     let pad = Tag([0x42u8; 16]);
 
     for &size in &[64usize, 1500, 8192] {

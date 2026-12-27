@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! MLS group fan-out bench — the honest external comparator for the
 //! t3s-groups fan-out row of docs/benchmark-comparison.md.
 //!
@@ -35,7 +46,15 @@ fn member(i: usize) -> Vec<u8> {
 }
 
 /// One member's full provisioning: signature key pair + stored + key package.
-fn provision(cs: Ciphersuite, i: usize) -> (Provider, SignatureKeyPair, CredentialWithKey, KeyPackageBundle) {
+fn provision(
+    cs: Ciphersuite,
+    i: usize,
+) -> (
+    Provider,
+    SignatureKeyPair,
+    CredentialWithKey,
+    KeyPackageBundle,
+) {
     let provider = Provider::default();
     let signer = SignatureKeyPair::new(cs.signature_algorithm()).expect("sig key");
     signer.store(provider.storage()).expect("store sig key");
@@ -43,7 +62,8 @@ fn provision(cs: Ciphersuite, i: usize) -> (Provider, SignatureKeyPair, Credenti
         credential: BasicCredential::new(member(i)).into(),
         signature_key: signer.public().into(),
     };
-    let kp = KeyPackage::builder().build(cs, &provider, &signer, cwk.clone())
+    let kp = KeyPackage::builder()
+        .build(cs, &provider, &signer, cwk.clone())
         .expect("key package");
     (provider, signer, cwk, kp)
 }
@@ -77,7 +97,10 @@ fn main() {
     if args.iter().any(|a| a == "--bench") {
         // cargo's filter arg; value may follow — our single bench runs all cases
     }
-    for (cs, name) in [(CLASSICAL, "0x0001-classical"), (PQ, "0x0010-MLKEM768X25519")] {
+    for (cs, name) in [
+        (CLASSICAL, "0x0001-classical"),
+        (PQ, "0x0010-MLKEM768X25519"),
+    ] {
         println!("== ciphersuite {name} ==");
         // per-member provisioning cost
         for n in [100usize, 1000] {
@@ -95,7 +118,9 @@ fn main() {
         let ns = measure(
             || {
                 let (provider, signer, cwk, _kp) = provision(cs, 0);
-                let _g = MlsGroup::builder().ciphersuite(cs).build(&provider, &signer, cwk)
+                let _g = MlsGroup::builder()
+                    .ciphersuite(cs)
+                    .build(&provider, &signer, cwk)
                     .expect("group create");
             },
             10,
@@ -107,15 +132,17 @@ fn main() {
             let ns = measure(
                 || {
                     let (provider, signer, cwk, _kp) = provision(cs, 0);
-                    let mut group =
-                        MlsGroup::builder().ciphersuite(cs).build(&provider, &signer, cwk)
-                            .expect("group create");
+                    let mut group = MlsGroup::builder()
+                        .ciphersuite(cs)
+                        .build(&provider, &signer, cwk)
+                        .expect("group create");
                     let kps: Vec<_> = (1..n)
                         .map(|i| provision(cs, i))
                         .map(|(_p, _s, _c, kp)| kp.key_package().clone())
                         .collect();
-                    let (_commit, _welcome, _gi) =
-                        group.add_members(&provider, &signer, &kps).expect("add members");
+                    let (_commit, _welcome, _gi) = group
+                        .add_members(&provider, &signer, &kps)
+                        .expect("add members");
                     group.merge_pending_commit(&provider).expect("merge commit");
                 },
                 reps,

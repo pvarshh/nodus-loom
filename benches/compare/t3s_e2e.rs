@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! t3s end-to-end transport bench — the same-Mac comparator harness for the
 //! TLS baselines in this directory (tls_bench.go / openssl_bench.c). It
 //! drives the REAL record path over TCP loopback: ring-span establish, the
@@ -77,7 +88,9 @@ fn ring_for(layout: CarveLayout) -> (Box<[u8]>, Box<[u8]>) {
     let total = 2 * layout.total();
     // the ring is SHARED material: both endpoints hold IDENTICAL copies
     // (span.rs RingSpan docs) — one pattern, two independent buffers
-    let pat: Box<[u8]> = (0..total).map(|i| (i.wrapping_mul(7).wrapping_add(31)) as u8).collect();
+    let pat: Box<[u8]> = (0..total)
+        .map(|i| (i.wrapping_mul(7).wrapping_add(31)) as u8)
+        .collect();
     (pat.clone(), pat)
 }
 
@@ -129,7 +142,9 @@ fn echo_server(
             t3s_transport::RecvOutcome::Data(p) => p,
             other => panic!("server got non-data outcome: {other:?}"),
         };
-        let wire = session.send_record(&payload, Protection::Otp).expect("server seal");
+        let wire = session
+            .send_record(&payload, Protection::Otp)
+            .expect("server seal");
         link::send_session_frame(&mut sock, &wire).expect("server send");
     }
     // drain until the client closes
@@ -170,7 +185,12 @@ fn main() {
         i += 1;
     }
     let max_payload = link::MAX_FRAME - HEADER_LEN - TAG_LEN;
-    assert!(size <= max_payload, "size {} exceeds frame payload cap {}", size, max_payload);
+    assert!(
+        size <= max_payload,
+        "size {} exceeds frame payload cap {}",
+        size,
+        max_payload
+    );
 
     let measured_iters = match mode.as_str() {
         "wire" => 1,
@@ -238,15 +258,25 @@ fn main() {
     drop(sock);
 }
 
-fn tcp_pair(listener: &TcpListener, counter: &Arc<AtomicU64>, window: &Arc<AtomicBool>) -> CountingTcp {
+fn tcp_pair(
+    listener: &TcpListener,
+    counter: &Arc<AtomicU64>,
+    window: &Arc<AtomicBool>,
+) -> CountingTcp {
     let sock = std::net::TcpStream::connect(listener.local_addr().expect("addr")).expect("connect");
     sock.set_nodelay(true).expect("nodelay");
-    CountingTcp { inner: sock, n: counter.clone(), window: window.clone() }
+    CountingTcp {
+        inner: sock,
+        n: counter.clone(),
+        window: window.clone(),
+    }
 }
 
 fn round(session: &mut Session, sock: &mut CountingTcp, size: usize) {
     let payload = vec![0x5au8; size];
-    let wire = session.send_record(&payload, Protection::Otp).expect("seal");
+    let wire = session
+        .send_record(&payload, Protection::Otp)
+        .expect("seal");
     link::send_session_frame(sock, &wire).expect("send");
     let (frame, tag) = link::recv_session_frame(sock).expect("recv");
     let got = match session.recv_frame(frame, tag).expect("verify") {

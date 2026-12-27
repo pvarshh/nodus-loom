@@ -1,6 +1,6 @@
 # implementation-spec, wire format v0, establishment flows, invariant list
 
-**Status:** skeleton contract (the spine locks this; specialists build against it).
+**Status:** the implementation contract (the merged waves build against it).
 **Sources:** 15-tls-successor.md (§3-§7), 09-otp-economics.md (§2-§3),
 07-authentication-without-signatures.md (§3, §8), 16-group-ratchets.md,
 11-secret-sharing-storage.md (§1-§2, §5-§6), 08-key-predistribution-topologies.md

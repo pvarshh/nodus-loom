@@ -96,11 +96,17 @@ fn pad_stream_no_reuse_and_conservation_under_random_ops() {
                             // that offset — positional carving, no derivation.
                             assert_eq!(slice.bytes[i], pad[idx]);
                         }
-                        assert_eq!(stream.next_offset(), consumed_before + slice.bytes.len() as u64);
+                        assert_eq!(
+                            stream.next_offset(),
+                            consumed_before + slice.bytes.len() as u64
+                        );
                     }
                     None => {
                         // Refusal: must be exhaustion, must move nothing.
-                        assert!(stream.remaining() < len as u64, "refusal without exhaustion");
+                        assert!(
+                            stream.remaining() < len as u64,
+                            "refusal without exhaustion"
+                        );
                         assert_eq!(stream.next_offset(), consumed_before);
                         assert_eq!(stream.remaining(), remaining_before);
                     }
@@ -135,7 +141,10 @@ fn pad_stream_no_reuse_and_conservation_under_random_ops() {
                             let idx = burned.offset as usize + i;
                             assert!(!covered[idx], "offset {} re-burned (NO-REUSE)", idx);
                             covered[idx] = true;
-                            assert_eq!(*b, pad[idx], "burn serves the delivered bytes positionally");
+                            assert_eq!(
+                                *b, pad[idx],
+                                "burn serves the delivered bytes positionally"
+                            );
                         }
                     }
                     None => assert!(stream.remaining() < len as u64),
@@ -144,7 +153,10 @@ fn pad_stream_no_reuse_and_conservation_under_random_ops() {
             // Conservation after EVERY op (the F-05 touch): the pointer is
             // monotone, storage accounting balances, erasure tracks the
             // pointer exactly.
-            assert!(stream.next_offset() >= consumed_before, "pointer must be monotone");
+            assert!(
+                stream.next_offset() >= consumed_before,
+                "pointer must be monotone"
+            );
             assert_eq!(
                 stream.next_offset() + stream.remaining(),
                 total as u64,
@@ -158,8 +170,14 @@ fn pad_stream_no_reuse_and_conservation_under_random_ops() {
         }
         // The prefix walk covered exactly the consumed prefix, in order.
         let consumed = stream.next_offset() as usize;
-        assert!(covered[..consumed].iter().all(|&c| c), "every consumed offset served");
-        assert!(!covered[consumed..].iter().any(|&c| c), "nothing beyond the pointer served");
+        assert!(
+            covered[..consumed].iter().all(|&c| c),
+            "every consumed offset served"
+        );
+        assert!(
+            !covered[consumed..].iter().any(|&c| c),
+            "nothing beyond the pointer served"
+        );
     }
 }
 
@@ -181,14 +199,21 @@ fn paired_encryptor_roundtrip_under_random_splits() {
             let mut msg = rng.bytes(len);
             let plain = msg.clone();
             let seal_ok = seal.seal(&mut msg).is_some();
-            assert_eq!(seal_ok, (total as u64 - sent) >= len as u64, "seal availability");
+            assert_eq!(
+                seal_ok,
+                (total as u64 - sent) >= len as u64,
+                "seal availability"
+            );
             if !seal_ok {
                 break;
             }
             if len > 0 {
                 assert_ne!(msg, plain);
             }
-            assert!(open.open(&mut msg).is_some(), "peer pad consumed the same prefix");
+            assert!(
+                open.open(&mut msg).is_some(),
+                "peer pad consumed the same prefix"
+            );
             assert_eq!(msg, plain);
             assert_eq!(seal.next_offset(), open.next_offset(), "pointer lockstep");
             sent += len as u64;
@@ -197,7 +222,10 @@ fn paired_encryptor_roundtrip_under_random_splits() {
         // fails on both, and the pointers stay equal afterwards.
         let mut probe_s = [0xaau8; 1];
         let mut probe_o = [0xaau8; 1];
-        assert_eq!(seal.seal(&mut probe_s).is_some(), open.open(&mut probe_o).is_some());
+        assert_eq!(
+            seal.seal(&mut probe_s).is_some(),
+            open.open(&mut probe_o).is_some()
+        );
         assert_eq!(seal.next_offset(), open.next_offset());
     }
 }
@@ -245,7 +273,10 @@ fn session_mac_roundtrip_and_bitflip_rejection_fuzz() {
         // pairing, `Direction::Send` ↔ `Direction::Recv`); sign consumes the
         // sender's slot, verify consumes the SAME slot on the receiver side.
         let tagpad: Vec<u8> = rng.bytes(16 * 8);
-        let key = AffineKey { a: rng.elem(), b: rng.elem() };
+        let key = AffineKey {
+            a: rng.elem(),
+            b: rng.elem(),
+        };
         let id = sid(case as u8);
         let mut sender = SessionMac::new(
             key,
@@ -276,7 +307,10 @@ fn session_mac_roundtrip_and_bitflip_rejection_fuzz() {
         let mut tampered_tag = tag;
         let tb = rng.below(16) as usize;
         tampered_tag.0[tb] ^= 1u8 << rng.below(8);
-        assert!(!receiver.verify(&blocks, &tampered_tag).unwrap(), "tampered tag rejected");
+        assert!(
+            !receiver.verify(&blocks, &tampered_tag).unwrap(),
+            "tampered tag rejected"
+        );
     }
 }
 
@@ -326,11 +360,17 @@ fn affine_family_exactly_one_key_exhaustive_over_gf4() {
                 for b in 0..q {
                     let y = Gf4(a as u8).mul(Gf4(x as u8)).xor(Gf4(b as u8)).0 as usize;
                     let y2 = Gf4(a as u8).mul(Gf4(x2 as u8)).xor(Gf4(b as u8)).0 as usize;
-                    assert!(!seen[y * q + y2], "key collision at x={x} x'={x2} tag=({y},{y2})");
+                    assert!(
+                        !seen[y * q + y2],
+                        "key collision at x={x} x'={x2} tag=({y},{y2})"
+                    );
                     seen[y * q + y2] = true;
                 }
             }
-            assert!(seen.iter().all(|&s| s), "map is a bijection for every x != x'");
+            assert!(
+                seen.iter().all(|&s| s),
+                "map is a bijection for every x != x'"
+            );
         }
     }
 }
@@ -423,7 +463,10 @@ fn poly_mac_single_block_difference_is_key_carried() {
             hits += 1;
         }
     }
-    assert_eq!(hits, 1, "exactly one key satisfies the single-block equation");
+    assert_eq!(
+        hits, 1,
+        "exactly one key satisfies the single-block equation"
+    );
 }
 
 // ---------------------------------------------------------------------------

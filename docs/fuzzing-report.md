@@ -1,5 +1,8 @@
 # t3s fuzzing campaign: 2026-12-25
 
+**Dated before the final test wave:** the current suite on public main is
+214/214; the 188 figure below is the count this campaign ran against.
+
 First libFuzzer/ASan pass over the parser surfaces. Readiness ledger item #1 (hardening); the
 `docs/deployment-readiness.md` §10 gate remains **fuzzing ≥ 24 h per
 parser**, this is the first 15-minute-per-target pass that seeds it, not
@@ -47,7 +50,7 @@ elimination per recovery attempt.
 2. **Hostile boundary seeds**: `u64::MAX` byte ranges, sequence gaps, 
    u64::MAX resync ledger states, truncated/duplicate-index shares,
    wrong-length shares, corrupt magic/version/flags.
-3. **The rese-20 demo transcripts** (`demo-transcript.log`,
+3. **The integration demo transcripts** (`demo-transcript.log`,
    `demo-federated-transcript.log`): 120 lines as negative seeds for the
    three byte-format parsers.
 

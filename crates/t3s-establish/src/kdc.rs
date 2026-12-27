@@ -47,8 +47,8 @@ use crate::source::KeySource;
 use crate::split::threshold_evals_from;
 use alloc::vec::Vec;
 use t3s_core::field::FieldElem;
-use t3s_core::mac::{AffineKey, Direction, Tag, message_blocks};
-use t3s_core::pad::{PadStream, StreamId, erase_bytes};
+use t3s_core::mac::{message_blocks, AffineKey, Direction, Tag};
+use t3s_core::pad::{erase_bytes, PadStream, StreamId};
 use t3s_tape::{ByteRange, EndpointTag, HolderLedger, IssuerLedger};
 
 /// Federation member identity.
@@ -183,7 +183,9 @@ impl EndpointTape {
 
 /// The tape's positional affine key: the 32-byte head IS `(a, b)`.
 fn tape_head_key(bytes: &[u8]) -> AffineKey {
-    let key_bytes: [u8; 32] = bytes[0..TAPE_KEY_BYTES].try_into().expect("tape ≥ 32 bytes (commission contract)");
+    let key_bytes: [u8; 32] = bytes[0..TAPE_KEY_BYTES]
+        .try_into()
+        .expect("tape ≥ 32 bytes (commission contract)");
     AffineKey {
         a: FieldElem::from_be_bytes(key_bytes[0..16].try_into().expect("16")),
         b: FieldElem::from_be_bytes(key_bytes[16..32].try_into().expect("16")),
@@ -193,9 +195,14 @@ fn tape_head_key(bytes: &[u8]) -> AffineKey {
 /// Derive the direction regions from the full tape bytes (both sides run
 /// this identically over identical copies).
 fn split_tape_regions(stream_id: StreamId, bytes: &[u8]) -> (PadStream, PadStream) {
-    let req = PadStream::new(stream_id, Box::from(&bytes[TAPE_KEY_BYTES..TAPE_KEY_BYTES + TAPE_REQ_REGION]));
-    let delivery =
-        PadStream::new(stream_id, Box::from(&bytes[TAPE_KEY_BYTES + TAPE_REQ_REGION..]));
+    let req = PadStream::new(
+        stream_id,
+        Box::from(&bytes[TAPE_KEY_BYTES..TAPE_KEY_BYTES + TAPE_REQ_REGION]),
+    );
+    let delivery = PadStream::new(
+        stream_id,
+        Box::from(&bytes[TAPE_KEY_BYTES + TAPE_REQ_REGION..]),
+    );
     (req, delivery)
 }
 
@@ -213,7 +220,12 @@ pub struct KdcNode {
 
 impl KdcNode {
     pub fn new(id: KdcId, source: Box<dyn KeySource>) -> KdcNode {
-        KdcNode { id, source, tapes: Vec::new(), bridges: Vec::new() }
+        KdcNode {
+            id,
+            source,
+            tapes: Vec::new(),
+            bridges: Vec::new(),
+        }
     }
 
     /// Commission a tape to `endpoint`: the KDC generates `len` tape bytes,
@@ -233,7 +245,9 @@ impl KdcNode {
             return Err(crate::span::SpanError::TapeExhausted(StreamId([0; 16])));
         }
         let mut bytes = alloc::vec![0u8; len];
-        self.source.fill(&mut bytes).map_err(|e| crate::span::SpanError::Entropy(e))?;
+        self.source
+            .fill(&mut bytes)
+            .map_err(|e| crate::span::SpanError::Entropy(e))?;
         let stream_id = StreamId({
             let mut id = [0u8; 16];
             id[..8].copy_from_slice(&self.id.0);
@@ -244,7 +258,9 @@ impl KdcNode {
         let delivery_len = (len - TAPE_KEY_BYTES - TAPE_REQ_REGION) as u64;
         let range = ByteRange::new(0, delivery_len);
         let mut ledger = IssuerLedger::new(stream_id);
-        ledger.issue(range).map_err(crate::span::SpanError::Ledger)?;
+        ledger
+            .issue(range)
+            .map_err(crate::span::SpanError::Ledger)?;
         let (req_pads, delivery_pads) = split_tape_regions(stream_id, &bytes);
         self.tapes.push(KdcTape {
             endpoint,
@@ -295,7 +311,9 @@ impl KdcNode {
             .ok_or(crate::span::SpanError::TapeExhausted(tape.stream))?;
         let expected = pad_to_tag(&pad.bytes);
         pad.erase();
-        Ok(tape.tag_key.verify_folded(&message_blocks(preimage), expected, tag))
+        Ok(tape
+            .tag_key
+            .verify_folded(&message_blocks(preimage), expected, tag))
     }
 
     /// Split-generate one share and deliver it masked to `endpoint` over this
@@ -330,38 +348,64 @@ impl KdcNode {
         // MAC over (stream id, base, length, masked bytes).
         let mut mac_input = Vec::with_capacity(16 + 8 + 8 + masked.len());
         mac_input.extend_from_slice(&tape.stream.0);
-        mac_input.extend_from_slice(&(tag_pad.offset as u64 + TAPE_REQ_TAG_BYTES as u64).to_be_bytes());
+        mac_input
+            .extend_from_slice(&(tag_pad.offset as u64 + TAPE_REQ_TAG_BYTES as u64).to_be_bytes());
         mac_input.extend_from_slice(&(masked.len() as u64).to_be_bytes());
         mac_input.extend_from_slice(&masked);
         let blocks = message_blocks(&mac_input);
-        let tag = tape.tag_key.sign_folded(&blocks, pad_to_tag(&tag_pad.bytes));
+        let tag = tape
+            .tag_key
+            .sign_folded(&blocks, pad_to_tag(&tag_pad.bytes));
         tag_pad.erase();
         let base = tag_pad.offset + TAPE_REQ_TAG_BYTES as u64;
-        let range = ByteRange::new(tag_pad.offset, TAPE_REQ_TAG_BYTES as u64 + masked.len() as u64);
+        let range = ByteRange::new(
+            tag_pad.offset,
+            TAPE_REQ_TAG_BYTES as u64 + masked.len() as u64,
+        );
         let seq = tape.next_seq;
         tape.next_seq += 1;
-        tape.ledger.dispatch(range, endpoint, seq, 0).map_err(crate::span::SpanError::Ledger)?;
-        Ok(MaskedShare { from: self.id, to: endpoint, stream: tape.stream, base, masked, tag })
+        tape.ledger
+            .dispatch(range, endpoint, seq, 0)
+            .map_err(crate::span::SpanError::Ledger)?;
+        Ok(MaskedShare {
+            from: self.id,
+            to: endpoint,
+            stream: tape.stream,
+            base,
+            masked,
+            tag,
+        })
     }
 
     /// The issuer-side ACK: custody of the delivery range moves.
-    pub fn ack_delivery(&mut self, endpoint: EndpointTag, share: &MaskedShare) -> Result<(), crate::span::SpanError> {
+    pub fn ack_delivery(
+        &mut self,
+        endpoint: EndpointTag,
+        share: &MaskedShare,
+    ) -> Result<(), crate::span::SpanError> {
         let tape = self
             .tapes
             .iter_mut()
             .find(|t| t.endpoint == endpoint)
             .ok_or(crate::span::SpanError::NoTape(self.id, endpoint))?;
-        let range = ByteRange::new(share.base - TAPE_REQ_TAG_BYTES as u64, TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64);
+        let range = ByteRange::new(
+            share.base - TAPE_REQ_TAG_BYTES as u64,
+            TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64,
+        );
         let seq = tape.next_ack_seq;
         tape.next_ack_seq += 1;
-        tape.ledger.ack(range, endpoint, seq).map_err(crate::span::SpanError::Ledger)
+        tape.ledger
+            .ack(range, endpoint, seq)
+            .map_err(crate::span::SpanError::Ledger)
     }
 
     /// Generate `len` random bytes from this node's own source. A KDC's
     /// share randomness never leaves the node unmasked.
     pub fn random_share(&mut self, len: usize) -> Result<Vec<u8>, crate::span::SpanError> {
         let mut share = alloc::vec![0u8; len];
-        self.source.fill(&mut share).map_err(crate::span::SpanError::Entropy)?;
+        self.source
+            .fill(&mut share)
+            .map_err(crate::span::SpanError::Entropy)?;
         Ok(share)
     }
 
@@ -389,13 +433,19 @@ impl KdcNode {
     /// edge, 08 §5.1): this node generates the bytes, installs its own side,
     /// and returns the envelope for the peer's node — the same ceremony
     /// discipline as [`KdcNode::commission_tape`], KDC to KDC.
-    pub fn commission_bridge(&mut self, peer: KdcId, len: usize) -> Result<alloc::vec::Vec<u8>, crate::span::SpanError> {
+    pub fn commission_bridge(
+        &mut self,
+        peer: KdcId,
+        len: usize,
+    ) -> Result<alloc::vec::Vec<u8>, crate::span::SpanError> {
         let min_len = TAPE_KEY_BYTES + BRIDGE_REGION_BYTES + TAPE_REQ_TAG_BYTES;
         if len < min_len {
             return Err(crate::span::SpanError::TapeExhausted(StreamId([0; 16])));
         }
         let mut bytes = alloc::vec![0u8; len];
-        self.source.fill(&mut bytes).map_err(|e| crate::span::SpanError::Entropy(e))?;
+        self.source
+            .fill(&mut bytes)
+            .map_err(|e| crate::span::SpanError::Entropy(e))?;
         let tape = BridgeTape::from_envelope(self.id, peer, bytes.clone().into_boxed_slice());
         self.bridges.push(tape);
         Ok(bytes)
@@ -414,14 +464,23 @@ impl KdcNode {
     }
 
     /// Send a BRIDGE-direction control message under T_AB's send pads.
-    pub fn sign_bridge(&mut self, peer: KdcId, preimage: &[u8]) -> Result<Tag, crate::span::SpanError> {
+    pub fn sign_bridge(
+        &mut self,
+        peer: KdcId,
+        preimage: &[u8],
+    ) -> Result<Tag, crate::span::SpanError> {
         let tape = self.bridge_with(peer)?;
         tape.sign(preimage)
     }
 
     /// Receive a BRIDGE-direction control message: verify under T_AB's
     /// receive pads (consumed regardless of outcome).
-    pub fn verify_bridge(&mut self, peer: KdcId, preimage: &[u8], tag: &Tag) -> Result<bool, crate::span::SpanError> {
+    pub fn verify_bridge(
+        &mut self,
+        peer: KdcId,
+        preimage: &[u8],
+        tag: &Tag,
+    ) -> Result<bool, crate::span::SpanError> {
         let tape = self.bridge_with(peer)?;
         Ok(tape.verify(preimage, tag))
     }
@@ -483,7 +542,10 @@ impl BridgeTape {
         let key = tape_head_key(&bytes);
         // Canonical direction split: region 1 belongs to the lexicographically
         // first id.
-        let (r1, r2) = (&bytes[TAPE_KEY_BYTES..TAPE_KEY_BYTES + BRIDGE_REGION_BYTES], &bytes[TAPE_KEY_BYTES + BRIDGE_REGION_BYTES..]);
+        let (r1, r2) = (
+            &bytes[TAPE_KEY_BYTES..TAPE_KEY_BYTES + BRIDGE_REGION_BYTES],
+            &bytes[TAPE_KEY_BYTES + BRIDGE_REGION_BYTES..],
+        );
         let (send_bytes, recv_bytes) = if self_id <= peer { (r1, r2) } else { (r2, r1) };
         let tape = BridgeTape {
             self_id,
@@ -515,7 +577,8 @@ impl BridgeTape {
         };
         let expected = pad_to_tag(&pad.bytes);
         pad.erase();
-        self.key.verify_folded(&message_blocks(preimage), expected, tag)
+        self.key
+            .verify_folded(&message_blocks(preimage), expected, tag)
     }
 }
 
@@ -546,7 +609,10 @@ pub fn endpoint_receive_share(
     // must move no state (the transport RecvGuard discipline, mirrored).
     let expected_base = tape.delivery_pads.next_offset() + TAPE_REQ_TAG_BYTES as u64;
     if share.base != expected_base {
-        return Err(crate::span::SpanError::NonPunctualDelivery { got: share.base, expected: expected_base });
+        return Err(crate::span::SpanError::NonPunctualDelivery {
+            got: share.base,
+            expected: expected_base,
+        });
     }
     let mut tag_pad = tape
         .delivery_pads
@@ -576,7 +642,10 @@ pub fn endpoint_receive_share(
         erase_bytes(&mut unmasked);
         return Err(crate::span::SpanError::BadDeliveryTag);
     }
-    let range = ByteRange::new(tag_pad.offset, TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64);
+    let range = ByteRange::new(
+        tag_pad.offset,
+        TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64,
+    );
     let seq = tape.next_recv_seq;
     // From here `unmasked` is the plaintext share — every early return must
     // erase it: a ledger refusal must not leave delivered key material in
@@ -699,13 +768,22 @@ mod finish_tests {
     use t3s_core::pad::{PadStream, StreamId};
 
     fn test_carve() -> SessionCarve {
-        let bytes: alloc::vec::Vec<u8> = (0..8192u32).map(|i| (i as u8).wrapping_mul(17).wrapping_add(5)).collect();
-        SessionCarve::carve(PadStream::new(StreamId([9; 16]), bytes.into_boxed_slice()), CarveLayout::DEFAULT)
-            .expect("carve fits")
+        let bytes: alloc::vec::Vec<u8> = (0..8192u32)
+            .map(|i| (i as u8).wrapping_mul(17).wrapping_add(5))
+            .collect();
+        SessionCarve::carve(
+            PadStream::new(StreamId([9; 16]), bytes.into_boxed_slice()),
+            CarveLayout::DEFAULT,
+        )
+        .expect("carve fits")
     }
 
     fn label() -> EpochLabel {
-        EpochLabel { stream_id: StreamId([4; 16]), epoch0: 0, msgs_per_epoch: 16 }
+        EpochLabel {
+            stream_id: StreamId([4; 16]),
+            epoch0: 0,
+            msgs_per_epoch: 16,
+        }
     }
 
     /// The full hardened bound set: same nonce/label/bytes under a different
@@ -715,18 +793,32 @@ mod finish_tests {
     fn finish_proof_fails_under_a_different_identity_context() {
         let mut signer = test_carve();
         let mut mac_sign = signer.session_mac(Direction::Send).expect("send mac");
-        let id_a = FinishIdentity { requester: EndpointTag([1; 8]), peer: EndpointTag([2; 8]), direction: Direction::Send };
+        let id_a = FinishIdentity {
+            requester: EndpointTag([1; 8]),
+            peer: EndpointTag([2; 8]),
+            direction: Direction::Send,
+        };
         let proof = make_finish(&mut mac_sign, [7u8; 16], &label(), &id_a).expect("sign");
         // Verifier with the same session bytes but a WRONG identity context.
         let mut verifier = test_carve();
         let mut mac_verify = verifier.session_mac(Direction::Send).expect("send mac");
-        let id_wrong_peer = FinishIdentity { requester: EndpointTag([1; 8]), peer: EndpointTag([3; 8]), direction: Direction::Send };
+        let id_wrong_peer = FinishIdentity {
+            requester: EndpointTag([1; 8]),
+            peer: EndpointTag([3; 8]),
+            direction: Direction::Send,
+        };
         assert!(!check_finish(&mut mac_verify, &proof, &label(), &id_wrong_peer).expect("verify"));
-        let id_wrong_requester = FinishIdentity { requester: EndpointTag([9; 8]), peer: EndpointTag([2; 8]), direction: Direction::Send };
+        let id_wrong_requester = FinishIdentity {
+            requester: EndpointTag([9; 8]),
+            peer: EndpointTag([2; 8]),
+            direction: Direction::Send,
+        };
         // Fresh verifier copy: the wrong check above already consumed its slice.
         let mut verifier2 = test_carve();
         let mut mac_verify2 = verifier2.session_mac(Direction::Send).expect("send mac");
-        assert!(!check_finish(&mut mac_verify2, &proof, &label(), &id_wrong_requester).expect("verify"));
+        assert!(
+            !check_finish(&mut mac_verify2, &proof, &label(), &id_wrong_requester).expect("verify")
+        );
         // The correct context verifies.
         let mut verifier3 = test_carve();
         let mut mac_verify3 = verifier3.session_mac(Direction::Send).expect("send mac");
@@ -739,11 +831,19 @@ mod finish_tests {
     fn finish_proof_fails_under_direction_confusion() {
         let mut signer = test_carve();
         let mut mac_sign = signer.session_mac(Direction::Send).expect("send mac");
-        let id_send = FinishIdentity { requester: EndpointTag([1; 8]), peer: EndpointTag([2; 8]), direction: Direction::Send };
+        let id_send = FinishIdentity {
+            requester: EndpointTag([1; 8]),
+            peer: EndpointTag([2; 8]),
+            direction: Direction::Send,
+        };
         let proof = make_finish(&mut mac_sign, [7u8; 16], &label(), &id_send).expect("sign");
         let mut verifier = test_carve();
         let mut mac_verify = verifier.session_mac(Direction::Recv).expect("recv mac");
-        let id_recv = FinishIdentity { requester: EndpointTag([1; 8]), peer: EndpointTag([2; 8]), direction: Direction::Recv };
+        let id_recv = FinishIdentity {
+            requester: EndpointTag([1; 8]),
+            peer: EndpointTag([2; 8]),
+            direction: Direction::Recv,
+        };
         assert!(!check_finish(&mut mac_verify, &proof, &label(), &id_recv).expect("verify"));
     }
 }

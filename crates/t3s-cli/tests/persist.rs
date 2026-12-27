@@ -3,8 +3,8 @@
 //! establishment records replay piecewise.
 use std::fs;
 
-use t3s_core::pad::StreamId;
 use t3s_cli::persist;
+use t3s_core::pad::StreamId;
 use t3s_tape::EndpointTag;
 
 fn tmpdir(name: &str) -> std::path::PathBuf {
@@ -25,8 +25,14 @@ fn tape_bytes_persist_once_and_refuse_conflicts() {
     // A conflicting rewrite is a ceremony fault.
     let mut other = bytes.clone();
     other[0] ^= 1;
-    assert!(persist::write_tape_bytes(&dir, &stream, &other).is_err(), "conflicting rewrite must refuse");
-    assert_eq!(persist::read_tape_bytes(&dir, &stream).expect("read back"), bytes);
+    assert!(
+        persist::write_tape_bytes(&dir, &stream, &other).is_err(),
+        "conflicting rewrite must refuse"
+    );
+    assert_eq!(
+        persist::read_tape_bytes(&dir, &stream).expect("read back"),
+        bytes
+    );
     let _ = fs::remove_dir_all(&dir);
 }
 
@@ -39,8 +45,16 @@ fn endpoint_state_round_trips_with_deliveries() {
             kdc: [1, 0, 0, 0, 0, 0, 0, 0],
             consumed: 5200,
             deliveries: vec![
-                persist::RecordedDelivery { from: EndpointTag([2, 0, 0, 0, 0, 0, 0, 0]), base: 16, len: 5120 },
-                persist::RecordedDelivery { from: EndpointTag([2, 0, 0, 0, 0, 0, 0, 0]), base: 5152, len: 32 },
+                persist::RecordedDelivery {
+                    from: EndpointTag([2, 0, 0, 0, 0, 0, 0, 0]),
+                    base: 16,
+                    len: 5120,
+                },
+                persist::RecordedDelivery {
+                    from: EndpointTag([2, 0, 0, 0, 0, 0, 0, 0]),
+                    base: 5152,
+                    len: 32,
+                },
             ],
         },
         persist::TapeState {
@@ -51,11 +65,15 @@ fn endpoint_state_round_trips_with_deliveries() {
         },
     ];
     persist::write_endpoint_state(&dir, &tapes).expect("write");
-    let back = persist::read_endpoint_state(&dir).expect("read").expect("some state");
+    let back = persist::read_endpoint_state(&dir)
+        .expect("read")
+        .expect("some state");
     assert_eq!(back, tapes, "round trip must be exact");
     // No state file at all reads as None.
     let empty = tmpdir("endpoint-empty");
-    assert!(persist::read_endpoint_state(&empty).expect("read").is_none());
+    assert!(persist::read_endpoint_state(&empty)
+        .expect("read")
+        .is_none());
     let _ = fs::remove_dir_all(&dir);
     let _ = fs::remove_dir_all(&empty);
 }
@@ -85,6 +103,9 @@ fn establishment_records_replay_piecewise() {
     assert_eq!(persist::read_session_seq(&dir).expect("seq read"), 3);
     persist::write_audit_key(&dir, &[5; 32]).expect("key");
     assert!(persist::read_audit_key(&dir).expect("key read").is_some());
-    assert!(persist::write_audit_key(&dir, &[6; 32]).is_err(), "audit key conflict refuses");
+    assert!(
+        persist::write_audit_key(&dir, &[6; 32]).is_err(),
+        "audit key conflict refuses"
+    );
     let _ = fs::remove_dir_all(&dir);
 }

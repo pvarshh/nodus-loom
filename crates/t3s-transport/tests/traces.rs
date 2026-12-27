@@ -42,14 +42,22 @@ const STREAM: StreamId = StreamId([0xB0; 16]);
 
 fn layout(mpe: u32, epochs: usize) -> CarveLayout {
     let tagpad = 32 + (mpe as usize) * epochs * 16;
-    CarveLayout { tagpad_send: tagpad, tagpad_recv: tagpad, otp_allowance: 4096, prep: 0, audit_pad: 64 * 16 }
+    CarveLayout {
+        tagpad_send: tagpad,
+        tagpad_recv: tagpad,
+        otp_allowance: 4096,
+        prep: 0,
+        audit_pad: 64 * 16,
+    }
 }
 
 /// Identical delivered pad bytes for both endpoints (a deterministic
 /// stand-in for the delivery's product).
 fn delivered_pad(seed: u8, mpe: u32, epochs: usize) -> PadStream {
     let l = layout(mpe, epochs);
-    let bytes: Vec<u8> = (0..l.total()).map(|i| (i as u8).wrapping_mul(seed).wrapping_add(seed ^ 0x9d)).collect();
+    let bytes: Vec<u8> = (0..l.total())
+        .map(|i| (i as u8).wrapping_mul(seed).wrapping_add(seed ^ 0x9d))
+        .collect();
     PadStream::new(STREAM, bytes.into_boxed_slice())
 }
 
@@ -72,19 +80,33 @@ fn pair(mpe: u32, epochs: usize) -> (Session, Session) {
 }
 
 /// The invariant snapshot re-asserted after every trace step.
-fn check_invariants(a: &Session, b: &Session, tags: &mut HashSet<[u8; 16]>, wire_tags: &[[u8; 16]]) {
+fn check_invariants(
+    a: &Session,
+    b: &Session,
+    tags: &mut HashSet<[u8; 16]>,
+    wire_tags: &[[u8; 16]],
+) {
     for t in wire_tags {
-        assert!(tags.insert(*t), "NoPadReuse violated: a tag pad was consumed twice");
+        assert!(
+            tags.insert(*t),
+            "NoPadReuse violated: a tag pad was consumed twice"
+        );
     }
     // PunctualTape (1.10): the receiver never ahead of the sender's ledger.
-    assert!(b.total_accepted() <= a.total_sent(), "PunctualTape violated: receiver ahead of sender");
+    assert!(
+        b.total_accepted() <= a.total_sent(),
+        "PunctualTape violated: receiver ahead of sender"
+    );
     // AcceptPrefix (1.6) is structural: the receiver accepts only its exact
     // count — re-assert the count is the number of accepts we witnessed.
     // EpochContiguous (1.8) / label↔pointers (1.9). Per direction the
     // receiver auto-advances at its boundary while the sender advances
     // explicitly, so the receiver's label may be exactly one ahead
     // (deviation 15); it may never lag or skip.
-    assert!(a.send_epoch() <= EPOCHS as u32, "epoch label ran past the pad");
+    assert!(
+        a.send_epoch() <= EPOCHS as u32,
+        "epoch label ran past the pad"
+    );
     assert!(
         b.recv_epoch() == a.send_epoch() || b.recv_epoch() == a.send_epoch() + 1,
         "labels diverged (send {}, recv {})",
@@ -99,7 +121,8 @@ fn check_invariants(a: &Session, b: &Session, tags: &mut HashSet<[u8; 16]>, wire
 
 /// TLC `Send(m, s, d)` — the sender consumes its next slot.
 fn send(a: &mut Session, payload: &[u8]) -> Vec<u8> {
-    a.send_record(payload, Protection::MacOnly).expect("Send within the epoch window")
+    a.send_record(payload, Protection::MacOnly)
+        .expect("Send within the epoch window")
 }
 
 /// TLC `Accept(m, rec)` — the receiver takes a wire record.
@@ -125,7 +148,11 @@ fn trace_positive_cfg_bounds_send_accept_advance() {
         // AdvanceEpoch: sender's window is exactly full.
         if epoch + 1 < EPOCHS as u32 {
             assert_eq!(a.advance_epoch().expect("advance"), epoch + 1);
-            assert_eq!(b.recv_epoch(), epoch + 1, "receiver auto-advanced at its boundary");
+            assert_eq!(
+                b.recv_epoch(),
+                epoch + 1,
+                "receiver auto-advanced at its boundary"
+            );
             check_invariants(&a, &b, &mut tags, &[]);
         }
     }
@@ -148,13 +175,25 @@ fn trace_positive_loss_then_resync_converges() {
     accept(&mut b, &wires[0]);
     accept(&mut b, &wires[1]);
     // record 3 arrives out of prefix: rejected, nothing moves (1.4/1.6).
-    assert!(matches!(b.recv_record(&wires[3]), Err(SessionError::Guard(GuardError::NotPunctual { .. }))));
+    assert!(matches!(
+        b.recv_record(&wires[3]),
+        Err(SessionError::Guard(GuardError::NotPunctual { .. }))
+    ));
     check_invariants(&a, &b, &mut tags, &[]);
     assert_eq!(b.total_accepted(), 2);
     // Resync(p, k): align the holder forward to the issuer's pointer.
-    let report = t3s_transport::resync::resync_to_peer_counts(&mut b, a.ledger_state()).expect("resync aligns");
-    assert_eq!(report.burned_tagpad, 2 * 16, "the lost records' pad burned exactly");
-    assert_eq!(b.total_accepted(), a.total_sent(), "ResyncConverges: counters agree");
+    let report = t3s_transport::resync::resync_to_peer_counts(&mut b, a.ledger_state())
+        .expect("resync aligns");
+    assert_eq!(
+        report.burned_tagpad,
+        2 * 16,
+        "the lost records' pad burned exactly"
+    );
+    assert_eq!(
+        b.total_accepted(),
+        a.total_sent(),
+        "ResyncConverges: counters agree"
+    );
     check_invariants(&a, &b, &mut tags, &[]);
     // Traffic resumes punctually from the aligned state: epoch 0's window
     // is exactly full, so the sender advances its own label first.
@@ -184,10 +223,19 @@ fn trace_positive_deep_randomized_run() {
         for _ in 0..4 {
             let len = 1 + (next() % 50) as usize;
             let payload: Vec<u8> = (0..len).map(|_| (next() % 256) as u8).collect();
-            let protect = if next() & 1 == 0 { Protection::Otp } else { Protection::MacOnly };
-            let wire = a.send_record(&payload, protect).expect("Send within window");
+            let protect = if next() & 1 == 0 {
+                Protection::Otp
+            } else {
+                Protection::MacOnly
+            };
+            let wire = a
+                .send_record(&payload, protect)
+                .expect("Send within window");
             let (frame, tag) = decode_frame(&wire).expect("decode");
-            assert_eq!(frame.seq, expected_seq, "SendPrefix: slots consumed in order");
+            assert_eq!(
+                frame.seq, expected_seq,
+                "SendPrefix: slots consumed in order"
+            );
             assert_eq!(frame.epoch, epoch, "EpochContiguous");
             expected_seq += 1;
             check_invariants(&a, &b, &mut tags, &[tag.0]);
@@ -250,7 +298,13 @@ fn trace_counterexample_gap_accept_rejected() {
     accept(&mut b, &w0);
     // skip record 1, present record 2:
     let before = b.ledger_state();
-    assert!(matches!(b.recv_record(&w2), Err(SessionError::Guard(GuardError::NotPunctual { got: 2, expected: 1 }))));
+    assert!(matches!(
+        b.recv_record(&w2),
+        Err(SessionError::Guard(GuardError::NotPunctual {
+            got: 2,
+            expected: 1
+        }))
+    ));
     assert_eq!(b.ledger_state(), before);
 }
 
@@ -265,7 +319,11 @@ fn trace_counterexample_advance_with_gap_rejected() {
         a.advance_epoch(),
         Err(SessionError::Guard(GuardError::IncompleteEpoch { .. }))
     ));
-    assert_eq!(a.ledger_state(), before, "the refused advance moved nothing");
+    assert_eq!(
+        a.ledger_state(),
+        before,
+        "the refused advance moved nothing"
+    );
     assert_eq!(a.send_epoch(), 0);
 }
 
@@ -281,13 +339,19 @@ fn trace_counterexample_forgery_rejected_and_burns_once() {
     forged.epoch = 9;
     let forged_wire = encode_frame(&forged, &tag);
     let before = b.ledger_state();
-    assert!(matches!(b.recv_record(&forged_wire), Err(SessionError::Guard(GuardError::StaleEpoch { got: 9, .. }))));
+    assert!(matches!(
+        b.recv_record(&forged_wire),
+        Err(SessionError::Guard(GuardError::StaleEpoch { got: 9, .. }))
+    ));
     assert_eq!(b.ledger_state(), before);
     // Tampered payload — the guard passes, the MAC fails:
     let mut corrupted = wire.clone();
     let last = corrupted.len() - 1 - 16;
     corrupted[last] ^= 1;
-    assert!(matches!(b.recv_record(&corrupted), Err(SessionError::BadTag { .. })));
+    assert!(matches!(
+        b.recv_record(&corrupted),
+        Err(SessionError::BadTag { .. })
+    ));
     // The slot burned on BOTH sides (pad parity holds); the next honest
     // record is seq 1.
     assert_eq!(a.total_sent(), 1);
@@ -307,19 +371,23 @@ fn trace_counterexample_resync_rewind_is_noop() {
         accept(&mut b, &send(&mut a, &[i as u8; 4]));
     }
     let before = b.ledger_state();
-    let report = t3s_transport::resync::resync_to_peer_counts(&mut b, t3s_transport::LedgerState {
-        send_total: 1,
-        send_otp_offset: 0,
-        recv_total: 0,
-        recv_otp_offset: 0,
-    })
+    let report = t3s_transport::resync::resync_to_peer_counts(
+        &mut b,
+        t3s_transport::LedgerState {
+            send_total: 1,
+            send_otp_offset: 0,
+            recv_total: 0,
+            recv_otp_offset: 0,
+        },
+    )
     .expect("resync no-op");
     assert_eq!(report.burned_tagpad, 0, "a rewind request burns nothing");
     assert_eq!(b.ledger_state(), before);
     // A forged resync frame (bad audit tag) is rejected with zero movement:
     let req = encode_resync_req(&mut a, 1).expect("our req");
     let (mut evil, tag) = decode_frame(&req).expect("decode");
-    if let FrameType::ResyncReq = evil.frame_type {} else {
+    if let FrameType::ResyncReq = evil.frame_type {
+    } else {
         panic!("expected resync frame");
     }
     evil.payload[4] ^= 0xFF; // mutate the peer's claimed send_total
@@ -356,7 +424,10 @@ fn trace_positive_wire_resync_exchange() {
     let (aframe, atag) = decode_frame(&ack).expect("decode ack");
     let ack_report = handle_resync_frame(&mut b, aframe, atag).expect("b verifies a's ack");
     assert_eq!(ack_report.frame, t3s_transport::ResyncFrame::Ack);
-    assert_eq!(ack_report.burned_tagpad, 16, "b burned exactly the lost record's pad");
+    assert_eq!(
+        ack_report.burned_tagpad, 16,
+        "b burned exactly the lost record's pad"
+    );
     assert_eq!(b.total_accepted(), a.total_sent(), "converged");
     // Audit halves consumed in lockstep: what a signed, b verified, and
     // the other way round (per-side positional halves).

@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! Group fan-out scaling — delivery epochs at n members (29 §5's stage-5
 //! metrics; OQ-26's delivery trees amortize the O(n) volume, and this bench
 //! is the baseline they must beat). Measured work: init epoch + deliver to

@@ -6,22 +6,30 @@ use t3s_core::carve::CarveLayout;
 use t3s_core::field::FieldElem;
 use t3s_core::mac::{AffineKey, Direction};
 use t3s_core::pad::{PadStream, StreamId};
-use t3s_establish::kdc::{KdcId, KdcNode, MaskedShare, endpoint_receive_share};
+use t3s_establish::kdc::{endpoint_receive_share, KdcId, KdcNode, MaskedShare};
 use t3s_establish::prep::{PrepSide, PrepWindow};
 use t3s_establish::source::{DeterministicSource, OsRngSource, QkdSource, SkgSource};
-use t3s_establish::span::{EpochLabel, EstablishmentSpan, FederatedSpan, PhysicsSpan, RingSpan, Tier};
+use t3s_establish::span::{
+    EpochLabel, EstablishmentSpan, FederatedSpan, PhysicsSpan, RingSpan, Tier,
+};
 use t3s_establish::split::SplitStyle;
 use t3s_tape::EndpointTag;
 
 const LAYOUT: CarveLayout = CarveLayout::DEFAULT;
-const AUDIT: AffineKey = AffineKey { a: FieldElem(7), b: FieldElem(9) };
+const AUDIT: AffineKey = AffineKey {
+    a: FieldElem(7),
+    b: FieldElem(9),
+};
 
 fn ep(name: u8) -> EndpointTag {
     EndpointTag([name; 8])
 }
 
 fn kdc(id: u8) -> KdcNode {
-    KdcNode::new(KdcId([id; 8]), Box::new(DeterministicSource::seeded(1000 + id as u64)))
+    KdcNode::new(
+        KdcId([id; 8]),
+        Box::new(DeterministicSource::seeded(1000 + id as u64)),
+    )
 }
 
 fn federated() -> FederatedSpan {
@@ -58,7 +66,10 @@ fn xor_split_delivers_one_key_and_no_kdc_holds_it() {
     // split on the wire; the recombined K exists only at the endpoints.
     for node in &span.kcds {
         let audit = node.tape_audit(ep(1)).expect("tape a");
-        assert!(audit.delivery_bytes_erased >= LAYOUT.total() as u64, "node consumed its share stride");
+        assert!(
+            audit.delivery_bytes_erased >= LAYOUT.total() as u64,
+            "node consumed its share stride"
+        );
         assert!(audit.req_pads_remaining > 0);
         let audit_b = node.tape_audit(ep(2)).expect("tape b");
         assert!(audit_b.delivery_bytes_erased >= LAYOUT.total() as u64);
@@ -81,13 +92,18 @@ fn threshold_split_establishes_matching_keys_both_ends() {
         .expect("3-of-2 valid");
     span.commission(ep(1), 24 * 1024).expect("commission a");
     span.commission(ep(2), 24 * 1024).expect("commission b");
-    let (sess_a, sess_b) = span.establish_pair(ep(1), ep(2)).expect("threshold establish");
+    let (sess_a, sess_b) = span
+        .establish_pair(ep(1), ep(2))
+        .expect("threshold establish");
     assert_eq!(sess_a.ksv, sess_b.ksv, "same recombined K at both ends");
     assert_eq!(sess_a.label, sess_b.label);
     // The REQ pad was consumed by the flow's signed+verified T3S-REQ — at
     // the entry KDC (kcds[0]) only; the other nodes see no REQ in-process.
     let audit = span.kcds[0].tape_audit(ep(1)).expect("tape");
-    assert!(audit.req_pads_remaining < 16 * 16, "the REQ consumed one pad");
+    assert!(
+        audit.req_pads_remaining < 16 * 16,
+        "the REQ consumed one pad"
+    );
 }
 
 #[test]
@@ -110,30 +126,46 @@ fn threshold_split_survives_one_kdc_down_and_refuses_subthreshold() {
         let mut masked_b: Vec<MaskedShare> = Vec::new();
         for i in 0..2 {
             let payload = span.kcds[i].threshold_evals(k_len, 2, n).expect("evals");
-            masked_a.push(span.kcds[i].deliver_share(ep(1), &payload).expect("deliver a"));
-            masked_b.push(span.kcds[i].deliver_share(ep(2), &payload).expect("deliver b"));
+            masked_a.push(
+                span.kcds[i]
+                    .deliver_share(ep(1), &payload)
+                    .expect("deliver a"),
+            );
+            masked_b.push(
+                span.kcds[i]
+                    .deliver_share(ep(2), &payload)
+                    .expect("deliver b"),
+            );
         }
         let mut contrib_a = Vec::new();
         let mut contrib_b = Vec::new();
         {
             let tapes = span.endpoint_tapes.get_mut(&ep(1)).expect("tapes a");
             for i in 0..2 {
-                contrib_a.push(endpoint_receive_share(&mut tapes[i], &masked_a[i]).expect("receive a"));
+                contrib_a
+                    .push(endpoint_receive_share(&mut tapes[i], &masked_a[i]).expect("receive a"));
             }
         }
         {
             let tapes = span.endpoint_tapes.get_mut(&ep(2)).expect("tapes b");
             for i in 0..2 {
-                contrib_b.push(endpoint_receive_share(&mut tapes[i], &masked_b[i]).expect("receive b"));
+                contrib_b
+                    .push(endpoint_receive_share(&mut tapes[i], &masked_b[i]).expect("receive b"));
             }
         }
         for i in 0..2 {
-            span.kcds[i].ack_delivery(ep(1), &masked_a[i]).expect("ack a");
-            span.kcds[i].ack_delivery(ep(2), &masked_b[i]).expect("ack b");
+            span.kcds[i]
+                .ack_delivery(ep(1), &masked_a[i])
+                .expect("ack a");
+            span.kcds[i]
+                .ack_delivery(ep(2), &masked_b[i])
+                .expect("ack b");
         }
         (
-            t3s_establish::split::threshold_recombine(&contrib_a, k_len, 2, n).expect("recombine a"),
-            t3s_establish::split::threshold_recombine(&contrib_b, k_len, 2, n).expect("recombine b"),
+            t3s_establish::split::threshold_recombine(&contrib_a, k_len, 2, n)
+                .expect("recombine a"),
+            t3s_establish::split::threshold_recombine(&contrib_b, k_len, 2, n)
+                .expect("recombine b"),
         )
     };
     assert_eq!(
@@ -144,14 +176,20 @@ fn threshold_split_survives_one_kdc_down_and_refuses_subthreshold() {
     // Refusal: t > active is the qualified-set floor.
     assert!(matches!(
         t3s_establish::split::threshold_recombine(&[k_a.clone()], LAYOUT.total(), 2, 3),
-        Err(t3s_establish::split::SplitError::UnderThreshold { active: 1, threshold: 2 })
+        Err(t3s_establish::split::SplitError::UnderThreshold {
+            active: 1,
+            threshold: 2
+        })
     ));
     let nodes = (1..=3u8).map(kdc).collect();
     assert!(matches!(
         FederatedSpan::new(nodes, LAYOUT, AUDIT)
             .expect("fed")
             .with_split_style(SplitStyle::Threshold { t: 4 }),
-        Err(t3s_establish::span::SpanError::SplitUnderThreshold { active: 3, threshold: 4 })
+        Err(t3s_establish::span::SpanError::SplitUnderThreshold {
+            active: 3,
+            threshold: 4
+        })
     ));
 }
 
@@ -167,8 +205,12 @@ fn deliveries_are_punctual_and_double_custody_is_refused() {
     // ACK sequence advances exactly one per delivery (the skeleton's
     // hardcoded seq=1 would have broken prep batches).
     let payload = span.kcds[0].random_share(k_len).expect("share");
-    let first = span.kcds[0].deliver_share(ep(1), &payload).expect("dispatch 1");
-    let second = span.kcds[0].deliver_share(ep(1), &payload).expect("dispatch 2");
+    let first = span.kcds[0]
+        .deliver_share(ep(1), &payload)
+        .expect("dispatch 1");
+    let second = span.kcds[0]
+        .deliver_share(ep(1), &payload)
+        .expect("dispatch 2");
     {
         let tapes = span.endpoint_tapes.get_mut(&ep(1)).expect("tapes");
         endpoint_receive_share(&mut tapes[0], &first).expect("in-order delivery accepted");
@@ -179,9 +221,15 @@ fn deliveries_are_punctual_and_double_custody_is_refused() {
     }
     // No-double-custody on the issuer side: acking the same range twice is
     // refused (I6 — the transfer completes exactly once).
-    span.kcds[0].ack_delivery(ep(1), &first).expect("first ack moves custody");
-    span.kcds[0].ack_delivery(ep(1), &first).expect_err("double ack refused");
-    span.kcds[0].ack_delivery(ep(1), &second).expect("second ack");
+    span.kcds[0]
+        .ack_delivery(ep(1), &first)
+        .expect("first ack moves custody");
+    span.kcds[0]
+        .ack_delivery(ep(1), &first)
+        .expect_err("double ack refused");
+    span.kcds[0]
+        .ack_delivery(ep(1), &second)
+        .expect("second ack");
 }
 
 #[test]
@@ -201,8 +249,12 @@ fn reordered_delivery_is_rejected_without_burning_pads() {
     let mut span = federated_with(16 * 1024);
     let k_len = LAYOUT.total();
     let payload = span.kcds[0].random_share(k_len).expect("share");
-    let first = span.kcds[0].deliver_share(ep(1), &payload).expect("dispatch 1");
-    let second = span.kcds[0].deliver_share(ep(1), &payload).expect("dispatch 2");
+    let first = span.kcds[0]
+        .deliver_share(ep(1), &payload)
+        .expect("dispatch 1");
+    let second = span.kcds[0]
+        .deliver_share(ep(1), &payload)
+        .expect("dispatch 2");
     {
         let tapes = span.endpoint_tapes.get_mut(&ep(1)).expect("tapes");
         let pointer = tapes[0].delivery_pads.next_offset();
@@ -214,11 +266,13 @@ fn reordered_delivery_is_rejected_without_burning_pads() {
         );
         // The in-order delivery still verifies — no pad parity break, no
         // resync needed (the old behavior made the first delivery lost too).
-        let opened = endpoint_receive_share(&mut tapes[0], &first).expect("in-order delivery still verifies");
+        let opened = endpoint_receive_share(&mut tapes[0], &first)
+            .expect("in-order delivery still verifies");
         assert_eq!(opened, payload);
         // And the reordered delivery verifies once its turn comes: nothing
         // was stranded by the rejection.
-        let opened2 = endpoint_receive_share(&mut tapes[0], &second).expect("second delivery verifies in order");
+        let opened2 = endpoint_receive_share(&mut tapes[0], &second)
+            .expect("second delivery verifies in order");
         assert_eq!(opened2, payload);
     }
 }
@@ -232,13 +286,18 @@ fn punctual_delivery_with_bad_tag_still_burns_its_stride() {
     let mut span = federated_with(16 * 1024);
     let k_len = LAYOUT.total();
     let payload = span.kcds[0].random_share(k_len).expect("share");
-    let first = span.kcds[0].deliver_share(ep(1), &payload).expect("dispatch 1");
+    let first = span.kcds[0]
+        .deliver_share(ep(1), &payload)
+        .expect("dispatch 1");
     let mut tampered = first.clone();
     tampered.masked[0] ^= 0x01;
     {
         let tapes = span.endpoint_tapes.get_mut(&ep(1)).expect("tapes");
         let err = endpoint_receive_share(&mut tapes[0], &tampered).unwrap_err();
-        assert!(matches!(err, t3s_establish::span::SpanError::BadDeliveryTag), "got {err:?}");
+        assert!(
+            matches!(err, t3s_establish::span::SpanError::BadDeliveryTag),
+            "got {err:?}"
+        );
         let stride = (16 + k_len) as u64;
         assert_eq!(
             tapes[0].delivery_pads.next_offset(),
@@ -265,7 +324,10 @@ fn prep_batches_deliver_multiple_epochs_on_one_tape() {
     }
     for node in &span.kcds {
         let audit = node.tape_audit(ep(1)).expect("tape");
-        assert_eq!(audit.delivery_bytes_erased, 3 * (16 + LAYOUT.total()) as u64);
+        assert_eq!(
+            audit.delivery_bytes_erased,
+            3 * (16 + LAYOUT.total()) as u64
+        );
     }
 }
 
@@ -277,7 +339,10 @@ fn prep_window_open_is_one_time_and_labels_ride() {
     assert_eq!(label.stream_id, carve.stream_id);
     assert_eq!(label.epoch0, 0);
     assert_eq!(label.msgs_per_epoch, 16);
-    assert!(matches!(window.open(PrepSide::A, 2), Err(t3s_core::carve::PrepError::AlreadyOpened)));
+    assert!(matches!(
+        window.open(PrepSide::A, 2),
+        Err(t3s_core::carve::PrepError::AlreadyOpened)
+    ));
     // The opened session works: its tagpads carry the positional MAC key.
     let mut mac = carve.session_mac(Direction::Send).expect("session mac");
     assert!(mac.sign(&[FieldElem::from_be_bytes(&[9u8; 16])]).is_some());
@@ -291,7 +356,11 @@ fn prep_window_open_is_one_time_and_labels_ride() {
 fn every_span_stamps_its_epoch_label() {
     let mut fed = federated();
     let (fa, _fb) = fed.establish_pair(ep(1), ep(2)).expect("federated");
-    let EpochLabel { stream_id, epoch0, msgs_per_epoch } = fa.label;
+    let EpochLabel {
+        stream_id,
+        epoch0,
+        msgs_per_epoch,
+    } = fa.label;
     assert_eq!(stream_id, fa.stream_id);
     assert_eq!(epoch0, 0);
     assert_eq!(msgs_per_epoch, 16);
@@ -352,13 +421,17 @@ fn ring_carves_in_lockstep_and_exhausts_loudly() {
 fn physics_span_runs_over_the_simulated_qkd_and_skg_drivers() {
     let qkd = QkdSource::new([10; 8], [11; 8]).with_link(Box::new(DeterministicSource::seeded(31)));
     let mut span = PhysicsSpan::new(Box::new(qkd), LAYOUT, AUDIT);
-    let (a, b) = span.establish_pair(ep(1), ep(2)).expect("qkd-fed establish");
+    let (a, b) = span
+        .establish_pair(ep(1), ep(2))
+        .expect("qkd-fed establish");
     assert_eq!(a.ksv, b.ksv);
     assert_eq!(a.tier, Tier::Physics);
 
     let skg = SkgSource::new().with_link(Box::new(DeterministicSource::seeded(32)));
     let mut span2 = PhysicsSpan::new(Box::new(skg), LAYOUT, AUDIT);
-    let (c, d) = span2.establish_pair(ep(1), ep(2)).expect("skg-fed establish");
+    let (c, d) = span2
+        .establish_pair(ep(1), ep(2))
+        .expect("skg-fed establish");
     assert_eq!(c.ksv, d.ksv);
 
     // The physics supply remains pluggable: the OS-RNG simulator rides the
@@ -384,7 +457,10 @@ fn threshold_prep_batches_recombine_consistently() {
     assert_eq!(epochs.len(), 2);
     for node in &span.kcds {
         let audit = node.tape_audit(ep(1)).expect("tape");
-        assert_eq!(audit.delivery_bytes_erased, 2 * (16 + 3 * LAYOUT.total()) as u64);
+        assert_eq!(
+            audit.delivery_bytes_erased,
+            2 * (16 + 3 * LAYOUT.total()) as u64
+        );
     }
 }
 

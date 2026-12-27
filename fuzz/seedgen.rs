@@ -1,9 +1,20 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! Deterministic seed-corpus generator for the t3s fuzz targets.
 //!
 //! Run from `fuzz/`:
 //!   cargo run --bin seedgen -- [transcript files...]
 //!
-//! Transcript files (the rese-20 demo logs) are ingested line-by-line as
+//! Transcript files (the the integration demo logs) are ingested line-by-line as
 //! negative seeds for the byte-format parsers; everything else is
 //! generated from the library's own encoders so the corpora start from
 //! byte-exact valid formats.

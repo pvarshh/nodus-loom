@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! Pad-XOR throughput — the OTP encryptor's cost model (29 §2's corrected
 //! kernel, ported to the real data path). Compares against 29's measured
 //! ~9.6–10.2 GB/s single-core XOR figure: the honest claim is parity with
@@ -27,8 +38,13 @@ fn bench_xor(c: &mut Criterion) {
             b.iter_batched(
                 || {
                     // Fresh one-time pad + fresh plaintext per iteration.
-                    let pad: Vec<u8> = (0..size).map(|i| (i as u8).wrapping_mul(7).wrapping_add(31)).collect();
-                    (OtpCryptor::new(PadStream::new(StreamId([1; 16]), pad.into_boxed_slice())), vec![0x5au8; size])
+                    let pad: Vec<u8> = (0..size)
+                        .map(|i| (i as u8).wrapping_mul(7).wrapping_add(31))
+                        .collect();
+                    (
+                        OtpCryptor::new(PadStream::new(StreamId([1; 16]), pad.into_boxed_slice())),
+                        vec![0x5au8; size],
+                    )
                 },
                 |(mut cryptor, mut data)| {
                     black_box(cryptor.seal(black_box(&mut data)).expect("pad fits"));

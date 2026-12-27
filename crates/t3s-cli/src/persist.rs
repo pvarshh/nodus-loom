@@ -115,7 +115,10 @@ pub fn write_tape_bytes(dir: &Path, stream: &StreamId, bytes: &[u8]) -> Result<(
         // leak the match position any more than the endpoint's own
         // re-delivery compare does (review-systems R-10).
         if !t3s_core::mac::ct_eq(&old, &bytes) {
-            return Err(format!("tape {} already persisted with different bytes", hex(&stream.0)));
+            return Err(format!(
+                "tape {} already persisted with different bytes",
+                hex(&stream.0)
+            ));
         }
         return Ok(());
     }
@@ -174,12 +177,19 @@ pub fn read_endpoint_state(dir: &Path) -> Result<Option<Vec<TapeState>>, String>
                 // A delivery's ledger range starts one tag before `base`;
                 // anything smaller corrupts the reload arithmetic
                 // (`d.base - 16`) at startup (review-systems R-1b).
-                return Err("endpoint.state: delivery base below the 16-byte tag stride".to_string());
+                return Err(
+                    "endpoint.state: delivery base below the 16-byte tag stride".to_string()
+                );
             }
             let len = c.u16()?;
             deliveries.push(RecordedDelivery { from, base, len });
         }
-        tapes.push(TapeState { stream, kdc, consumed, deliveries });
+        tapes.push(TapeState {
+            stream,
+            kdc,
+            consumed,
+            deliveries,
+        });
     }
     Ok(Some(tapes))
 }
@@ -241,7 +251,12 @@ fn get_deliveries(c: &mut Cursor) -> Result<Vec<KdcDelivery>, String> {
         let len = c.u16()? as usize;
         let masked = c.take(len)?.to_vec();
         let tag = c.take(16)?.try_into().expect("16");
-        out.push(KdcDelivery { stream, base, masked, tag });
+        out.push(KdcDelivery {
+            stream,
+            base,
+            masked,
+            tag,
+        });
     }
     Ok(out)
 }
@@ -282,13 +297,23 @@ pub fn read_establishments(dir: &Path) -> Result<Vec<EstablishmentRecord>, Strin
         let req_id = c.u32()?;
         let session = StreamId(c.take(16)?.try_into().expect("16"));
         let alen = c.u8()? as usize;
-        let a = String::from_utf8(c.take(alen)?.to_vec()).map_err(|_| "bad name encoding".to_string())?;
+        let a = String::from_utf8(c.take(alen)?.to_vec())
+            .map_err(|_| "bad name encoding".to_string())?;
         let blen = c.u8()? as usize;
-        let b = String::from_utf8(c.take(blen)?.to_vec()).map_err(|_| "bad name encoding".to_string())?;
+        let b = String::from_utf8(c.take(blen)?.to_vec())
+            .map_err(|_| "bad name encoding".to_string())?;
         let audit_key = c.take(32)?.try_into().expect("32");
         let for_a = get_deliveries(&mut c)?;
         let for_b = get_deliveries(&mut c)?;
-        out.push(EstablishmentRecord { req_id, session, a, b, audit_key, for_a, for_b });
+        out.push(EstablishmentRecord {
+            req_id,
+            session,
+            a,
+            b,
+            audit_key,
+            for_a,
+            for_b,
+        });
     }
     Ok(out)
 }

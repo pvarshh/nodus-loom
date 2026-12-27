@@ -16,10 +16,13 @@ use t3s_core::field::FieldElem;
 use t3s_core::mac::AffineKey;
 use t3s_core::pad::{PadStream, StreamId};
 use t3s_tape::ledger::{
-    ByteRange, ConservationError, ConsumptionStamp, ConsumeWatermark, DestructionCert, EventKind,
+    ByteRange, ConservationError, ConsumeWatermark, ConsumptionStamp, DestructionCert, EventKind,
     HolderLedger, IssuerLedger, WriteOffReason,
 };
-use t3s_tape::{CertChain, EndpointTag, EventLogStore, LedgerEvent, WitnessId, audit_report, resync_holder_to_issuer};
+use t3s_tape::{
+    audit_report, resync_holder_to_issuer, CertChain, EndpointTag, EventLogStore, LedgerEvent,
+    WitnessId,
+};
 
 fn stream() -> StreamId {
     StreamId([9; 16])
@@ -34,7 +37,10 @@ fn endpoint() -> EndpointTag {
 }
 
 fn audit_key() -> AffineKey {
-    AffineKey { a: FieldElem(11), b: FieldElem(22) }
+    AffineKey {
+        a: FieldElem(11),
+        b: FieldElem(22),
+    }
 }
 
 /// Deterministic xorshift (the mirrors must be reproducible; no external
@@ -72,7 +78,9 @@ fn deliver(
     ack_seq: u64,
 ) {
     issuer.issue(range).expect("issue");
-    issuer.dispatch(range, endpoint(), dispatch_seq, 0).expect("dispatch");
+    issuer
+        .dispatch(range, endpoint(), dispatch_seq, 0)
+        .expect("dispatch");
     holder.receive(range, endpoint(), ack_seq).expect("receive");
     issuer.ack(range, endpoint(), ack_seq).expect("ack");
 }
@@ -109,7 +117,9 @@ fn conservation_holds_after_every_mutation() {
                 let range = ByteRange::new(next_base, 8 + rng.below(56));
                 next_base += range.len;
                 issuer.issue(range).expect("issue");
-                issuer.dispatch(range, endpoint(), next_dispatch, 0).expect("dispatch");
+                issuer
+                    .dispatch(range, endpoint(), next_dispatch, 0)
+                    .expect("dispatch");
                 next_dispatch += 1;
             }
             // The holder spends one reserved range (generic consumption).
@@ -171,14 +181,24 @@ fn stolen_ledger_reveals_bounded_countable_compromise() {
     let mut ack = 1u64;
     for len in [64u64, 128, 256] {
         let base = issuer.next_offset();
-        deliver(&mut issuer, &mut holder, ByteRange::new(base, len), ack, ack);
+        deliver(
+            &mut issuer,
+            &mut holder,
+            ByteRange::new(base, len),
+            ack,
+            ack,
+        );
         ack += 1;
     }
     // Send-guard slots take 16-byte tag slices out of the first chunk; a
     // generic consume takes 32 bytes of the third ([192..448)).
-    wm.record(&mut holder, ByteRange::new(0, 16), 0, 0).expect("slot 0");
-    wm.record(&mut holder, ByteRange::new(16, 16), 0, 1).expect("slot 1");
-    holder.consume(ByteRange::new(192, 32)).expect("generic consume");
+    wm.record(&mut holder, ByteRange::new(0, 16), 0, 0)
+        .expect("slot 0");
+    wm.record(&mut holder, ByteRange::new(16, 16), 0, 1)
+        .expect("slot 1");
+    holder
+        .consume(ByteRange::new(192, 32))
+        .expect("generic consume");
 
     // ——— The theft: the attacker walks away with the event log. ———
     let stolen_log: Vec<LedgerEvent> = holder.events().to_vec();
@@ -190,19 +210,36 @@ fn stolen_ledger_reveals_bounded_countable_compromise() {
 
     // Countable: the enumeration exists, in order, and its sum is exact.
     let records = reconstructed.consumption_records();
-    assert_eq!(records.len(), 3, "every consumed byte is on the log, nothing hidden");
+    assert_eq!(
+        records.len(),
+        3,
+        "every consumed byte is on the log, nothing hidden"
+    );
     let counted: u64 = records.iter().map(|r| r.range.len).sum();
-    assert_eq!(counted, reconstructed.counters.consumed, "enumeration == consumed counter");
+    assert_eq!(
+        counted, reconstructed.counters.consumed,
+        "enumeration == consumed counter"
+    );
     assert_eq!(counted, 16 + 16 + 32);
     // The two send-guard slots carry their frames; the generic one is still countable.
-    assert_eq!(records[0].stamp, ConsumptionStamp::Frame { epoch: 0, seq: 0 });
-    assert_eq!(records[1].stamp, ConsumptionStamp::Frame { epoch: 0, seq: 1 });
+    assert_eq!(
+        records[0].stamp,
+        ConsumptionStamp::Frame { epoch: 0, seq: 0 }
+    );
+    assert_eq!(
+        records[1].stamp,
+        ConsumptionStamp::Frame { epoch: 0, seq: 1 }
+    );
     assert_eq!(records[2].stamp, ConsumptionStamp::Unstamped);
 
     // Bounded: every compromised range sits inside the issued budget.
     let issued_budget: u64 = issuer.counters.issued;
     for r in &records {
-        assert!(r.range.end() <= issued_budget, "compromise {} exceeds the issued budget", r.range);
+        assert!(
+            r.range.end() <= issued_budget,
+            "compromise {} exceeds the issued budget",
+            r.range
+        );
     }
     // And conservation closes on the stolen state: consumed + reserved +
     // destroyed == received — no unaccounted material the thief could claim.
@@ -220,9 +257,12 @@ fn watermark_rejects_replayed_skipped_and_lagging_consumption() {
     let mut wm = ConsumeWatermark::new(0);
 
     // Slots advance punctually.
-    wm.record(&mut holder, ByteRange::new(0, 16), 0, 0).expect("slot (0,0)");
-    wm.record(&mut holder, ByteRange::new(16, 16), 0, 1).expect("slot (0,1)");
-    wm.record(&mut holder, ByteRange::new(32, 16), 1, 2).expect("slot (1,2)");
+    wm.record(&mut holder, ByteRange::new(0, 16), 0, 0)
+        .expect("slot (0,0)");
+    wm.record(&mut holder, ByteRange::new(16, 16), 0, 1)
+        .expect("slot (0,1)");
+    wm.record(&mut holder, ByteRange::new(32, 16), 1, 2)
+        .expect("slot (1,2)");
     assert_eq!(wm.watermark(), Some((1, 2)));
 
     // Replay of a recorded slot: refused, nothing applied.
@@ -230,28 +270,41 @@ fn watermark_rejects_replayed_skipped_and_lagging_consumption() {
     let events_before = holder.events().len();
     assert!(matches!(
         wm.record(&mut holder, ByteRange::new(16, 16), 0, 1),
-        Err(ConservationError::ConsumptionBehindWatermark { got: (0, 1), watermark: (1, 2) })
+        Err(ConservationError::ConsumptionBehindWatermark {
+            got: (0, 1),
+            watermark: (1, 2)
+        })
     ));
-    assert_eq!(holder.counters.consumed, consumed_before, "refused replay consumed nothing");
+    assert_eq!(
+        holder.counters.consumed, consumed_before,
+        "refused replay consumed nothing"
+    );
     assert_eq!(holder.events().len(), events_before);
 
     // A skip: out-of-ledger consumption (the silent-skips hazard's ledger form).
     assert!(matches!(
         wm.record(&mut holder, ByteRange::new(64, 16), 1, 4),
-        Err(ConservationError::ConsumptionNotPunctual { got: (1, 4), expected_seq: 3 })
+        Err(ConservationError::ConsumptionNotPunctual {
+            got: (1, 4),
+            expected_seq: 3
+        })
     ));
     assert_eq!(holder.counters.consumed, consumed_before);
 
     // A lagging epoch label under an advancing sequence: refused.
     assert!(matches!(
         wm.record(&mut holder, ByteRange::new(64, 16), 0, 3),
-        Err(ConservationError::ConsumptionBehindWatermark { got: (0, 3), watermark: (1, 2) })
+        Err(ConservationError::ConsumptionBehindWatermark {
+            got: (0, 3),
+            watermark: (1, 2)
+        })
     ));
     assert_eq!(holder.counters.consumed, consumed_before);
     assert!(holder.check_conservation().is_ok());
 
     // The exact next slot is still accepted after all those refusals.
-    wm.record(&mut holder, ByteRange::new(48, 16), 1, 3).expect("slot (1,3)");
+    wm.record(&mut holder, ByteRange::new(48, 16), 1, 3)
+        .expect("slot (1,3)");
     assert_eq!(wm.watermark(), Some((1, 3)));
 
     // record_frame is atomic on the pre-check: an invalid OTP slice refuses
@@ -260,14 +313,33 @@ fn watermark_rejects_replayed_skipped_and_lagging_consumption() {
     assert!(holder.can_consume(ByteRange::new(999, 16)).is_err());
     let mut wm2 = ConsumeWatermark::new(64);
     assert!(wm2
-        .record_frame(&mut holder, ByteRange::new(64, 16), Some(ByteRange::new(999, 16)), 1, 4)
+        .record_frame(
+            &mut holder,
+            ByteRange::new(64, 16),
+            Some(ByteRange::new(999, 16)),
+            1,
+            4
+        )
         .is_err());
-    assert_eq!(holder.counters.consumed, before, "failed frame consumed nothing");
-    assert_eq!(wm2.watermark(), None, "the watermark only advances on success");
+    assert_eq!(
+        holder.counters.consumed, before,
+        "failed frame consumed nothing"
+    );
+    assert_eq!(
+        wm2.watermark(),
+        None,
+        "the watermark only advances on success"
+    );
 
     // A valid frame consumes both slices under one slot identity.
-    wm2.record_frame(&mut holder, ByteRange::new(64, 16), Some(ByteRange::new(80, 48)), 1, 4)
-        .expect("frame (1,4)");
+    wm2.record_frame(
+        &mut holder,
+        ByteRange::new(64, 16),
+        Some(ByteRange::new(80, 48)),
+        1,
+        4,
+    )
+    .expect("frame (1,4)");
     assert_eq!(wm2.watermark(), Some((1, 4)));
     assert_eq!(holder.counters.consumed, before + 16 + 48);
 
@@ -279,8 +351,10 @@ fn watermark_rejects_replayed_skipped_and_lagging_consumption() {
     deliver(&mut issuer2, &mut holder2, ByteRange::new(0, 64), 1, 1);
     let mut wm_a = ConsumeWatermark::new(0);
     let mut wm_b = ConsumeWatermark::new(32);
-    wm_a.record(&mut holder2, ByteRange::new(0, 16), 0, 0).expect("series A slot 0");
-    wm_b.record(&mut holder2, ByteRange::new(32, 16), 0, 0).expect("series B slot 0");
+    wm_a.record(&mut holder2, ByteRange::new(0, 16), 0, 0)
+        .expect("series A slot 0");
+    wm_b.record(&mut holder2, ByteRange::new(32, 16), 0, 0)
+        .expect("series B slot 0");
     assert_eq!(wm_a.watermark(), Some((0, 0)));
     assert_eq!(wm_b.watermark(), Some((0, 0)));
 }
@@ -297,20 +371,35 @@ fn supersession_freezes_the_lifecycle() {
     // Delivered+acked: [0..64). In flight: [64..128).
     deliver(&mut issuer, &mut holder, ByteRange::new(0, 64), 1, 1);
     issuer.issue(ByteRange::new(64, 64)).expect("issue");
-    issuer.dispatch(ByteRange::new(64, 64), endpoint(), 2, 0).expect("dispatch");
+    issuer
+        .dispatch(ByteRange::new(64, 64), endpoint(), 2, 0)
+        .expect("dispatch");
 
-    let drained = issuer.supersede(Some(successor_stream())).expect("supersede");
-    assert_eq!(drained, 64, "outstanding in-flight material drains as assume-lost");
+    let drained = issuer
+        .supersede(Some(successor_stream()))
+        .expect("supersede");
+    assert_eq!(
+        drained, 64,
+        "outstanding in-flight material drains as assume-lost"
+    );
     assert!(issuer.superseded());
     assert_eq!(
         issuer
             .events()
             .iter()
-            .filter(|e| matches!(e.kind, EventKind::WrittenOff { reason: WriteOffReason::Superseded, .. }))
+            .filter(|e| matches!(
+                e.kind,
+                EventKind::WrittenOff {
+                    reason: WriteOffReason::Superseded,
+                    ..
+                }
+            ))
             .count(),
         1
     );
-    issuer.check_conservation().expect("issuer conservation through supersede");
+    issuer
+        .check_conservation()
+        .expect("issuer conservation through supersede");
 
     // The retired stream refuses new use.
     assert!(matches!(
@@ -321,13 +410,18 @@ fn supersession_freezes_the_lifecycle() {
         issuer.dispatch(ByteRange::new(0, 8), endpoint(), 9, 0),
         Err(ConservationError::LedgerSuperseded)
     ));
-    assert!(matches!(issuer.supersede(None), Err(ConservationError::AlreadySuperseded)));
+    assert!(matches!(
+        issuer.supersede(None),
+        Err(ConservationError::AlreadySuperseded)
+    ));
 
     // The holder freezes too — once ITS OWN supersession lands (the
     // announcement rides the 07 identity layer; the ledger enforces the
     // artifact, not the announcement's transport): no more receives, no
     // more consumption.
-    holder.supersede(Some(successor_stream())).expect("holder supersede");
+    holder
+        .supersede(Some(successor_stream()))
+        .expect("holder supersede");
     assert!(matches!(
         holder.receive(ByteRange::new(64, 64), endpoint(), 2),
         Err(ConservationError::LedgerSuperseded)
@@ -353,11 +447,21 @@ fn supersession_freezes_the_lifecycle() {
         t3s_core::mac::Tag([5; 16]),
     )
     .expect("cert");
-    issuer.write_off(ByteRange::new(0, 64), WriteOffReason::Superseded).expect("issuer write-off");
-    issuer.destroy(ByteRange::new(0, 64), &cert).expect("issuer destroy");
-    holder.destroy(ByteRange::new(0, 64), &cert).expect("holder destroy");
-    issuer.check_conservation().expect("issuer conservation after the close");
-    holder.check_conservation().expect("holder conservation after the close");
+    issuer
+        .write_off(ByteRange::new(0, 64), WriteOffReason::Superseded)
+        .expect("issuer write-off");
+    issuer
+        .destroy(ByteRange::new(0, 64), &cert)
+        .expect("issuer destroy");
+    holder
+        .destroy(ByteRange::new(0, 64), &cert)
+        .expect("holder destroy");
+    issuer
+        .check_conservation()
+        .expect("issuer conservation after the close");
+    holder
+        .check_conservation()
+        .expect("holder conservation after the close");
     assert_eq!(holder.counters.destroyed, 64);
 
     // Fork-freedom through the lifecycle: replay restores flags, counters,
@@ -389,18 +493,34 @@ fn supersession_freezes_the_lifecycle() {
 fn cert_chain_is_tamper_evident() {
     let audit_pad_bytes: Vec<u8> = (0..64).map(|i| (i * 31 + 7) as u8).collect();
     let key = audit_key();
-    let mut chain =
-        CertChain::new(stream(), key, PadStream::new(stream(), audit_pad_bytes.clone().into_boxed_slice()), 100);
+    let mut chain = CertChain::new(
+        stream(),
+        key,
+        PadStream::new(stream(), audit_pad_bytes.clone().into_boxed_slice()),
+        100,
+    );
 
-    let cert0 = chain.append(ByteRange::new(0, 16), WitnessId([1; 8]), WitnessId([2; 8])).expect("cert 0").clone();
-    let cert1 = chain.append(ByteRange::new(16, 16), WitnessId([3; 8]), WitnessId([4; 8])).expect("cert 1").clone();
-    let cert2 = chain.append(ByteRange::new(32, 16), WitnessId([5; 8]), WitnessId([6; 8])).expect("cert 2").clone();
+    let cert0 = chain
+        .append(ByteRange::new(0, 16), WitnessId([1; 8]), WitnessId([2; 8]))
+        .expect("cert 0")
+        .clone();
+    let cert1 = chain
+        .append(ByteRange::new(16, 16), WitnessId([3; 8]), WitnessId([4; 8]))
+        .expect("cert 1")
+        .clone();
+    let cert2 = chain
+        .append(ByteRange::new(32, 16), WitnessId([5; 8]), WitnessId([6; 8]))
+        .expect("cert 2")
+        .clone();
     assert_eq!(chain.len(), 3);
     assert!(chain.verify_chain(), "an honest chain verifies");
     // Genesis anchor + chaining.
     let mut genesis = [0u8; 16];
     genesis.copy_from_slice(&stream().0[0..16]);
-    assert_eq!(cert0.prev_link.0, genesis, "the first link anchors to the stream head");
+    assert_eq!(
+        cert0.prev_link.0, genesis,
+        "the first link anchors to the stream head"
+    );
     assert_eq!(cert1.prev_link, cert0.tag);
     assert_eq!(cert2.prev_link, cert1.tag);
     // One-time audit pads, positionally distinct.
@@ -429,7 +549,10 @@ fn cert_chain_is_tamper_evident() {
     .expect("forged");
     let mut spliced_certs = chain.certs().to_vec();
     spliced_certs[1] = forged;
-    assert!(!splice_chain(spliced_certs).verify_chain(), "a re-sealed middle link must break the chain");
+    assert!(
+        !splice_chain(spliced_certs).verify_chain(),
+        "a re-sealed middle link must break the chain"
+    );
 
     // Tamper 2: a flipped tag bit breaks verification.
     let mut flipped = chain.certs().to_vec();
@@ -471,7 +594,11 @@ impl ForeignChain {
             if cert.stream != stream_id || !cert.verify(audit_key()) {
                 return false;
             }
-            let expected = if i == 0 { t3s_core::mac::Tag(genesis) } else { self.certs[i - 1].tag };
+            let expected = if i == 0 {
+                t3s_core::mac::Tag(genesis)
+            } else {
+                self.certs[i - 1].tag
+            };
             if cert.prev_link != expected {
                 return false;
             }
@@ -506,20 +633,31 @@ fn holder_replay_is_fork_free_and_refuses_corruption() {
     let full = HolderLedger::replay(stream(), &log).expect("full replay");
     assert_eq!(full.counters, holder.counters);
     assert_eq!(full.next_offset(), holder.next_offset());
-    assert_eq!(full.events(), holder.events(), "two honest replays converge, log included");
+    assert_eq!(
+        full.events(),
+        holder.events(),
+        "two honest replays converge, log included"
+    );
 
     // Every prefix is a valid earlier state (LogsArePrefixes).
     for cut in 0..=log.len() {
         let prefix = HolderLedger::replay(stream(), &log[..cut])
             .unwrap_or_else(|e| panic!("prefix replay to {} failed: {}", cut, e));
-        prefix.check_conservation().expect("prefix state is conserved");
-        assert!(prefix.next_offset() <= holder.next_offset(), "prefix pointer never runs ahead");
+        prefix
+            .check_conservation()
+            .expect("prefix state is conserved");
+        assert!(
+            prefix.next_offset() <= holder.next_offset(),
+            "prefix pointer never runs ahead"
+        );
     }
 
     // Continuity gap: refused.
     let mut gapped = log.clone();
     gapped.push(LedgerEvent {
-        kind: EventKind::Consumed { range: ByteRange::new(0, 1) },
+        kind: EventKind::Consumed {
+            range: ByteRange::new(0, 1),
+        },
         seq: log.len() as u64 + 2,
     });
     assert!(matches!(
@@ -529,7 +667,9 @@ fn holder_replay_is_fork_free_and_refuses_corruption() {
 
     // Issuer-side events in a holder log: refused.
     let mixed = vec![LedgerEvent {
-        kind: EventKind::Issued { range: ByteRange::new(0, 8) },
+        kind: EventKind::Issued {
+            range: ByteRange::new(0, 8),
+        },
         seq: 1,
     }];
     assert!(matches!(
@@ -540,7 +680,10 @@ fn holder_replay_is_fork_free_and_refuses_corruption() {
     // A rewind-shaped resync event: refused (ResyncRestamps).
     let mut rewinding = log.clone();
     rewinding.push(LedgerEvent {
-        kind: EventKind::Resynced { aligned_to: 0, burned: ByteRange::new(0, 0) },
+        kind: EventKind::Resynced {
+            aligned_to: 0,
+            burned: ByteRange::new(0, 0),
+        },
         seq: log.len() as u64 + 1,
     });
     assert!(matches!(
@@ -551,7 +694,11 @@ fn holder_replay_is_fork_free_and_refuses_corruption() {
     // A consumption without a covering delivery, hand-injected into a fresh
     // log: refused (the theft signal is a replay-visible property too).
     let theft = vec![LedgerEvent {
-        kind: EventKind::ConsumedAt { range: ByteRange::new(0, 8), epoch: 0, seq: 0 },
+        kind: EventKind::ConsumedAt {
+            range: ByteRange::new(0, 8),
+            epoch: 0,
+            seq: 0,
+        },
         seq: 1,
     }];
     assert!(matches!(
@@ -572,8 +719,12 @@ fn event_log_store_roundtrips_and_loads() {
     holder.consume(ByteRange::new(0, 48)).expect("consume");
     // In-flight loss on a fresh range, then its certified destruction.
     issuer.issue(ByteRange::new(128, 16)).expect("issue");
-    issuer.dispatch(ByteRange::new(128, 16), endpoint(), 2, 0).expect("dispatch");
-    issuer.write_off(ByteRange::new(128, 16), WriteOffReason::LostInFlight).expect("write-off");
+    issuer
+        .dispatch(ByteRange::new(128, 16), endpoint(), 2, 0)
+        .expect("dispatch");
+    issuer
+        .write_off(ByteRange::new(128, 16), WriteOffReason::LostInFlight)
+        .expect("write-off");
     let issuer_cert = DestructionCert::seal(
         7,
         stream(),
@@ -584,7 +735,9 @@ fn event_log_store_roundtrips_and_loads() {
         t3s_core::mac::Tag([3; 16]),
     )
     .expect("issuer cert");
-    issuer.destroy(ByteRange::new(128, 16), &issuer_cert).expect("issuer destroy");
+    issuer
+        .destroy(ByteRange::new(128, 16), &issuer_cert)
+        .expect("issuer destroy");
     // The holder destroys part of its reserved copy under two-person control.
     let holder_cert = DestructionCert::seal(
         8,
@@ -596,7 +749,9 @@ fn event_log_store_roundtrips_and_loads() {
         t3s_core::mac::Tag([4; 16]),
     )
     .expect("holder cert");
-    holder.destroy(ByteRange::new(48, 16), &holder_cert).expect("holder destroy");
+    holder
+        .destroy(ByteRange::new(48, 16), &holder_cert)
+        .expect("holder destroy");
 
     // Persist each side's log (logs are side-pure) and reload.
     let mut iss_store = EventLogStore::new();
@@ -626,13 +781,23 @@ fn event_log_store_roundtrips_and_loads() {
     // then a fresh delivery across both reloaded ledgers.
     resync_holder_to_issuer(&mut hold, &mut iss).expect("resync over the lost gap");
     iss.issue(ByteRange::new(144, 32)).expect("issue");
-    iss.dispatch(ByteRange::new(144, 32), endpoint(), 3, 0).expect("dispatch");
-    hold.receive(ByteRange::new(144, 32), endpoint(), 2).expect("receive");
-    iss.ack(ByteRange::new(144, 32), endpoint(), 3).expect("ack");
+    iss.dispatch(ByteRange::new(144, 32), endpoint(), 3, 0)
+        .expect("dispatch");
+    hold.receive(ByteRange::new(144, 32), endpoint(), 2)
+        .expect("receive");
+    iss.ack(ByteRange::new(144, 32), endpoint(), 3)
+        .expect("ack");
     assert!(iss.check_conservation().is_ok() && hold.check_conservation().is_ok());
 
     // The audit report renders the reloaded, continued state cleanly.
     let report = audit_report(&iss, &hold);
-    assert!(report.contains("CLEAN"), "post-resync audit should be clean: {}", report);
-    assert!(report.contains("compromise accounting"), "the report carries the compromise accounting");
+    assert!(
+        report.contains("CLEAN"),
+        "post-resync audit should be clean: {}",
+        report
+    );
+    assert!(
+        report.contains("compromise accounting"),
+        "the report carries the compromise accounting"
+    );
 }

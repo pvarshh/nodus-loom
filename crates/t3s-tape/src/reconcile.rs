@@ -29,7 +29,10 @@ pub enum Discrepancy {
     /// Overlapping ranges within either ledger — reuse detected. This must
     /// be unreachable in honest operation (inserts refuse overlaps); its
     /// presence in an audit means the ledger itself is suspect.
-    OverlapDetected { where_: &'static str, range: ByteRange },
+    OverlapDetected {
+        where_: &'static str,
+        range: ByteRange,
+    },
 }
 
 /// Result of one reconciliation pass.
@@ -128,7 +131,10 @@ pub fn reconcile(issuer: &IssuerLedger, holder: &HolderLedger) -> Reconciliation
     ] {
         for w in set.windows(2) {
             if w[0].end() > w[1].base {
-                d.push(Discrepancy::OverlapDetected { where_, range: w[0] });
+                d.push(Discrepancy::OverlapDetected {
+                    where_,
+                    range: w[0],
+                });
             }
         }
     }
@@ -196,10 +202,17 @@ mod tests {
 
     #[test]
     fn normalize_and_difference_are_correct() {
-        let a = normalize(vec![ByteRange::new(0, 10), ByteRange::new(10, 5), ByteRange::new(30, 5)]);
+        let a = normalize(vec![
+            ByteRange::new(0, 10),
+            ByteRange::new(10, 5),
+            ByteRange::new(30, 5),
+        ]);
         assert_eq!(a, vec![ByteRange::new(0, 15), ByteRange::new(30, 5)]);
         let b = vec![ByteRange::new(5, 10)];
-        assert_eq!(difference(&a, &b), vec![ByteRange::new(0, 5), ByteRange::new(30, 5)]);
+        assert_eq!(
+            difference(&a, &b),
+            vec![ByteRange::new(0, 5), ByteRange::new(30, 5)]
+        );
         assert!(difference(&a, &a).is_empty());
     }
 
@@ -208,8 +221,10 @@ mod tests {
         let mut iss = IssuerLedger::new(stream());
         let mut hold = HolderLedger::new(stream());
         iss.issue(ByteRange::new(0, 100)).expect("issue");
-        iss.dispatch(ByteRange::new(0, 100), endpoint(), 1, 0).expect("dispatch");
-        hold.receive(ByteRange::new(0, 100), endpoint(), 1).expect("receive");
+        iss.dispatch(ByteRange::new(0, 100), endpoint(), 1, 0)
+            .expect("dispatch");
+        hold.receive(ByteRange::new(0, 100), endpoint(), 1)
+            .expect("receive");
         iss.ack(ByteRange::new(0, 100), endpoint(), 1).expect("ack");
         iss.check_conservation().expect("issuer conservation");
         hold.check_conservation().expect("holder conservation");
@@ -223,33 +238,56 @@ mod tests {
         let mut iss = IssuerLedger::new(stream());
         let mut hold = HolderLedger::new(stream());
         iss.issue(ByteRange::new(0, 200)).expect("issue");
-        iss.dispatch(ByteRange::new(0, 100), endpoint(), 1, 0).expect("dispatch");
-        iss.dispatch(ByteRange::new(100, 100), endpoint(), 2, 0).expect("dispatch");
-        hold.receive(ByteRange::new(0, 100), endpoint(), 1).expect("receive");
+        iss.dispatch(ByteRange::new(0, 100), endpoint(), 1, 0)
+            .expect("dispatch");
+        iss.dispatch(ByteRange::new(100, 100), endpoint(), 2, 0)
+            .expect("dispatch");
+        hold.receive(ByteRange::new(0, 100), endpoint(), 1)
+            .expect("receive");
         iss.ack(ByteRange::new(0, 100), endpoint(), 1).expect("ack");
         // Second delivery lost in flight: issuer pointer advanced by issue
         // (to 200) but holder sits at 100. The audit sees it as in-flight
         // (dispatched, unacked) — the resync burn's raw material.
         let rep = reconcile(&iss, &hold);
-        assert!(rep.discrepancies.is_empty(), "acked/received agree; unexpected {:?}", rep.discrepancies);
-        assert_eq!(rep.in_flight, vec![ByteRange::new(100, 100)], "the lost delivery must be visible");
+        assert!(
+            rep.discrepancies.is_empty(),
+            "acked/received agree; unexpected {:?}",
+            rep.discrepancies
+        );
+        assert_eq!(
+            rep.in_flight,
+            vec![ByteRange::new(100, 100)],
+            "the lost delivery must be visible"
+        );
         match resync_holder_to_issuer(&mut hold, &mut iss) {
             Ok(ResyncOutcome::Aligned { burned }) => assert_eq!(burned, ByteRange::new(100, 100)),
             other => panic!("expected Aligned, got {:?}", other),
         }
         assert_eq!(hold.next_offset(), 200);
-        iss.check_conservation().expect("issuer conservation after burn");
-        hold.check_conservation().expect("holder conservation after burn");
+        iss.check_conservation()
+            .expect("issuer conservation after burn");
+        hold.check_conservation()
+            .expect("holder conservation after burn");
         // The burned range is written off as LostInFlight on the issuer.
-        assert!(iss
-            .events()
-            .iter()
-            .any(|e| matches!(e.kind, EventKind::WrittenOff { reason: crate::ledger::WriteOffReason::LostInFlight, .. })));
+        assert!(iss.events().iter().any(|e| matches!(
+            e.kind,
+            EventKind::WrittenOff {
+                reason: crate::ledger::WriteOffReason::LostInFlight,
+                ..
+            }
+        )));
         // Resync never rewinds.
-        assert!(matches!(hold.resync_forward(50), ResyncOutcome::AlreadyInSync));
+        assert!(matches!(
+            hold.resync_forward(50),
+            ResyncOutcome::AlreadyInSync
+        ));
         // Now the ledgers agree.
         let rep = reconcile(&iss, &hold);
-        assert!(rep.clean(), "post-resync must be clean, got {:?}", rep.discrepancies);
+        assert!(
+            rep.clean(),
+            "post-resync must be clean, got {:?}",
+            rep.discrepancies
+        );
     }
 
     #[test]
@@ -257,9 +295,12 @@ mod tests {
         let mut iss = IssuerLedger::new(stream());
         let mut hold = HolderLedger::new(stream());
         iss.issue(ByteRange::new(0, 50)).expect("issue");
-        iss.dispatch(ByteRange::new(0, 50), endpoint(), 1, 0).expect("dispatch");
-        hold.receive(ByteRange::new(0, 50), endpoint(), 1).expect("first receive");
-        iss.ack(ByteRange::new(0, 50), endpoint(), 1).expect("first ack");
+        iss.dispatch(ByteRange::new(0, 50), endpoint(), 1, 0)
+            .expect("dispatch");
+        hold.receive(ByteRange::new(0, 50), endpoint(), 1)
+            .expect("first receive");
+        iss.ack(ByteRange::new(0, 50), endpoint(), 1)
+            .expect("first ack");
         // Replay of the ACK: rejected on both sides.
         assert!(hold.receive(ByteRange::new(0, 50), endpoint(), 1).is_err());
         assert!(iss.ack(ByteRange::new(0, 50), endpoint(), 1).is_err());
@@ -281,7 +322,8 @@ mod tests {
     fn replay_reconstructs_counters_fork_freedom() {
         let mut iss = IssuerLedger::new(stream());
         iss.issue(ByteRange::new(0, 64)).expect("issue");
-        iss.dispatch(ByteRange::new(0, 64), endpoint(), 1, 0).expect("dispatch");
+        iss.dispatch(ByteRange::new(0, 64), endpoint(), 1, 0)
+            .expect("dispatch");
         iss.ack(ByteRange::new(0, 64), endpoint(), 1).expect("ack");
         let replayed = IssuerLedger::replay(stream(), iss.events()).expect("replay");
         assert_eq!(replayed.counters, iss.counters);
@@ -298,14 +340,27 @@ mod tests {
         let mut iss = IssuerLedger::new(stream());
         let mut hold = HolderLedger::new(stream());
         iss.issue(ByteRange::new(0, 32)).expect("issue");
-        iss.dispatch(ByteRange::new(0, 32), endpoint(), 1, 0).expect("dispatch");
-        hold.receive(ByteRange::new(0, 32), endpoint(), 1).expect("receive");
+        iss.dispatch(ByteRange::new(0, 32), endpoint(), 1, 0)
+            .expect("dispatch");
+        hold.receive(ByteRange::new(0, 32), endpoint(), 1)
+            .expect("receive");
         iss.ack(ByteRange::new(0, 32), endpoint(), 1).expect("ack");
-        let key = t3s_core::mac::AffineKey { a: t3s_core::field::FieldElem(11), b: t3s_core::field::FieldElem(22) };
+        let key = t3s_core::mac::AffineKey {
+            a: t3s_core::field::FieldElem(11),
+            b: t3s_core::field::FieldElem(22),
+        };
         let pad = t3s_core::mac::Tag([5; 16]);
         // Same witness twice: refused.
         assert!(matches!(
-            crate::ledger::DestructionCert::seal(1, stream(), ByteRange::new(0, 32), WitnessId([1; 8]), WitnessId([1; 8]), key, pad),
+            crate::ledger::DestructionCert::seal(
+                1,
+                stream(),
+                ByteRange::new(0, 32),
+                WitnessId([1; 8]),
+                WitnessId([1; 8]),
+                key,
+                pad
+            ),
             Err(crate::ledger::DestructionError::WitnessesNotDistinct)
         ));
         let cert = crate::ledger::DestructionCert::seal(
@@ -318,7 +373,10 @@ mod tests {
             pad,
         )
         .expect("cert");
-        assert!(cert.verify(key), "certificate verifies under the auditor key");
+        assert!(
+            cert.verify(key),
+            "certificate verifies under the auditor key"
+        );
         // Consume then destroy: destruction of consumed material is refused.
         hold.consume(ByteRange::new(0, 32)).expect("consume");
         assert!(matches!(
@@ -330,7 +388,11 @@ mod tests {
             iss.destroy(ByteRange::new(0, 32), &cert),
             Err(ConservationError::DestroyRequiresWriteOff(_))
         ));
-        iss.write_off(ByteRange::new(0, 32), crate::ledger::WriteOffReason::Superseded).expect("write off");
+        iss.write_off(
+            ByteRange::new(0, 32),
+            crate::ledger::WriteOffReason::Superseded,
+        )
+        .expect("write off");
         iss.destroy(ByteRange::new(0, 32), &cert).expect("destroy");
         assert!(iss.check_conservation().is_ok());
     }

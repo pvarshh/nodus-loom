@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! t3s-establish — how sessions come to hold fresh entropy.
 //!
 //! "Keys are logistics" (DD-2): establishment is not key *exchange* (IT key
@@ -53,6 +64,6 @@ pub mod span;
 pub mod split;
 pub mod wire;
 
-pub use span::{EstablishedSession, EpochLabel, EstablishmentSpan, SpanError, Tier};
 pub use source::{EntropyError, KeySource};
+pub use span::{EpochLabel, EstablishedSession, EstablishmentSpan, SpanError, Tier};
 pub use split::SplitStyle;

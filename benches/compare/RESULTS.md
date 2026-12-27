@@ -2,9 +2,11 @@
 
 **Machine:** Apple M5 (10 cores), 16 GiB RAM, macOS 26.5.1 (BuildVersion 25F80),
 arm64, one laptop, loopback TCP (127.0.0.1). **Run date:** 2026-12-26 (this
-file documents the `final-runs.log` session; raw log at
-`compare-logs/final-runs.log`, earlier passes in
-`compare-logs/t3s-benches.log`).
+file documents the `final-runs.log` session; the raw logs are committed at
+`compare-logs/final-runs.log` and `compare-logs/t3s-benches.log`, with the
+validation pass in `compare-logs/run-all-validation.log`; personal paths in
+them are scrubbed to placeholders, which is also the standing rule: logs
+committed here may carry no machine-identifying paths).
 
 **Pinned versions:**
 - Go: `go1.26.5 darwin/arm64` (stdlib `crypto/tls`; X25519MLKEM768 is its

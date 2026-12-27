@@ -1,0 +1,7 @@
+  Downloaded web-sys v0.3.107
+  Downloaded libsqlite3-sys v0.39.1
+---
+
+For more information about this error, try `rustc --explain E0004`.
+error: could not compile `openmls_rust_crypto` (lib) due to 1 previous error
+warning: build failed, waiting for other jobs to finish...

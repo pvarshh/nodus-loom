@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! t3s-dispersal — the DD-8 bulk menu, with the corrected (erratum⁴)
 //! semantics (11 §1/§2, F-06).
 //!
@@ -58,12 +69,12 @@
 pub mod client;
 pub mod codec;
 
-pub use codec::{
-    kernel_basis, grace_leak_profile, measured_grace_equivocation, null_space_dim, DirectRamp,
-    DispersalError, GraceLeak, IdaCodec, RampSolver, YamamotoRamp,
-};
 pub use client::{
     CodecKind, DispersalClient, Jurisdiction, Manifest, ManifestSeal, ProviderRef, ShareLocator,
+};
+pub use codec::{
+    grace_leak_profile, kernel_basis, measured_grace_equivocation, null_space_dim, DirectRamp,
+    DispersalError, GraceLeak, IdaCodec, RampSolver, YamamotoRamp,
 };
 
 // The crate uses `alloc` paths throughout (Vec) while staying std-free in

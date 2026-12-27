@@ -5,8 +5,8 @@ ships here as two compiled PDFs:
 
 | File | What it is |
 |---|---|
-| [t3s-paper.pdf](t3s-paper.pdf) | The paper: 22 pages. Abstract below. |
-| [t3s-formal-verification.pdf](t3s-formal-verification.pdf) | The formal report: 61 pages. Typesets, explicitly, the mathematics of the verification stack (Lean, TLA+/TLC, ProVerif) with every theorem stated in a form faithful to its formalization, classification per result, and appendices indexing every theorem to its machine artifact. |
+| [t3s-paper.pdf](t3s-paper.pdf) | The paper (IEEEtran two-column). Abstract below. |
+| [t3s-formal-verification.pdf](t3s-formal-verification.pdf) | The formal report. Typesets, explicitly, the mathematics of the verification stack (Lean, TLA+/TLC, ProVerif) with every theorem stated in a form faithful to its formalization, classification per result, and appendices indexing every theorem to its machine artifact. |
 
 The six vector figures of the paper's evaluation and design sections are
 also included in [`figures/`](figures/) (worlds, keygraph, sequence,

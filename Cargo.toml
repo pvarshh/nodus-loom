@@ -1,3 +1,14 @@
+# Copyright 2026 Pranav Varshney
+#
+# Licensed under the Apache License, Version 2.0 (the "License");
+# you may not use this file except in compliance with the License.
+# You may obtain a copy of the License at
+#
+#     http://www.apache.org/licenses/LICENSE-2.0
+#
+# Additional terms apply: use for or on behalf of AI systems, including
+# ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 [workspace]
 resolver = "2"
 members = [
@@ -14,15 +25,17 @@ members = [
 [workspace.package]
 version = "0.1.0"
 edition = "2021"
+rust-version = "1.99"
+repository = "https://github.com/pvarshh/nodus-loom"
 
 [workspace.dependencies]
 # Internal seams — the only allowed cross-crate edges (see docs/IMPL-NOTES.md).
-t3s-core = { path = "crates/t3s-core" }
-t3s-tape = { path = "crates/t3s-tape" }
-t3s-establish = { path = "crates/t3s-establish" }
-t3s-groups = { path = "crates/t3s-groups" }
-t3s-dispersal = { path = "crates/t3s-dispersal" }
-t3s-transport = { path = "crates/t3s-transport" }
+t3s-core = { path = "crates/t3s-core", version = "0.1.0" }
+t3s-tape = { path = "crates/t3s-tape", version = "0.1.0" }
+t3s-establish = { path = "crates/t3s-establish", version = "0.1.0" }
+t3s-groups = { path = "crates/t3s-groups", version = "0.1.0" }
+t3s-dispersal = { path = "crates/t3s-dispersal", version = "0.1.0" }
+t3s-transport = { path = "crates/t3s-transport", version = "0.1.0" }
 
 # External dependencies. The data path carries NONE of these: every
 # information-theoretic primitive is hand-implemented in t3s-core and

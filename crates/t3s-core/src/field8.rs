@@ -204,7 +204,10 @@ mod tests {
         // matching the same two shares.
         let alt = [Gf8(0x99), Gf8(0x33), Gf8(0x07)];
         let alt_vals: alloc::vec::Vec<Gf8> = pts.iter().map(|&x| Gf8::eval_poly(&alt, x)).collect();
-        assert_ne!(Gf8::eval_poly(&coeffs, pts[0]), Gf8::eval_poly(&alt, pts[0]));
+        assert_ne!(
+            Gf8::eval_poly(&coeffs, pts[0]),
+            Gf8::eval_poly(&alt, pts[0])
+        );
         let _ = (vals, alt_vals, vec![0u8; 1]);
     }
 }

@@ -3,7 +3,9 @@
 **Status:** measured on this device (Apple M5, macOS 26.5.1, loopback), 2026-12-26.
 Raw numbers, proofs, and run provenance: [`benches/compare/RESULTS.md`](../benches/compare/RESULTS.md).
 Reproduce: [`benches/compare/run-all.sh`](../benches/compare/run-all.sh).
-**Labels follow the corpus discipline:** every figure is PROVEN (measured, command
+**Labels follow the corpus discipline.** Numbered section references (04 §5,
+09 §2, 28 §5, ...) are to the companion research corpus, which is not in this
+repository (see [paper/README.md](paper/README.md)). Every figure is PROVEN (measured, command
 included) unless marked otherwise. Nothing here is estimated.
 
 ---

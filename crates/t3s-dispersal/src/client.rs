@@ -42,9 +42,20 @@ pub struct ProviderRef {
 /// Which codec a manifest describes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CodecKind {
-    Yamamoto { recover: u8, privacy: u8, shares: u8 },
-    Direct { recover_width: u8, privacy: u8, shares: u8 },
-    Ida { threshold: u8, shares: u8 },
+    Yamamoto {
+        recover: u8,
+        privacy: u8,
+        shares: u8,
+    },
+    Direct {
+        recover_width: u8,
+        privacy: u8,
+        shares: u8,
+    },
+    Ida {
+        threshold: u8,
+        shares: u8,
+    },
 }
 
 impl CodecKind {
@@ -52,7 +63,11 @@ impl CodecKind {
     pub fn recovery_threshold(&self) -> usize {
         match *self {
             CodecKind::Yamamoto { recover, .. } => recover as usize,
-            CodecKind::Direct { recover_width, privacy, .. } => recover_width as usize + privacy as usize,
+            CodecKind::Direct {
+                recover_width,
+                privacy,
+                ..
+            } => recover_width as usize + privacy as usize,
             CodecKind::Ida { threshold, .. } => threshold as usize,
         }
     }
@@ -108,11 +123,19 @@ impl Manifest {
         bytes.extend_from_slice(&self.secret_len.to_be_bytes());
         bytes.extend_from_slice(&self.period.to_be_bytes());
         match self.codec {
-            CodecKind::Yamamoto { recover, privacy, shares } => {
+            CodecKind::Yamamoto {
+                recover,
+                privacy,
+                shares,
+            } => {
                 bytes.push(1);
                 bytes.extend_from_slice(&[recover, privacy, shares]);
             }
-            CodecKind::Direct { recover_width, privacy, shares } => {
+            CodecKind::Direct {
+                recover_width,
+                privacy,
+                shares,
+            } => {
                 bytes.push(2);
                 bytes.extend_from_slice(&[recover_width, privacy, shares]);
             }
@@ -136,7 +159,10 @@ impl Manifest {
     /// rides the ledger event; the auditor verifies with the key and the
     /// recorded one-time pad — the `DestructionCert::seal`/`verify` pattern).
     pub fn seal(&self, audit_key: AffineKey, audit_pad: Tag) -> ManifestSeal {
-        ManifestSeal { pad: audit_pad, tag: audit_key.sign_folded(&self.message_blocks(), audit_pad) }
+        ManifestSeal {
+            pad: audit_pad,
+            tag: audit_key.sign_folded(&self.message_blocks(), audit_pad),
+        }
     }
 }
 
@@ -221,16 +247,38 @@ impl DispersalClient {
         mac_pads: &mut PadStream,
     ) -> Result<(Manifest, Vec<Vec<u8>>), DispersalError> {
         let (shares, secret_len) = match codec {
-            CodecKind::Yamamoto { recover, privacy, shares: n } => {
-                let r = YamamotoRamp { recover: *recover, privacy: *privacy, shares: *n };
+            CodecKind::Yamamoto {
+                recover,
+                privacy,
+                shares: n,
+            } => {
+                let r = YamamotoRamp {
+                    recover: *recover,
+                    privacy: *privacy,
+                    shares: *n,
+                };
                 (r.encode(secret, mask_source)?, secret.len())
             }
-            CodecKind::Direct { recover_width, privacy, shares: n } => {
-                let r = DirectRamp { recover_width: *recover_width, privacy: *privacy, shares: *n };
+            CodecKind::Direct {
+                recover_width,
+                privacy,
+                shares: n,
+            } => {
+                let r = DirectRamp {
+                    recover_width: *recover_width,
+                    privacy: *privacy,
+                    shares: *n,
+                };
                 (r.encode(secret, mask_source)?, secret.len())
             }
-            CodecKind::Ida { threshold, shares: n } => {
-                let c = IdaCodec { threshold: *threshold, shares: *n };
+            CodecKind::Ida {
+                threshold,
+                shares: n,
+            } => {
+                let c = IdaCodec {
+                    threshold: *threshold,
+                    shares: *n,
+                };
                 (c.encode(secret)?, secret.len())
             }
         };
@@ -255,14 +303,20 @@ impl DispersalClient {
                 }
             }
             let provider = pool.remove(0);
-            placement.push(ShareLocator { provider, share_index: placement.len() + usize::from(!matches!(codec, CodecKind::Ida { .. })) });
+            placement.push(ShareLocator {
+                provider,
+                share_index: placement.len() + usize::from(!matches!(codec, CodecKind::Ida { .. })),
+            });
         }
         // Per-share WC-MAC tags (one-time pads from the audit stream,
         // positional at 16·j, period 0).
         let mut share_tags = Vec::with_capacity(shares.len());
         for (j, s) in shares.iter().enumerate() {
             let pad = pad_for_share(mac_pads, j).ok_or(DispersalError::PadStreamExhausted)?;
-            let tag = mac_key.sign_folded(&message_blocks(&tag_input(&object_id, 0, s)), tag_from_pad(pad));
+            let tag = mac_key.sign_folded(
+                &message_blocks(&tag_input(&object_id, 0, s)),
+                tag_from_pad(pad),
+            );
             share_tags.push(tag);
         }
         Ok((
@@ -305,25 +359,43 @@ impl DispersalClient {
             if !available_providers.contains(&loc.provider) {
                 continue;
             }
-            let bytes = stored_shares.get(share_i).ok_or(DispersalError::BadParameters)?;
+            let bytes = stored_shares
+                .get(share_i)
+                .ok_or(DispersalError::BadParameters)?;
             let pad = pad_for_share(mac_pads, share_i).ok_or(DispersalError::PadStreamExhausted)?;
             let expected = mac_key.sign_folded(
                 &message_blocks(&tag_input(&manifest.object_id, manifest.period, bytes)),
                 tag_from_pad(pad),
             );
             if !t3s_core::mac::ct_eq(&expected.0, &manifest.share_tags[share_i].0) {
-                return Err(DispersalError::ShareTagMismatch { share_index: share_i }); // tampered or rolled back
+                return Err(DispersalError::ShareTagMismatch {
+                    share_index: share_i,
+                }); // tampered or rolled back
             }
             usable.push((loc.share_index, bytes.as_slice()));
         }
         let secret_len = manifest.secret_len as usize;
         match manifest.codec {
-            CodecKind::Yamamoto { recover, privacy, shares } => {
-                YamamotoRamp { recover, privacy, shares }.decode(&usable, secret_len)
+            CodecKind::Yamamoto {
+                recover,
+                privacy,
+                shares,
+            } => YamamotoRamp {
+                recover,
+                privacy,
+                shares,
             }
-            CodecKind::Direct { recover_width, privacy, shares } => {
-                DirectRamp { recover_width, privacy, shares }.decode(&usable, secret_len)
+            .decode(&usable, secret_len),
+            CodecKind::Direct {
+                recover_width,
+                privacy,
+                shares,
+            } => DirectRamp {
+                recover_width,
+                privacy,
+                shares,
             }
+            .decode(&usable, secret_len),
             CodecKind::Ida { threshold, shares } => {
                 IdaCodec { threshold, shares }.decode(&usable, secret_len)
             }
@@ -367,28 +439,50 @@ impl DispersalClient {
             if !available_providers.contains(&loc.provider) {
                 continue;
             }
-            let bytes = stored_shares.get(share_i).ok_or(DispersalError::BadParameters)?;
-            let pad = pad_for_share(mac_pads_current, share_i).ok_or(DispersalError::PadStreamExhausted)?;
+            let bytes = stored_shares
+                .get(share_i)
+                .ok_or(DispersalError::BadParameters)?;
+            let pad = pad_for_share(mac_pads_current, share_i)
+                .ok_or(DispersalError::PadStreamExhausted)?;
             let expected = mac_key.sign_folded(
                 &message_blocks(&tag_input(&manifest.object_id, manifest.period, bytes)),
                 tag_from_pad(pad),
             );
             if !t3s_core::mac::ct_eq(&expected.0, &manifest.share_tags[share_i].0) {
-                return Err(DispersalError::ShareTagMismatch { share_index: share_i });
+                return Err(DispersalError::ShareTagMismatch {
+                    share_index: share_i,
+                });
             }
             usable.push((loc.share_index, bytes.as_slice()));
         }
         if usable.len() < manifest.codec.recovery_threshold() {
-            return Err(DispersalError::TooFewShares { have: usable.len(), need: manifest.codec.recovery_threshold() });
+            return Err(DispersalError::TooFewShares {
+                have: usable.len(),
+                need: manifest.codec.recovery_threshold(),
+            });
         }
         // Re-mint with fresh masks; the secret coordinates stay.
         let new_shares = match manifest.codec {
-            CodecKind::Yamamoto { recover, privacy, shares } => {
-                YamamotoRamp { recover, privacy, shares }.reshare(&usable, mask_source)?
+            CodecKind::Yamamoto {
+                recover,
+                privacy,
+                shares,
+            } => YamamotoRamp {
+                recover,
+                privacy,
+                shares,
             }
-            CodecKind::Direct { recover_width, privacy, shares } => {
-                DirectRamp { recover_width, privacy, shares }.reshare(&usable, mask_source)?
+            .reshare(&usable, mask_source)?,
+            CodecKind::Direct {
+                recover_width,
+                privacy,
+                shares,
+            } => DirectRamp {
+                recover_width,
+                privacy,
+                shares,
             }
+            .reshare(&usable, mask_source)?,
             CodecKind::Ida { .. } => unreachable!("refused above"),
         };
         // Tag the new shares under the NEXT period's stream (positional).
@@ -396,7 +490,10 @@ impl DispersalClient {
         let mut share_tags = Vec::with_capacity(new_shares.len());
         for (j, s) in new_shares.iter().enumerate() {
             let pad = pad_for_share(mac_pads_next, j).ok_or(DispersalError::PadStreamExhausted)?;
-            let tag = mac_key.sign_folded(&message_blocks(&tag_input(&manifest.object_id, next_period, s)), tag_from_pad(pad));
+            let tag = mac_key.sign_folded(
+                &message_blocks(&tag_input(&manifest.object_id, next_period, s)),
+                tag_from_pad(pad),
+            );
             share_tags.push(tag);
         }
         Ok((
@@ -423,12 +520,21 @@ mod review_systems_tests {
     fn recover_rejects_a_manifest_with_more_placements_than_tags() {
         let manifest = Manifest {
             object_id: [7; 16],
-            codec: CodecKind::Ida { threshold: 2, shares: 4 },
+            codec: CodecKind::Ida {
+                threshold: 2,
+                shares: 4,
+            },
             secret_len: 8,
             period: 0,
             placement: vec![
-                ShareLocator { provider: 0, share_index: 0 },
-                ShareLocator { provider: 0, share_index: 1 },
+                ShareLocator {
+                    provider: 0,
+                    share_index: 0,
+                },
+                ShareLocator {
+                    provider: 0,
+                    share_index: 1,
+                },
             ],
             share_tags: vec![Tag([0; 16])],
         };
@@ -440,7 +546,10 @@ mod review_systems_tests {
                 &manifest,
                 &stored,
                 &[0usize],
-                AffineKey { a: FieldElem::ONE, b: FieldElem::ONE },
+                AffineKey {
+                    a: FieldElem::ONE,
+                    b: FieldElem::ONE
+                },
                 &mut pads,
             ),
             Err(DispersalError::BadParameters)

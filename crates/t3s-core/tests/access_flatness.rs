@@ -39,7 +39,7 @@ use t3s_core::field8::Gf8;
 use t3s_core::mac::ct_eq;
 use t3s_core::pad::{PadStream, StreamId};
 
-use dudect::{dudect_median, dudect_round, T_FLAT, Xs};
+use dudect::{dudect_median, dudect_round, Xs, T_FLAT};
 
 /// A deliberately timing-variable reference: the loop count is popcount(a) —
 /// a content-dependent branch/exit count, exactly the shape DD-22 forbids.
@@ -73,7 +73,10 @@ fn field_mul_is_access_flat_fixed_zero_vs_random() {
             black_box(FieldElem(p.0).mul(FieldElem(p.1)));
         },
     );
-    assert!(t.abs() < T_FLAT, "mul separates fixed-zero vs random classes: t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "mul separates fixed-zero vs random classes: t={t}"
+    );
 }
 
 #[test]
@@ -89,15 +92,20 @@ fn field_mul_is_access_flat_fixed_middle_vs_random() {
             if class == 0 {
                 (fixed_a, fixed_b)
             } else {
-                ((rng.next_u64() as u128) ^ ((rng.next_u64() as u128) << 64),
-                 (rng.next_u64() as u128) ^ ((rng.next_u64() as u128) << 64))
+                (
+                    (rng.next_u64() as u128) ^ ((rng.next_u64() as u128) << 64),
+                    (rng.next_u64() as u128) ^ ((rng.next_u64() as u128) << 64),
+                )
             }
         },
         &mut |p: &mut (u128, u128)| {
             black_box(FieldElem(p.0).mul(FieldElem(p.1)));
         },
     );
-    assert!(t.abs() < T_FLAT, "mul separates fixed vs random classes: t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "mul separates fixed vs random classes: t={t}"
+    );
 }
 
 #[test]
@@ -108,14 +116,21 @@ fn gf8_mul_is_access_flat_zero_vs_random() {
         0.70,
         256,
         &mut |rng: &mut Xs, class| {
-            let b = if class == 0 { 0u8 } else { rng.next_u64() as u8 };
+            let b = if class == 0 {
+                0u8
+            } else {
+                rng.next_u64() as u8
+            };
             b
         },
         &mut |p: &mut u8| {
             black_box(Gf8(0x5a).mul(Gf8(*p)));
         },
     );
-    assert!(t.abs() < T_FLAT, "gf8 mul separates zero vs random classes: t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "gf8 mul separates zero vs random classes: t={t}"
+    );
 }
 
 #[test]
@@ -137,7 +152,10 @@ fn dudect_null_pair_self_check() {
             black_box(0u8);
         },
     );
-    assert!(t.abs() < T_FLAT, "harness artifact: null pair separated, t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "harness artifact: null pair separated, t={t}"
+    );
 }
 
 #[test]
@@ -166,7 +184,10 @@ fn ct_eq_is_access_flat_first_differ_position() {
             black_box(ct_eq(&fixed, p));
         },
     );
-    assert!(t.abs() < T_FLAT, "ct_eq leaks the difference position: t={t}");
+    assert!(
+        t.abs() < T_FLAT,
+        "ct_eq leaks the difference position: t={t}"
+    );
 }
 
 #[test]
@@ -185,7 +206,9 @@ fn pad_xor_is_content_flat() {
     // content-dependence (10-50× separation, the power check's shape) still
     // trips every round at any n.
     let total = 1 << 16;
-    let pad: Vec<u8> = (0..total).map(|i| (i as u8).wrapping_mul(31).wrapping_add(17)).collect();
+    let pad: Vec<u8> = (0..total)
+        .map(|i| (i as u8).wrapping_mul(31).wrapping_add(17))
+        .collect();
     let id = StreamId([7; 16]);
     let t = dudect_median(
         5,
@@ -225,12 +248,19 @@ fn harness_detects_a_deliberately_timing_variable_reference() {
         16,
         0xd00d_cafe_0001,
         |rng, class| {
-            let a = if class == 0 { 0u128 } else { rng.next_u64() as u128 };
+            let a = if class == 0 {
+                0u128
+            } else {
+                rng.next_u64() as u128
+            };
             (a, 0x9e37_79b9_7f4a_7c15u128)
         },
         |p: &mut (u128, u128)| {
             black_box(leaky_mul(p.0, p.1));
         },
     );
-    assert!(t.abs() > T_FLAT, "harness lost its power: leaky reference not separated, t={t}");
+    assert!(
+        t.abs() > T_FLAT,
+        "harness lost its power: leaky reference not separated, t={t}"
+    );
 }

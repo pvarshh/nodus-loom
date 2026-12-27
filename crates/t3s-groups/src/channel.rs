@@ -86,7 +86,6 @@ impl GroupWireMessage {
     }
 }
 
-
 /// The runtime around one group's model state.
 pub struct GroupChannel {
     state: GroupState,
@@ -227,7 +226,10 @@ impl GroupChannel {
     /// The receiver's expected counter for `(epoch, receiver, sender)`
     /// (audit/tests).
     pub fn recv_expected(&self, epoch: u64, receiver: MemberId, from: MemberId) -> u64 {
-        self.recv_next.get(&(epoch, receiver, from)).copied().unwrap_or(0)
+        self.recv_next
+            .get(&(epoch, receiver, from))
+            .copied()
+            .unwrap_or(0)
     }
 
     /// The sender's next counter for `(epoch, sender)` (audit/tests).
@@ -260,7 +262,10 @@ impl GroupChannel {
         };
         match self.auth {
             SenderAuth::MembershipClaimed => {
-                let pads = self.pads.get_mut(&epoch).ok_or(GroupError::EpochMaterialMissing(epoch))?;
+                let pads = self
+                    .pads
+                    .get_mut(&epoch)
+                    .ok_or(GroupError::EpochMaterialMissing(epoch))?;
                 let tag = pads.tag(from, counter, payload)?;
                 wire.tags.push(tag);
             }
@@ -278,13 +283,21 @@ impl GroupChannel {
                 }
             }
             SenderAuth::CommitteeAttested => {
-                let committee = self.committee.as_ref().ok_or(GroupError::NoCommitteeInstalled)?;
+                let committee = self
+                    .committee
+                    .as_ref()
+                    .ok_or(GroupError::NoCommitteeInstalled)?;
                 let canonical = wire.canonical();
-                let attestation = committee.attest(&canonical).ok_or(GroupError::CommitteeDeclined)?;
+                let attestation = committee
+                    .attest(&canonical)
+                    .ok_or(GroupError::CommitteeDeclined)?;
                 wire.attestation = Some(attestation);
             }
         }
-        *self.send_next.get_mut(&(epoch, from)).expect("entry inserted above") += 1;
+        *self
+            .send_next
+            .get_mut(&(epoch, from))
+            .expect("entry inserted above") += 1;
         Ok(wire)
     }
 
@@ -300,14 +313,27 @@ impl GroupChannel {
         // reader must hold the message's epoch's material. This is what
         // stops a removed member (and any late joiner — the default is no
         // history) from reading epochs they do not hold.
-        let holds = self.state.held_epochs(as_member).map(|h| h.contains(&wire.epoch)).unwrap_or(false);
+        let holds = self
+            .state
+            .held_epochs(as_member)
+            .map(|h| h.contains(&wire.epoch))
+            .unwrap_or(false);
         if !holds {
-            return Err(GroupError::NotHeld { member: as_member, epoch: wire.epoch });
+            return Err(GroupError::NotHeld {
+                member: as_member,
+                epoch: wire.epoch,
+            });
         }
-        let expected = self.recv_next.entry((wire.epoch, as_member, wire.from)).or_insert(0);
+        let expected = self
+            .recv_next
+            .entry((wire.epoch, as_member, wire.from))
+            .or_insert(0);
         let expected = *expected;
         if wire.counter < expected {
-            return Err(GroupError::Replayed { member: wire.from, counter: wire.counter });
+            return Err(GroupError::Replayed {
+                member: wire.from,
+                counter: wire.counter,
+            });
         }
         if wire.counter > expected {
             return Err(GroupError::CounterGap {
@@ -318,9 +344,14 @@ impl GroupChannel {
         }
         let verified = match self.auth {
             SenderAuth::MembershipClaimed => {
-                let pads =
-                    self.pads.get_mut(&wire.epoch).ok_or(GroupError::EpochMaterialMissing(wire.epoch))?;
-                let tag = *wire.tags.first().ok_or(GroupError::MalformedMessage("missing tag"))?;
+                let pads = self
+                    .pads
+                    .get_mut(&wire.epoch)
+                    .ok_or(GroupError::EpochMaterialMissing(wire.epoch))?;
+                let tag = *wire
+                    .tags
+                    .first()
+                    .ok_or(GroupError::MalformedMessage("missing tag"))?;
                 pads.verify(wire.from, expected, &wire.payload, &tag)?
             }
             SenderAuth::PerSenderAttribution => {
@@ -330,23 +361,30 @@ impl GroupChannel {
                     .ok_or(GroupError::EpochNotInitialized(wire.epoch))?
                     .iter()
                     .position(|m| *m == as_member)
-                    .ok_or(GroupError::NotRecipient { member: as_member, epoch: wire.epoch })?;
+                    .ok_or(GroupError::NotRecipient {
+                        member: as_member,
+                        epoch: wire.epoch,
+                    })?;
                 let attr = self
                     .attribution
                     .get_mut(&wire.epoch)
                     .ok_or(GroupError::EpochMaterialMissing(wire.epoch))?;
-                let tag = wire
-                    .tags
-                    .get(my_index)
-                    .ok_or(GroupError::MalformedMessage("tag count does not match the recipient set"))?;
+                let tag = wire.tags.get(my_index).ok_or(GroupError::MalformedMessage(
+                    "tag count does not match the recipient set",
+                ))?;
                 attr.verify(wire.from, as_member, expected, &wire.payload, tag)?
             }
             SenderAuth::CommitteeAttested => {
                 let attestation = wire
                     .attestation
                     .as_ref()
-                    .ok_or(GroupError::MalformedMessage("committee mode requires an attestation"))?;
-                let committee = self.committee.as_ref().ok_or(GroupError::NoCommitteeInstalled)?;
+                    .ok_or(GroupError::MalformedMessage(
+                        "committee mode requires an attestation",
+                    ))?;
+                let committee = self
+                    .committee
+                    .as_ref()
+                    .ok_or(GroupError::NoCommitteeInstalled)?;
                 committee.verify(&wire.canonical(), attestation)
             }
         };
@@ -358,10 +396,18 @@ impl GroupChannel {
             .get_mut(&(wire.epoch, as_member, wire.from))
             .expect("entry inserted above") += 1;
         if !verified {
-            return Err(GroupError::TagMismatch { member: wire.from, counter: wire.counter });
+            return Err(GroupError::TagMismatch {
+                member: wire.from,
+                counter: wire.counter,
+            });
         }
         // The model-level read (FS observability): possession already gated.
-        let model_msg = GroupMessage { epoch: wire.epoch, from: wire.from, id: wire.ref_id, tick: 0 };
+        let model_msg = GroupMessage {
+            epoch: wire.epoch,
+            from: wire.from,
+            id: wire.ref_id,
+            tick: 0,
+        };
         self.state.read(as_member, &model_msg)
     }
 }
@@ -377,7 +423,9 @@ mod tests {
 
     fn material(len: usize) -> Vec<u8> {
         // Deterministic test material — never a production entropy claim.
-        (0..len).map(|i| (i as u8).wrapping_mul(29).wrapping_add(11)).collect()
+        (0..len)
+            .map(|i| (i as u8).wrapping_mul(29).wrapping_add(11))
+            .collect()
     }
 
     fn membership_channel(n: u8, slice: usize) -> GroupChannel {
@@ -391,7 +439,8 @@ mod tests {
             ch.deliver(e, *p).unwrap();
         }
         ch.open_epoch(e).unwrap();
-        ch.install_material(e, &material(persons.len() as usize * slice)).unwrap();
+        ch.install_material(e, &material(persons.len() as usize * slice))
+            .unwrap();
         ch
     }
 
@@ -433,11 +482,17 @@ mod tests {
         ch.receive(m(2), &history0).unwrap();
         ch.remove_member(m(2)).unwrap();
         // Honest send path: composition refuses (mail stops before tags).
-        assert!(matches!(ch.send(m(2), 0, b"stale"), Err(GroupError::NotMember(_))));
+        assert!(matches!(
+            ch.send(m(2), 0, b"stale"),
+            Err(GroupError::NotMember(_))
+        ));
         // The next epoch excludes the removed member structurally.
         let e1 = ch.init_epoch().unwrap();
         assert!(!ch.state().recipients_of(e1).unwrap().contains(&m(2)));
-        assert!(matches!(ch.deliver(e1, m(2)), Err(GroupError::NotRecipient { .. })));
+        assert!(matches!(
+            ch.deliver(e1, m(2)),
+            Err(GroupError::NotRecipient { .. })
+        ));
         for p in [m(1), m(3)] {
             ch.deliver(e1, p).unwrap();
         }
@@ -526,9 +581,14 @@ mod tests {
             ch.deliver(e, *p).unwrap();
         }
         ch.open_epoch(e).unwrap();
-        ch.install_attribution_material(e, &material(3 * 3 * 48)).unwrap();
+        ch.install_attribution_material(e, &material(3 * 3 * 48))
+            .unwrap();
         let wire = ch.send(m(2), e, b"attributed").unwrap();
-        assert_eq!(wire.tags.len(), 3, "n tags per message (the DD-13 price row)");
+        assert_eq!(
+            wire.tags.len(),
+            3,
+            "n tags per message (the DD-13 price row)"
+        );
         // Every recipient verifies their own slot.
         for p in &persons {
             ch.receive(*p, &wire).unwrap();
@@ -558,7 +618,10 @@ mod tests {
         ch.deliver(e, m(1)).unwrap();
         ch.deliver(e, m(2)).unwrap();
         ch.open_epoch(e).unwrap();
-        assert!(matches!(ch.send(m(1), e, b"attest me"), Err(GroupError::NoCommitteeInstalled)));
+        assert!(matches!(
+            ch.send(m(1), e, b"attest me"),
+            Err(GroupError::NoCommitteeInstalled)
+        ));
         // Wire it: the hook attests; the receiver verifies.
         ch.set_committee(Box::new(AlwaysAttest));
         let wire = ch.send(m(1), e, b"attest me").unwrap();
@@ -585,10 +648,12 @@ mod tests {
         let current: Vec<MemberId> = ch.state().members().iter().copied().collect();
         let tree = DeliveryTree::plan(&current, 2).unwrap();
         assert_eq!(tree.edges().len(), 4);
-        assert_eq!(tree.delivered_by(current[2]).unwrap(), DeliverySource::Leader(current[0]));
+        assert_eq!(
+            tree.delivered_by(current[2]).unwrap(),
+            DeliverySource::Leader(current[0])
+        );
     }
 }
-
 
 #[cfg(test)]
 mod review_systems_tests {
@@ -600,7 +665,9 @@ mod review_systems_tests {
     }
 
     fn material(len: usize) -> Vec<u8> {
-        (0..len).map(|i| (i as u8).wrapping_mul(29).wrapping_add(11)).collect()
+        (0..len)
+            .map(|i| (i as u8).wrapping_mul(29).wrapping_add(11))
+            .collect()
     }
 
     fn channel2() -> GroupChannel {

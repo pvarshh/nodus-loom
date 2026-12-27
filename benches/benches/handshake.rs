@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! Handshake latency per establishment span (29 §4: with material
 //! pre-delivered, epoch-open is index arithmetic + one MAC; everything a
 //! user experiences as latency is the prep-delivery path, which the ledger
@@ -29,8 +40,15 @@ fn fresh_federated() -> FederatedSpan {
             KdcNode::new(KdcId([i + 1, 0, 0, 0, 0, 0, 0, 0]), src)
         })
         .collect();
-    let mut span = FederatedSpan::new(nodes, LAYOUT, AffineKey { a: FieldElem(7), b: FieldElem(9) })
-        .expect("federation of 3");
+    let mut span = FederatedSpan::new(
+        nodes,
+        LAYOUT,
+        AffineKey {
+            a: FieldElem(7),
+            b: FieldElem(9),
+        },
+    )
+    .expect("federation of 3");
     // 64 KiB per endpoint tape: the merged tape v1 layout costs a full-size
     // share (16 B tag + |K| mask ≈ 4.1 KiB) per split delivery, and the
     // batch8 prep scenario needs the standing session plus 8 × |K| stored
@@ -65,7 +83,10 @@ fn bench_handshake(c: &mut Criterion) {
         b.iter_batched(
             fresh_federated,
             |mut span| {
-                black_box(span.establish_pair(ep(1), ep(2)).expect("federated establish"));
+                black_box(
+                    span.establish_pair(ep(1), ep(2))
+                        .expect("federated establish"),
+                );
             },
             BatchSize::SmallInput,
         );
@@ -73,9 +94,19 @@ fn bench_handshake(c: &mut Criterion) {
 
     group.bench_function("physics-span", |b| {
         let src: Box<dyn KeySource> = Box::new(DeterministicSource::seeded(42));
-        let mut span = PhysicsSpan::new(src, LAYOUT, AffineKey { a: FieldElem(3), b: FieldElem(5) });
+        let mut span = PhysicsSpan::new(
+            src,
+            LAYOUT,
+            AffineKey {
+                a: FieldElem(3),
+                b: FieldElem(5),
+            },
+        );
         b.iter(|| {
-            black_box(span.establish_pair(ep(1), ep(2)).expect("physics establish"));
+            black_box(
+                span.establish_pair(ep(1), ep(2))
+                    .expect("physics establish"),
+            );
         });
     });
 

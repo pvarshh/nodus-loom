@@ -14,14 +14,21 @@ const STREAM: StreamId = StreamId([7; 16]);
 
 fn layout() -> CarveLayout {
     let tagpad = 32 + (MSGS_PER_EPOCH as usize) * EPOCHS * 16;
-    CarveLayout { tagpad_send: tagpad, tagpad_recv: tagpad, otp_allowance: 4096, prep: 0, audit_pad: 64 }
+    CarveLayout {
+        tagpad_send: tagpad,
+        tagpad_recv: tagpad,
+        otp_allowance: 4096,
+        prep: 0,
+        audit_pad: 64,
+    }
 }
 
 /// Identical delivered pad bytes for both endpoints (a deterministic
 /// stand-in for the delivery's product).
 fn delivered_pad(seed: u8) -> PadStream {
-    let bytes: Vec<u8> =
-        (0..layout().total()).map(|i| (i as u8).wrapping_mul(seed).wrapping_add(seed ^ 0x5a)).collect();
+    let bytes: Vec<u8> = (0..layout().total())
+        .map(|i| (i as u8).wrapping_mul(seed).wrapping_add(seed ^ 0x5a))
+        .collect();
     PadStream::new(STREAM, bytes.into_boxed_slice())
 }
 
@@ -70,10 +77,19 @@ fn no_reuse_under_random_sending() {
         for i in 0..MSGS_PER_EPOCH {
             let len = 1 + (rng.next() % 64) as usize;
             let payload: Vec<u8> = (0..len).map(|j| (i as u8).wrapping_add(j as u8)).collect();
-            let protect = if rng.next() & 1 == 0 { Protection::Otp } else { Protection::MacOnly };
-            let wire = a.send_record(&payload, protect).expect("send within window");
+            let protect = if rng.next() & 1 == 0 {
+                Protection::Otp
+            } else {
+                Protection::MacOnly
+            };
+            let wire = a
+                .send_record(&payload, protect)
+                .expect("send within window");
             let (frame, tag) = decode_frame(&wire).expect("our own frame decodes");
-            assert!(tags_seen.insert(tag.0), "a one-time tag pad was reused (epoch {epoch}, slot {i})");
+            assert!(
+                tags_seen.insert(tag.0),
+                "a one-time tag pad was reused (epoch {epoch}, slot {i})"
+            );
             assert_eq!(frame.epoch, epoch);
             assert_eq!(frame.seq, epoch * MSGS_PER_EPOCH + i);
             let back = b.recv_record(&wire).expect("accept");
@@ -90,7 +106,10 @@ fn no_reuse_under_random_sending() {
     assert_eq!(b.total_accepted(), 3 * MSGS_PER_EPOCH);
     assert_eq!(a.send_epoch(), 3);
     assert_eq!(b.recv_epoch(), 3);
-    assert!(otp_used > 0, "the randomized run must have exercised the OTP path");
+    assert!(
+        otp_used > 0,
+        "the randomized run must have exercised the OTP path"
+    );
 }
 
 /// REPLAY-IMPOSSIBLE (TLC 1.4 NoDoubleAccept / 1.6 AcceptPrefix) +
@@ -100,25 +119,39 @@ fn no_reuse_under_random_sending() {
 fn replay_and_reorder_are_rejected() {
     let (mut a, mut b) = session_pair();
     let wires: Vec<Vec<u8>> = (0..4)
-        .map(|i| a.send_record(&[i as u8; 8], Protection::MacOnly).expect("send"))
+        .map(|i| {
+            a.send_record(&[i as u8; 8], Protection::MacOnly)
+                .expect("send")
+        })
         .collect();
 
     // Reorder: record 1 arrives before record 0 — rejected, nothing accepted.
-    assert!(matches!(b.recv_record(&wires[1]), Err(SessionError::Guard(GuardError::NotPunctual { .. }))));
+    assert!(matches!(
+        b.recv_record(&wires[1]),
+        Err(SessionError::Guard(GuardError::NotPunctual { .. }))
+    ));
     assert_eq!(b.total_accepted(), 0);
 
     // In order, with replays interleaved:
     b.recv_record(&wires[0]).expect("accept 0");
     assert!(matches!(
         b.recv_record(&wires[0]),
-        Err(SessionError::Guard(GuardError::NotPunctual { expected: 1, .. }))
+        Err(SessionError::Guard(GuardError::NotPunctual {
+            expected: 1,
+            ..
+        }))
     ));
-    assert!(matches!(b.recv_record(&wires[2]), Err(SessionError::Guard(GuardError::NotPunctual { .. }))));
+    assert!(matches!(
+        b.recv_record(&wires[2]),
+        Err(SessionError::Guard(GuardError::NotPunctual { .. }))
+    ));
     b.recv_record(&wires[1]).expect("accept 1");
     b.recv_record(&wires[2]).expect("accept 2");
     b.recv_record(&wires[3]).expect("accept 3");
-    assert!(matches!(b.recv_record(&wires[3]), Err(SessionError::Guard(_))),
-        "a replay after completion is rejected (stale epoch or non-punctual)");
+    assert!(
+        matches!(b.recv_record(&wires[3]), Err(SessionError::Guard(_))),
+        "a replay after completion is rejected (stale epoch or non-punctual)"
+    );
 
     // A forged frame with a future epoch is rejected by the guard before any
     // MAC work (the label gate is the outer check).
@@ -139,14 +172,23 @@ fn replay_and_reorder_are_rejected() {
 #[test]
 fn tampered_payload_fails_mac_and_burns_in_parity() {
     let (mut a, mut b) = session_pair();
-    let wire = a.send_record(b"tamper me", Protection::MacOnly).expect("send");
+    let wire = a
+        .send_record(b"tamper me", Protection::MacOnly)
+        .expect("send");
     let mut corrupted = wire.clone();
     let last_payload_byte = corrupted.len() - 1 - 16; // last byte before the tag
     corrupted[last_payload_byte] ^= 0x01;
-    assert!(matches!(b.recv_record(&corrupted), Err(SessionError::BadTag { seq: 0, .. })));
+    assert!(matches!(
+        b.recv_record(&corrupted),
+        Err(SessionError::BadTag { seq: 0, .. })
+    ));
     // The slot burned on BOTH sides (sender signed it, receiver verified it).
     assert_eq!(a.total_sent(), 1);
-    assert_eq!(b.total_accepted(), 1, "burn-on-fail advanced the receiver's expected slot");
+    assert_eq!(
+        b.total_accepted(),
+        1,
+        "burn-on-fail advanced the receiver's expected slot"
+    );
     // The next honest record flows from seq 1 on both sides.
     let w = a.send_record(b"after", Protection::MacOnly).expect("send");
     b.recv_record(&w).expect("accept after failed MAC");
@@ -167,7 +209,10 @@ fn epoch_advance_requires_full_consumption() {
     // Sender's window not yet full: advance refused regardless.
     assert!(matches!(
         a.advance_epoch(),
-        Err(SessionError::Guard(GuardError::IncompleteEpoch { epoch: 0, .. }))
+        Err(SessionError::Guard(GuardError::IncompleteEpoch {
+            epoch: 0,
+            ..
+        }))
     ));
     // Send the last slot; the sender's window is now full.
     let last = a.send_record(b"y", Protection::MacOnly).expect("send");
@@ -175,9 +220,16 @@ fn epoch_advance_requires_full_consumption() {
     // next-epoch consumption under the lagging label.
     assert!(matches!(
         a.send_record(b"z", Protection::MacOnly),
-        Err(SessionError::Guard(GuardError::EpochWindowFull { epoch: 0, .. }))
+        Err(SessionError::Guard(GuardError::EpochWindowFull {
+            epoch: 0,
+            ..
+        }))
     ));
-    assert_eq!(a.send_epoch(), 0, "the label must not have silently advanced");
+    assert_eq!(
+        a.send_epoch(),
+        0,
+        "the label must not have silently advanced"
+    );
     // The receiver catches up and auto-advances at its boundary; the sender
     // advances explicitly. Labels move contiguously on both sides.
     for w in wires.iter().chain(std::iter::once(&last)) {
@@ -185,7 +237,9 @@ fn epoch_advance_requires_full_consumption() {
     }
     assert_eq!(a.advance_epoch().expect("sender advance"), 1);
     assert_eq!(b.recv_epoch(), 1, "receiver auto-advanced at the boundary");
-    let w = a.send_record(b"epoch 1", Protection::MacOnly).expect("send in epoch 1");
+    let w = a
+        .send_record(b"epoch 1", Protection::MacOnly)
+        .expect("send in epoch 1");
     let (frame, _) = decode_frame(&w).unwrap();
     assert_eq!(frame.epoch, 1, "label advanced contiguously");
     assert_eq!(frame.seq, MSGS_PER_EPOCH);
@@ -200,7 +254,10 @@ fn resync_converges_from_lost_records() {
     let (mut a, mut b) = session_pair();
     let mut wires = Vec::new();
     for i in 0..3 {
-        wires.push(a.send_record(&[i as u8; 4], Protection::MacOnly).expect("send"));
+        wires.push(
+            a.send_record(&[i as u8; 4], Protection::MacOnly)
+                .expect("send"),
+        );
     }
     // Receiver got only the first two; the third was lost in flight.
     for w in &wires[..2] {
@@ -217,7 +274,9 @@ fn resync_converges_from_lost_records() {
     assert_eq!(b.total_accepted(), 3);
     // Traffic continues from the aligned state: the sender's last epoch-0
     // slot lands punctually.
-    let w = a.send_record(b"after resync", Protection::MacOnly).expect("send");
+    let w = a
+        .send_record(b"after resync", Protection::MacOnly)
+        .expect("send");
     b.recv_record(&w).expect("accept after resync");
     assert_eq!(a.total_sent(), 4);
     assert_eq!(b.total_accepted(), 4);
@@ -229,10 +288,14 @@ fn resync_converges_from_lost_records() {
 fn otp_payloads_roundtrip_across_the_wire() {
     let (mut a, mut b) = session_pair();
     for i in 0..3u32 {
-        let payload: Vec<u8> = (0..40).map(|j| (i as u8).wrapping_mul(j as u8 + 1).wrapping_add(1)).collect();
+        let payload: Vec<u8> = (0..40)
+            .map(|j| (i as u8).wrapping_mul(j as u8 + 1).wrapping_add(1))
+            .collect();
         let wire = a.send_record(&payload, Protection::Otp).expect("send");
         // The wire bytes must NOT contain the plaintext.
-        assert!(!wire.windows(payload.len().min(8)).any(|w| w == &payload[..payload.len().min(8)]));
+        assert!(!wire
+            .windows(payload.len().min(8))
+            .any(|w| w == &payload[..payload.len().min(8)]));
         let back = b.recv_record(&wire).expect("accept");
         assert_eq!(back, payload);
     }

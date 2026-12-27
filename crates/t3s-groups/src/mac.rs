@@ -90,16 +90,27 @@ impl GroupTagpads {
         }
         let n = members.len();
         if material.len() < n * SLICE_MIN {
-            return Err(GroupError::MaterialLayout("material too small for per-sender slices"));
+            return Err(GroupError::MaterialLayout(
+                "material too small for per-sender slices",
+            ));
         }
         if material.len() % n != 0 {
-            return Err(GroupError::MaterialLayout("material length not divisible by the member count"));
+            return Err(GroupError::MaterialLayout(
+                "material length not divisible by the member count",
+            ));
         }
         let slice_len = material.len() / n;
         if slice_len % TAG_LEN != 0 {
-            return Err(GroupError::MaterialLayout("slice length must be a multiple of the tag size"));
+            return Err(GroupError::MaterialLayout(
+                "slice length must be a multiple of the tag size",
+            ));
         }
-        Ok(GroupTagpads { epoch, members, slice_len, material: material.to_vec() })
+        Ok(GroupTagpads {
+            epoch,
+            members,
+            slice_len,
+            material: material.to_vec(),
+        })
     }
 
     pub fn epoch(&self) -> u64 {
@@ -127,12 +138,18 @@ impl GroupTagpads {
 
     /// The affine key `(a, b)` carved from the head of the sender's slice.
     pub fn key_of(&self, sender: MemberId) -> Result<(Field2_128, Field2_128), GroupError> {
-        let (start, _) = self.slice_range(sender).ok_or(GroupError::NotMember(sender))?;
+        let (start, _) = self
+            .slice_range(sender)
+            .ok_or(GroupError::NotMember(sender))?;
         let a = Field2_128::from_be_bytes(
-            self.material[start..start + 16].try_into().expect("slice_len ≥ 32"),
+            self.material[start..start + 16]
+                .try_into()
+                .expect("slice_len ≥ 32"),
         );
         let b = Field2_128::from_be_bytes(
-            self.material[start + 16..start + KEY_LEN].try_into().expect("slice_len ≥ 32"),
+            self.material[start + 16..start + KEY_LEN]
+                .try_into()
+                .expect("slice_len ≥ 32"),
         );
         Ok((a, b))
     }
@@ -188,9 +205,14 @@ impl GroupTagpads {
         let (a, b) = self.key_of(sender)?;
         let pad = self
             .pad_at(sender, counter)
-            .ok_or(GroupError::TagpadExhausted { member: sender, epoch: self.epoch })?;
+            .ok_or(GroupError::TagpadExhausted {
+                member: sender,
+                epoch: self.epoch,
+            })?;
         let blocks = message_blocks(self.epoch, sender, counter, payload);
-        let masked = fold_at_key(a, &blocks).xor(b).xor(Field2_128::from_be_bytes(&pad));
+        let masked = fold_at_key(a, &blocks)
+            .xor(b)
+            .xor(Field2_128::from_be_bytes(&pad));
         Ok(masked.to_be_bytes())
     }
 
@@ -238,7 +260,9 @@ mod tests {
 
     fn material(n: usize, slice_len: usize) -> Vec<u8> {
         // Deterministic test material — never a production entropy claim.
-        (0..n * slice_len).map(|i| (i as u8).wrapping_mul(31).wrapping_add(7)).collect()
+        (0..n * slice_len)
+            .map(|i| (i as u8).wrapping_mul(31).wrapping_add(7))
+            .collect()
     }
 
     #[test]
@@ -258,12 +282,16 @@ mod tests {
         // 2 members × 48 minimum = 96 bytes needed; 80 is too small.
         assert!(matches!(
             GroupTagpads::carve(0, &material(2, 40), &[m(1), m(2)]),
-            Err(GroupError::MaterialLayout("material too small for per-sender slices"))
+            Err(GroupError::MaterialLayout(
+                "material too small for per-sender slices"
+            ))
         ));
         // 3 members: 145 ≥ 144 (minimum) but not divisible by 3.
         assert!(matches!(
             GroupTagpads::carve(0, &alloc::vec![0u8; 145], &[m(1), m(2), m(3)]),
-            Err(GroupError::MaterialLayout("material length not divisible by the member count"))
+            Err(GroupError::MaterialLayout(
+                "material length not divisible by the member count"
+            ))
         ));
     }
 
@@ -304,7 +332,9 @@ mod tests {
         let mut m2 = GroupTagpads::carve(0, &material(3, 64), &[m(1), m(2), m(3)]).unwrap();
         let mut recv = m2.clone();
         let forged_as_m1 = m2.tag(m(1), 0, b"claimed identity").unwrap();
-        assert!(recv.verify(m(1), 0, b"claimed identity", &forged_as_m1).unwrap());
+        assert!(recv
+            .verify(m(1), 0, b"claimed identity", &forged_as_m1)
+            .unwrap());
         let _ = SenderAuth::MembershipClaimed.tags_per_message(3, 5);
     }
 
@@ -322,7 +352,10 @@ mod tests {
         payload[0] = 0xAA;
         payload[16] = 0xBB;
         let tag = pads.tag(m(1), 0, &payload).unwrap();
-        assert!(pads.verify(m(1), 0, &payload, &tag).unwrap(), "untampered verifies");
+        assert!(
+            pads.verify(m(1), 0, &payload, &tag).unwrap(),
+            "untampered verifies"
+        );
         let mut forged = payload.clone();
         forged[15] ^= 0x01; // bit 0 of block n−2 (second-to-last payload chunk)
         forged[31] ^= 0x02; // bit 1 of block n−1 (last payload chunk)
@@ -368,7 +401,9 @@ mod review_systems_tests {
     }
 
     fn material(len: usize) -> Vec<u8> {
-        (0..len).map(|i| (i as u8).wrapping_mul(31).wrapping_add(7)).collect()
+        (0..len)
+            .map(|i| (i as u8).wrapping_mul(31).wrapping_add(7))
+            .collect()
     }
 
     #[test]
@@ -381,7 +416,10 @@ mod review_systems_tests {
         // and mis-verifies on the old release build).
         let mut pads = GroupTagpads::carve(0, &material(2 * 64), &[m(1), m(2)]).unwrap();
         let huge = (usize::MAX / TAG_LEN) as u64;
-        assert!(pads.pad_at(m(1), huge).is_none(), "huge counter is exhaustion");
+        assert!(
+            pads.pad_at(m(1), huge).is_none(),
+            "huge counter is exhaustion"
+        );
         assert!(pads.pad_at(m(1), u64::MAX).is_none());
         // tag() surfaces the same refusal as the documented exhaustion error.
         assert!(matches!(

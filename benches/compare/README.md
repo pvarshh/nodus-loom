@@ -1,5 +1,10 @@
 # benches/compare: the side-by-side baseline harnesses
 
+`CARGO_TARGET_DIR` is a local convention of the bench sessions, not a
+requirement: a fresh clone needs no env vars. The Go and OpenSSL legs of
+`run-all.sh` need only the Go toolchain and homebrew `openssl@4` (see the
+script header).
+
 Same-machine comparators for `docs/benchmark-comparison.md`: t3s's implemented
 data path vs the deployed TLS 1.3 stack with the PQ-hybrid group
 (X25519MLKEM768, what ~73% of top sites negotiate). Raw numbers and proofs:

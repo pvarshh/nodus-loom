@@ -52,10 +52,7 @@ pub enum CarveError {
     /// The delivered pad is smaller than the layout demands. The establishment
     /// layer must treat this as a delivery fault (ledger-visible), never
     /// carve past the pad.
-    PadTooSmall {
-        have: usize,
-        need: usize,
-    },
+    PadTooSmall { have: usize, need: usize },
     /// The direction's tagpad is too short to hold the 32-byte positional
     /// hash key plus any pad.
     KeyCarveTooShort,
@@ -80,7 +77,10 @@ impl SessionCarve {
     /// first 32 bytes of the direction's tagpad ARE the affine key
     /// `(a, b)`; the remainder is the one-time pad for messages. This is the
     /// 07 §3 key model — hash keys amortize over the session, pads do not.
-    pub fn session_mac(&mut self, direction: crate::mac::Direction) -> Result<crate::mac::SessionMac, CarveError> {
+    pub fn session_mac(
+        &mut self,
+        direction: crate::mac::Direction,
+    ) -> Result<crate::mac::SessionMac, CarveError> {
         use crate::field::FieldElem;
         use crate::mac::{AffineKey, SessionMac};
         let pad = match direction {
@@ -114,7 +114,10 @@ impl SessionCarve {
         let mut stream = pad;
         let need = layout.total();
         if stream.remaining() < need as u64 {
-            return Err(CarveError::PadTooSmall { have: stream.remaining() as usize, need });
+            return Err(CarveError::PadTooSmall {
+                have: stream.remaining() as usize,
+                need,
+            });
         }
         let mut take = |n: usize| -> PadStream {
             // `take` cannot fail: the total was checked above.
@@ -124,9 +127,20 @@ impl SessionCarve {
         let tagpad_send = take(layout.tagpad_send);
         let tagpad_recv = take(layout.tagpad_recv);
         let otp_allowance = take(layout.otp_allowance);
-        let prep = if layout.prep > 0 { Some(take(layout.prep)) } else { None };
+        let prep = if layout.prep > 0 {
+            Some(take(layout.prep))
+        } else {
+            None
+        };
         let audit_pad = take(layout.audit_pad);
-        Ok(SessionCarve { stream_id: id, tagpad_send, tagpad_recv, otp_allowance, prep, audit_pad })
+        Ok(SessionCarve {
+            stream_id: id,
+            tagpad_send,
+            tagpad_recv,
+            otp_allowance,
+            prep,
+            audit_pad,
+        })
     }
 }
 
@@ -177,7 +191,13 @@ mod tests {
 
     #[test]
     fn carve_slices_are_disjoint_and_positional() {
-        let layout = CarveLayout { tagpad_send: 16, tagpad_recv: 16, otp_allowance: 8, prep: 8, audit_pad: 8 };
+        let layout = CarveLayout {
+            tagpad_send: 16,
+            tagpad_recv: 16,
+            otp_allowance: 8,
+            prep: 8,
+            audit_pad: 8,
+        };
         let mut carve = SessionCarve::carve(pad_of(56), layout).expect("fits");
         assert_eq!(carve.tagpad_send.next_offset(), 0);
         assert_eq!(carve.tagpad_send.remaining(), 16);
@@ -199,16 +219,33 @@ mod tests {
 
     #[test]
     fn prep_epoch_opens_exactly_once() {
-        let layout = CarveLayout { tagpad_send: 8, tagpad_recv: 8, otp_allowance: 0, prep: 0, audit_pad: 0 };
-        let mut prep = PrepEpoch::sealed(SessionCarve::carve(pad_of(16), layout).expect("fits"));        assert!(prep.is_sealed());
+        let layout = CarveLayout {
+            tagpad_send: 8,
+            tagpad_recv: 8,
+            otp_allowance: 0,
+            prep: 0,
+            audit_pad: 0,
+        };
+        let mut prep = PrepEpoch::sealed(SessionCarve::carve(pad_of(16), layout).expect("fits"));
+        assert!(prep.is_sealed());
         assert!(prep.open().is_ok());
         assert!(!prep.is_sealed());
-        assert_eq!(prep.open().unwrap_err(), PrepError::AlreadyOpened, "replay of flight-1 is rejected");
+        assert_eq!(
+            prep.open().unwrap_err(),
+            PrepError::AlreadyOpened,
+            "replay of flight-1 is rejected"
+        );
     }
 
     #[test]
     fn zero_prep_means_no_prep_slice() {
-        let layout = CarveLayout { tagpad_send: 8, tagpad_recv: 8, otp_allowance: 0, prep: 0, audit_pad: 0 };
+        let layout = CarveLayout {
+            tagpad_send: 8,
+            tagpad_recv: 8,
+            otp_allowance: 0,
+            prep: 0,
+            audit_pad: 0,
+        };
         let carve = SessionCarve::carve(pad_of(16), layout).expect("fits");
         assert!(carve.prep.is_none());
     }

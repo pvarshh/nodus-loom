@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! Dispersal encode/recover — the availability engine's codec rates, plus
 //! the overhead identities at menu parameters (29 §5's stage-4 metrics; the
 //! grace-window LEAK quantification against OQ-21 is the specialist
@@ -27,7 +38,9 @@ fn masks(seed: u64) -> impl FnMut(usize) -> Vec<u8> {
     move |n: usize| {
         let mut out = vec![0u8; n];
         for b in out.iter_mut() {
-            state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            state = state
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             *b = (state >> 33) as u8;
         }
         out
@@ -60,7 +73,9 @@ fn bench_dispersal(c: &mut Criterion) {
     group.throughput(Throughput::Bytes(secret.len() as u64));
     group.bench_function("yamamoto-encode-64k", |b| {
         b.iter(|| {
-            let shares = ramp.encode(black_box(&secret), &mut masks(7)).expect("encode");
+            let shares = ramp
+                .encode(black_box(&secret), &mut masks(7))
+                .expect("encode");
             black_box(shares);
         });
     });
@@ -69,11 +84,17 @@ fn bench_dispersal(c: &mut Criterion) {
     let chosen: Vec<(usize, &[u8])> = (0..8).map(|i| (i + 1, shares[i].as_slice())).collect();
     group.bench_function("yamamoto-decode-8of10-64k", |b| {
         b.iter(|| {
-            black_box(ramp.decode(black_box(&chosen), secret.len()).expect("recover"));
+            black_box(
+                ramp.decode(black_box(&chosen), secret.len())
+                    .expect("recover"),
+            );
         });
     });
 
-    let ida = IdaCodec { threshold: 4, shares: 8 };
+    let ida = IdaCodec {
+        threshold: 4,
+        shares: 8,
+    };
     group.bench_function("ida-encode-64k", |b| {
         b.iter(|| {
             black_box(ida.encode(black_box(&secret)).expect("encode"));
@@ -83,16 +104,26 @@ fn bench_dispersal(c: &mut Criterion) {
     let picked: Vec<(usize, &[u8])> = (0..4).map(|i| (i, pieces[i].as_slice())).collect();
     group.bench_function("ida-decode-4of8-64k", |b| {
         b.iter(|| {
-            black_box(ida.decode(black_box(&picked), secret.len()).expect("decode"));
+            black_box(
+                ida.decode(black_box(&picked), secret.len())
+                    .expect("decode"),
+            );
         });
     });
 
     // Smaller-scale recovery sweep (the subset geometry, not throughput).
     group.bench_function("yamamoto-decode-all-45-subsets", |b| {
         b.iter_batched(
-            || (0..8usize).map(|i| (i + 1, shares[i].as_slice())).collect::<Vec<_>>(),
+            || {
+                (0..8usize)
+                    .map(|i| (i + 1, shares[i].as_slice()))
+                    .collect::<Vec<_>>()
+            },
             |subset| {
-                black_box(ramp.decode(black_box(&subset), secret.len()).expect("recover"));
+                black_box(
+                    ramp.decode(black_box(&subset), secret.len())
+                        .expect("recover"),
+                );
             },
             BatchSize::SmallInput,
         );
@@ -109,17 +140,22 @@ fn bench_dispersal(c: &mut Criterion) {
             let mut bufs = vec![Vec::with_capacity(STREAM_BLOCK / 4); 10];
             let groups = STREAM_BLOCK / 4;
             let m = gen(groups * 4);
-            ramp.encode_block(black_box(&stream_secret), &m, &mut bufs).expect("encode");
+            ramp.encode_block(black_box(&stream_secret), &m, &mut bufs)
+                .expect("encode");
             black_box(&bufs);
         });
     });
     let stream_shares = ramp.encode(&stream_secret, &mut masks(7)).expect("encode");
-    let solver = ramp.solver_for(&(1..=8usize).collect::<Vec<_>>()).expect("solver");
+    let solver = ramp
+        .solver_for(&(1..=8usize).collect::<Vec<_>>())
+        .expect("solver");
     group.bench_function("yamamoto-decode-block-1m-solver", |b| {
         b.iter(|| {
             let blocks: Vec<&[u8]> = (0..8).map(|i| stream_shares[i].as_slice()).collect();
             let mut out = Vec::with_capacity(STREAM_BLOCK);
-            solver.decode_block_into(black_box(&blocks), &mut out).expect("recover");
+            solver
+                .decode_block_into(black_box(&blocks), &mut out)
+                .expect("recover");
             black_box(out);
         });
     });
@@ -134,9 +170,9 @@ fn bench_dispersal(c: &mut Criterion) {
 fn bench_1gb_stream() {
     let ramp = YamamotoRamp::MENU_DEFAULT;
     const CHUNK: usize = 4 * 1024 * 1024; // 4 MiB blocks — group-aligned (ℓ = 4)
-    // Object size: 1024 MiB by default; T3S_DISPERSAL_1GB_MB=<mib> down-scales
-    // for disk-capped machines (the streaming rate is scale-independent, so
-    // the throughput figures carry over).
+                                          // Object size: 1024 MiB by default; T3S_DISPERSAL_1GB_MB=<mib> down-scales
+                                          // for disk-capped machines (the streaming rate is scale-independent, so
+                                          // the throughput figures carry over).
     const N: usize = 10;
     const RECOVER_SHARES: usize = 8;
     let object_mib: usize = std::env::var("T3S_DISPERSAL_1GB_MB")
@@ -163,7 +199,9 @@ fn bench_1gb_stream() {
 
     // --- encode: stream the object chunk-by-chunk into n share files ---
     let mut writers: Vec<std::fs::File> = (0..N)
-        .map(|i| std::fs::File::create(root.join(format!("share-{i:02}"))).expect("create share file"))
+        .map(|i| {
+            std::fs::File::create(root.join(format!("share-{i:02}"))).expect("create share file")
+        })
         .collect();
     let mut gen = ChunkGen(0xC0FFEE);
     let mut chunk = vec![0u8; CHUNK];
@@ -175,7 +213,8 @@ fn bench_1gb_stream() {
         let groups = CHUNK / 4;
         let m = mask_gen(groups * 4);
         let mut bufs = vec![Vec::with_capacity(groups); N];
-        ramp.encode_block(&chunk, &m, &mut bufs).expect("encode block");
+        ramp.encode_block(&chunk, &m, &mut bufs)
+            .expect("encode block");
         for (w, buf) in writers.iter_mut().zip(&bufs) {
             std::io::Write::write_all(w, buf).expect("write share chunk");
         }
@@ -198,7 +237,9 @@ fn bench_1gb_stream() {
     let readers: Vec<std::fs::File> = (0..RECOVER_SHARES)
         .map(|i| std::fs::File::open(root.join(format!("share-{i:02}"))).expect("open share file"))
         .collect();
-    let solver = ramp.solver_for(&(1..=RECOVER_SHARES).collect::<Vec<_>>()).expect("solver");
+    let solver = ramp
+        .solver_for(&(1..=RECOVER_SHARES).collect::<Vec<_>>())
+        .expect("solver");
     let mut read_bufs: Vec<Vec<u8>> = vec![vec![0u8; CHUNK / 4]; RECOVER_SHARES];
     let mut out = Vec::with_capacity(CHUNK);
     let mut gen_check = ChunkGen(0xC0FFEE);
@@ -208,13 +249,21 @@ fn bench_1gb_stream() {
     while verified < object {
         for (buf, r) in read_bufs.iter_mut().zip(&readers) {
             use std::io::Read;
-            r.take(CHUNK as u64 / 4).read_exact(buf).expect("read share chunk");
+            r.take(CHUNK as u64 / 4)
+                .read_exact(buf)
+                .expect("read share chunk");
         }
         out.clear();
         let blocks: Vec<&[u8]> = read_bufs.iter().map(|b| b.as_slice()).collect();
-        solver.decode_block_into(&blocks, &mut out).expect("decode block");
+        solver
+            .decode_block_into(&blocks, &mut out)
+            .expect("decode block");
         gen_check.fill(&mut expected);
-        assert_eq!(out[..], expected[..], "recovered bytes must match the source");
+        assert_eq!(
+            out[..],
+            expected[..],
+            "recovered bytes must match the source"
+        );
         verified += CHUNK;
     }
     let recover_secs = recover_start.elapsed().as_secs_f64();
@@ -233,9 +282,7 @@ fn bench_1gb_stream() {
         }
     }
     let dir_removed = std::fs::remove_dir(&root).is_ok();
-    println!(
-        "[dispersal-1gb] cleanup: removed {removed} share files, dir removed: {dir_removed}"
-    );
+    println!("[dispersal-1gb] cleanup: removed {removed} share files, dir removed: {dir_removed}");
 }
 
 fn bench_with_optional_1gb(c: &mut Criterion) {

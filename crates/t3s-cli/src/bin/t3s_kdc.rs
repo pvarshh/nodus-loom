@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! t3s-kdc — the demo Key Delivery Committee.
 //!
 //! Two topologies:
@@ -73,16 +84,30 @@ type Records = Arc<Mutex<Vec<persist::EstablishmentRecord>>>;
 
 fn main() {
     let args: Vec<String> = std::env::args().skip(1).collect();
-    let port: u16 = arg(&args, "--port").and_then(|v| v.parse().ok()).unwrap_or(7600);
+    t3s_cli::check_flags(
+        "t3s-kdc",
+        &args,
+        &["--port", "--os-rng", "--seed", "--node-index", "--kdc-peer", "--state-dir"],
+        "[--port N] [--os-rng] [--seed N] [--node-index N] [--kdc-peer HOST:PORT]... [--state-dir DIR]",
+    );
+    let port: u16 = arg(&args, "--port")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(7600);
     let use_os_rng = args.iter().any(|a| a == "--os-rng");
-    let seed: u64 = arg(&args, "--seed").and_then(|v| v.parse().ok()).unwrap_or(0xC0FFEE);
+    let seed: u64 = arg(&args, "--seed")
+        .and_then(|v| v.parse().ok())
+        .unwrap_or(0xC0FFEE);
     let node_index: Option<usize> = arg(&args, "--node-index").and_then(|v| v.parse().ok());
     let peer_addrs = arg_multi(&args, "--kdc-peer");
     let state_dir = arg(&args, "--state-dir").map(PathBuf::from);
 
     let is_coordinator = node_index.map(|i| i == 0).unwrap_or(true);
     let n_local = if node_index.is_some() { 1 } else { 3 };
-    let members_total = if node_index.is_some() { 1 + peer_addrs.len() } else { 3 };
+    let members_total = if node_index.is_some() {
+        1 + peer_addrs.len()
+    } else {
+        3
+    };
 
     // ---- entropy + node identity -------------------------------------
     // Deterministic seeds line up across processes: node i runs
@@ -96,7 +121,9 @@ fn main() {
         let src: Box<dyn KeySource> = if use_os_rng {
             Box::new(OsRngSource)
         } else {
-            Box::new(DeterministicSource::seeded(seed.wrapping_add(logical as u64 * 0x1000)))
+            Box::new(DeterministicSource::seeded(
+                seed.wrapping_add(logical as u64 * 0x1000),
+            ))
         };
         nodes.push(KdcNode::new(id, src));
     }
@@ -123,7 +150,11 @@ fn main() {
     }
     let key_was_persisted = state_dir
         .as_ref()
-        .map(|dir| persist::read_audit_key(dir).map(|o| o.is_some()).unwrap_or(false))
+        .map(|dir| {
+            persist::read_audit_key(dir)
+                .map(|o| o.is_some())
+                .unwrap_or(false)
+        })
         .unwrap_or(false);
     if !key_was_persisted {
         if use_os_rng {
@@ -138,7 +169,12 @@ fn main() {
         }
     }
 
-    let fed = Arc::new(Mutex::new(Fed { nodes, session_seq, audit_key, pending: HashMap::new() }));
+    let fed = Arc::new(Mutex::new(Fed {
+        nodes,
+        session_seq,
+        audit_key,
+        pending: HashMap::new(),
+    }));
     let established: Arc<Mutex<HashSet<String>>> = Arc::new(Mutex::new(HashSet::new()));
     let records: Records = Arc::new(Mutex::new(loaded_records));
     // name → the WRITER half of that endpoint's control connection (each
@@ -209,7 +245,16 @@ fn main() {
         let conn_count = Arc::clone(&conn_count);
         std::thread::spawn(move || {
             serve_endpoint(
-                fed, writers, established, records, peer_links, done_cv, state_dir, is_coordinator, members_total, stream,
+                fed,
+                writers,
+                established,
+                records,
+                peer_links,
+                done_cv,
+                state_dir,
+                is_coordinator,
+                members_total,
+                stream,
             );
             *conn_count.lock().expect("count") -= 1;
         });
@@ -256,7 +301,9 @@ fn serve_coordinator_link(
             continue;
         };
         eprintln!("[kdc] bridge received: {a} ↔ {b} (req {req_id})");
-        match peer_establish(&fed, &writers, &state_dir, &records, req_id, session, &a, &b, audit_key) {
+        match peer_establish(
+            &fed, &writers, &state_dir, &records, req_id, session, &a, &b, audit_key,
+        ) {
             Ok(()) => {
                 let payload = req_id.to_le_bytes();
                 if let Err(e) = send_msg(&mut writer, msg::SHAREDONE, &payload) {
@@ -292,7 +339,9 @@ fn peer_establish(
         let b_tag = ep_tag(b);
         for node in g.nodes.iter_mut() {
             for (name, tag) in [(a, a_tag), (b, b_tag)] {
-                let (tape, env) = node.commission_tape(tag, TAPE_LEN).map_err(|e| e.to_string())?;
+                let (tape, env) = node
+                    .commission_tape(tag, TAPE_LEN)
+                    .map_err(|e| e.to_string())?;
                 let mut payload = Vec::with_capacity(8 + 16 + env.len());
                 payload.extend_from_slice(&node.id.0);
                 payload.extend_from_slice(&tape.stream.0);
@@ -303,9 +352,15 @@ fn peer_establish(
                     send_msg(stream, msg::TAPE, &payload).map_err(|e| e.to_string())?;
                 }
             }
-            let share = node.random_share(layout.total()).map_err(|e| e.to_string())?;
-            let ma = node.deliver_share(a_tag, &share).map_err(|e| e.to_string())?;
-            let mb = node.deliver_share(b_tag, &share).map_err(|e| e.to_string())?;
+            let share = node
+                .random_share(layout.total())
+                .map_err(|e| e.to_string())?;
+            let ma = node
+                .deliver_share(a_tag, &share)
+                .map_err(|e| e.to_string())?;
+            let mb = node
+                .deliver_share(b_tag, &share)
+                .map_err(|e| e.to_string())?;
             for_a.push(kdc_delivery(&ma));
             for_b.push(kdc_delivery(&mb));
             ship_delivery(writers, a, &ma)?;
@@ -322,10 +377,15 @@ fn peer_establish(
                 for_b,
             };
             persist::write_establishment(dir, &rec).map_err(|e| e.to_string())?;
-            records.lock().map_err(|_| "poisoned".to_string())?.push(rec);
+            records
+                .lock()
+                .map_err(|_| "poisoned".to_string())?
+                .push(rec);
         }
     }
-    eprintln!("[kdc] peer slice delivered for {a} ↔ {b} (req {req_id}, own tapes + own masked share)");
+    eprintln!(
+        "[kdc] peer slice delivered for {a} ↔ {b} (req {req_id}, own tapes + own masked share)"
+    );
     Ok(())
 }
 
@@ -352,7 +412,10 @@ fn serve_peer_link(fed: Arc<Mutex<Fed>>, done_cv: Arc<Condvar>, mut stream: TcpS
         let mut g = fed.lock().expect("fed");
         if let Some(left) = g.pending.get_mut(&req_id) {
             *left = left.saturating_sub(1);
-            eprintln!("[kdc] peer confirmed establishment {req_id} ({} to go)", *left);
+            eprintln!(
+                "[kdc] peer confirmed establishment {req_id} ({} to go)",
+                *left
+            );
             if *left == 0 {
                 g.pending.remove(&req_id);
                 drop(g);
@@ -379,7 +442,10 @@ fn serve_endpoint(
     members_total: usize,
     mut stream: TcpStream,
 ) {
-    let peer_addr = stream.peer_addr().map(|a| a.to_string()).unwrap_or_default();
+    let peer_addr = stream
+        .peer_addr()
+        .map(|a| a.to_string())
+        .unwrap_or_default();
     let (kind, payload) = match recv_msg(&mut stream) {
         Ok(x) => x,
         Err(e) => {
@@ -410,7 +476,10 @@ fn serve_endpoint(
             return;
         }
     };
-    writers.lock().expect("writers").insert(name.clone(), writer);
+    writers
+        .lock()
+        .expect("writers")
+        .insert(name.clone(), writer);
 
     let mut served_messages = 0u64;
     loop {
@@ -440,7 +509,10 @@ fn serve_endpoint(
                     // Restart replay: re-ship THIS process's persisted
                     // deliveries and spend nothing. Only the coordinator
                     // confirms with AUDITKEY + ESTABLISHED.
-                    eprintln!("[kdc] replaying persisted establishment {} for {a} ↔ {b}", rec.req_id);
+                    eprintln!(
+                        "[kdc] replaying persisted establishment {} for {a} ↔ {b}",
+                        rec.req_id
+                    );
                     match replay_establishment(&writers, &rec, &name) {
                         Ok(()) => {
                             if is_coordinator {
@@ -451,7 +523,16 @@ fn serve_endpoint(
                     }
                 } else if is_coordinator {
                     if let Err(e) = establish(
-                        &fed, &writers, &established, &records, &state_dir, &peer_links, &done_cv, &a, &b, members_total,
+                        &fed,
+                        &writers,
+                        &established,
+                        &records,
+                        &state_dir,
+                        &peer_links,
+                        &done_cv,
+                        &a,
+                        &b,
+                        members_total,
                     ) {
                         eprintln!("[kdc] establishment failed: {e}");
                         // A failed establishment must not wedge the pair for
@@ -468,7 +549,9 @@ fn serve_endpoint(
                 } else {
                     // A fresh establishment is the coordinator's to drive;
                     // this node's BRIDGE will arrive on its own link.
-                    eprintln!("[kdc] {name}: no record here and not the coordinator — awaiting bridge");
+                    eprintln!(
+                        "[kdc] {name}: no record here and not the coordinator — awaiting bridge"
+                    );
                 }
             }
             msg::RELAY => {
@@ -507,13 +590,19 @@ fn record_for(records: &Records, a: &str, b: &str) -> Option<persist::Establishm
 
 /// Ship a persisted record's deliveries to one endpoint (idempotent
 /// replay: the endpoint verifies each against its persisted tape bytes).
-fn replay_establishment(writers: &Writers, rec: &persist::EstablishmentRecord, asking: &str) -> Result<(), String> {
+fn replay_establishment(
+    writers: &Writers,
+    rec: &persist::EstablishmentRecord,
+    asking: &str,
+) -> Result<(), String> {
     let (name, list) = if asking == rec.a {
         (&rec.a, &rec.for_a)
     } else if asking == rec.b {
         (&rec.b, &rec.for_b)
     } else {
-        return Err(format!("requester {asking} is not part of the recorded pair"));
+        return Err(format!(
+            "requester {asking} is not part of the recorded pair"
+        ));
     };
     let mut w = writers.lock().map_err(|_| "poisoned".to_string())?;
     let stream = w.get_mut(name).ok_or("endpoint not connected")?;
@@ -604,7 +693,9 @@ fn establish(
         for name in [a, b] {
             let mut list = Vec::new();
             for node in g.nodes.iter_mut() {
-                let (tape, env) = node.commission_tape(ep_tag(name), TAPE_LEN).map_err(|e| e.to_string())?;
+                let (tape, env) = node
+                    .commission_tape(ep_tag(name), TAPE_LEN)
+                    .map_err(|e| e.to_string())?;
                 list.push((node.id, tape.stream, env));
             }
             envelopes.insert(name.to_string(), list);
@@ -647,9 +738,15 @@ fn establish(
         let a_tag = ep_tag(a);
         let b_tag = ep_tag(b);
         for node in g.nodes.iter_mut() {
-            let share = node.random_share(layout.total()).map_err(|e| e.to_string())?;
-            let ma = node.deliver_share(a_tag, &share).map_err(|e| e.to_string())?;
-            let mb = node.deliver_share(b_tag, &share).map_err(|e| e.to_string())?;
+            let share = node
+                .random_share(layout.total())
+                .map_err(|e| e.to_string())?;
+            let ma = node
+                .deliver_share(a_tag, &share)
+                .map_err(|e| e.to_string())?;
+            let mb = node
+                .deliver_share(b_tag, &share)
+                .map_err(|e| e.to_string())?;
             for_a.push(kdc_delivery(&ma));
             for_b.push(kdc_delivery(&mb));
             ship_delivery(writers, a, &ma)?;
@@ -668,7 +765,10 @@ fn establish(
                 for_b,
             };
             persist::write_establishment(dir, &rec).map_err(|e| e.to_string())?;
-            records.lock().map_err(|_| "poisoned".to_string())?.push(rec);
+            records
+                .lock()
+                .map_err(|_| "poisoned".to_string())?
+                .push(rec);
         }
     }
 
@@ -703,9 +803,13 @@ fn establish(
             let now = Instant::now();
             if now >= deadline {
                 g.pending.remove(&req_id);
-                return Err(format!("peers did not confirm establishment {req_id} in time"));
+                return Err(format!(
+                    "peers did not confirm establishment {req_id} in time"
+                ));
             }
-            let (guard, _timeout) = done_cv.wait_timeout(g, deadline - now).map_err(|_| "poisoned".to_string())?;
+            let (guard, _timeout) = done_cv
+                .wait_timeout(g, deadline - now)
+                .map_err(|_| "poisoned".to_string())?;
             g = guard;
         }
         g.pending.remove(&req_id);
@@ -758,7 +862,12 @@ fn ship_delivery(writers: &Writers, name: &str, m: &MaskedShare) -> Result<(), S
 }
 
 fn kdc_delivery(m: &MaskedShare) -> persist::KdcDelivery {
-    persist::KdcDelivery { stream: m.stream, base: m.base, masked: m.masked.clone(), tag: m.tag.0 }
+    persist::KdcDelivery {
+        stream: m.stream,
+        base: m.base,
+        masked: m.masked.clone(),
+        tag: m.tag.0,
+    }
 }
 
 fn ep_tag(name: &str) -> EndpointTag {
@@ -797,7 +906,7 @@ fn parse_bridge(payload: &[u8]) -> Option<(u32, StreamId, String, String, [u8; 3
 }
 
 #[cfg(test)]
-mod review_systems_tests {
+mod acceptance_tests {
     use super::*;
 
     fn bridge(req: u32, a: &str, b: &str) -> Vec<u8> {

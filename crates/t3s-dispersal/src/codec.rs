@@ -4,16 +4,28 @@ use t3s_core::field8::{eval_points, Gf8};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DispersalError {
-    TooFewShares { have: usize, need: usize },
+    TooFewShares {
+        have: usize,
+        need: usize,
+    },
     DuplicateShareIndex,
-    ShareIndexOutOfRange { index: usize, shares: usize },
+    ShareIndexOutOfRange {
+        index: usize,
+        shares: usize,
+    },
     /// A share's byte length does not match the encoding's group count —
     /// a truncated or foreign share (checked in release builds too; a
     /// length-desynced decode must fail loudly, never index out of bounds).
-    ShareLengthMismatch { index: usize, expected: usize, got: usize },
+    ShareLengthMismatch {
+        index: usize,
+        expected: usize,
+        got: usize,
+    },
     /// A stored share's WC-MAC tag did not verify (client layer): tampered
     /// or rolled-back share.
-    ShareTagMismatch { share_index: usize },
+    ShareTagMismatch {
+        share_index: usize,
+    },
     /// The caller's pad/mask stream ran out (or is already past the
     /// positionally derived offset — pad streams never rewind, I1/I7).
     PadStreamExhausted,
@@ -25,20 +37,38 @@ pub enum DispersalError {
 impl core::fmt::Display for DispersalError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            DispersalError::TooFewShares { have, need } => write!(f, "need {} shares, have {}", need, have),
+            DispersalError::TooFewShares { have, need } => {
+                write!(f, "need {} shares, have {}", need, have)
+            }
             DispersalError::DuplicateShareIndex => write!(f, "duplicate share index"),
             DispersalError::ShareIndexOutOfRange { index, shares } => {
                 write!(f, "share index {} out of range (n = {})", index, shares)
             }
-            DispersalError::ShareLengthMismatch { index, expected, got } => {
-                write!(f, "share {} has {} bytes, expected {}", index, got, expected)
+            DispersalError::ShareLengthMismatch {
+                index,
+                expected,
+                got,
+            } => {
+                write!(
+                    f,
+                    "share {} has {} bytes, expected {}",
+                    index, got, expected
+                )
             }
             DispersalError::ShareTagMismatch { share_index } => {
-                write!(f, "WC-MAC tag mismatch on share {} (tampered or rolled back)", share_index)
+                write!(
+                    f,
+                    "WC-MAC tag mismatch on share {} (tampered or rolled back)",
+                    share_index
+                )
             }
-            DispersalError::PadStreamExhausted => write!(f, "pad/mask stream exhausted (never rewinds)"),
+            DispersalError::PadStreamExhausted => {
+                write!(f, "pad/mask stream exhausted (never rewinds)")
+            }
             DispersalError::SingularSystem => write!(f, "recovery system singular"),
-            DispersalError::SecretTooLargeForGf8Group => write!(f, "parameter set exceeds GF(2^8) capacity"),
+            DispersalError::SecretTooLargeForGf8Group => {
+                write!(f, "parameter set exceeds GF(2^8) capacity")
+            }
             DispersalError::BadParameters => write!(f, "bad codec parameters"),
         }
     }
@@ -191,13 +221,22 @@ impl GraceLeak {
 /// [`measured_grace_equivocation`], which derives the same number from the
 /// linear algebra instead of the formula — OQ-21's acceptance test is their
 /// agreement at every capture count.
-pub fn grace_leak_profile(recover: usize, privacy: usize, captured: usize) -> Result<GraceLeak, DispersalError> {
+pub fn grace_leak_profile(
+    recover: usize,
+    privacy: usize,
+    captured: usize,
+) -> Result<GraceLeak, DispersalError> {
     if privacy == 0 || privacy >= recover {
         return Err(DispersalError::BadParameters);
     }
     let l = recover - privacy;
     let equivocation_dim = recover.saturating_sub(captured.max(privacy));
-    Ok(GraceLeak { captured, equivocation_dim, secret_dim: l, leak_dim: l - equivocation_dim })
+    Ok(GraceLeak {
+        captured,
+        equivocation_dim,
+        secret_dim: l,
+        leak_dim: l - equivocation_dim,
+    })
 }
 
 /// The MEASURED equivocation dimension: build the evaluation rows of the
@@ -206,7 +245,11 @@ pub fn grace_leak_profile(recover: usize, privacy: usize, captured: usize) -> Re
 /// (`privacy..recover`), and take the projection's rank — the secret's
 /// residual freedom given the captured shares, straight from the linear
 /// algebra with no formula involved.
-pub fn measured_grace_equivocation(recover: usize, privacy: usize, captured: usize) -> Result<usize, DispersalError> {
+pub fn measured_grace_equivocation(
+    recover: usize,
+    privacy: usize,
+    captured: usize,
+) -> Result<usize, DispersalError> {
     if privacy == 0 || privacy >= recover || recover > 255 || captured > 255 {
         return Err(DispersalError::BadParameters);
     }
@@ -219,7 +262,10 @@ pub fn measured_grace_equivocation(recover: usize, privacy: usize, captured: usi
         .map(|&x| (0..k).map(|c| gf8_pow(x, c as u32)).collect())
         .collect();
     let basis = kernel_basis(&rows, k);
-    let projected: Vec<Vec<Gf8>> = basis.iter().map(|v| (t..k).map(|c| v[c]).collect()).collect();
+    let projected: Vec<Vec<Gf8>> = basis
+        .iter()
+        .map(|v| (t..k).map(|c| v[c]).collect())
+        .collect();
     let rank = l - null_space_dim(&projected, l);
     Ok(rank)
 }
@@ -252,7 +298,11 @@ fn vandermonde(points: &[Gf8], width: usize) -> Vec<Vec<Gf8>> {
 fn invert_matrix(a: &[Vec<Gf8>]) -> Option<Vec<Vec<Gf8>>> {
     let k = a.len();
     let identity_rhs: Vec<Vec<Gf8>> = (0..k)
-        .map(|r| (0..k).map(|c| if c == r { Gf8::ONE } else { Gf8::ZERO }).collect())
+        .map(|r| {
+            (0..k)
+                .map(|c| if c == r { Gf8::ONE } else { Gf8::ZERO })
+                .collect()
+        })
         .collect();
     gauss_solve_columns(a, &identity_rhs)
 }
@@ -330,14 +380,21 @@ pub struct RampSolver {
 impl RampSolver {
     /// Build the solver for `indices` (1-based share indices, distinct).
     /// All indices must lie in `1..=255` (the fixed point set).
-    pub fn new(indices: &[usize], secret_off: usize, secret_width: usize) -> Result<RampSolver, DispersalError> {
+    pub fn new(
+        indices: &[usize],
+        secret_off: usize,
+        secret_width: usize,
+    ) -> Result<RampSolver, DispersalError> {
         if indices.is_empty() || secret_off == 0 || secret_width == 0 {
             return Err(DispersalError::BadParameters);
         }
         let mut seen = [false; 256];
         for &idx in indices {
             if idx == 0 || idx > 255 {
-                return Err(DispersalError::ShareIndexOutOfRange { index: idx, shares: 255 });
+                return Err(DispersalError::ShareIndexOutOfRange {
+                    index: idx,
+                    shares: 255,
+                });
             }
             if seen[idx] {
                 return Err(DispersalError::DuplicateShareIndex);
@@ -346,7 +403,12 @@ impl RampSolver {
         }
         let points: Vec<Gf8> = indices.iter().map(|&i| Gf8(i as u8)).collect();
         let vinv = vandermonde_inverse(&points).ok_or(DispersalError::SingularSystem)?;
-        Ok(RampSolver { vinv, secret_off, secret_width, width: indices.len() })
+        Ok(RampSolver {
+            vinv,
+            secret_off,
+            secret_width,
+            width: indices.len(),
+        })
     }
 
     /// Number of shares this solver consumes per block (its system width).
@@ -358,9 +420,16 @@ impl RampSolver {
     /// for this block (one byte per group, all equal length). Appends
     /// `secret_width` bytes per group to `out` — group-major secret order.
     /// The caller truncates against the true secret length.
-    pub fn decode_block_into(&self, share_blocks: &[&[u8]], out: &mut Vec<u8>) -> Result<(), DispersalError> {
+    pub fn decode_block_into(
+        &self,
+        share_blocks: &[&[u8]],
+        out: &mut Vec<u8>,
+    ) -> Result<(), DispersalError> {
         if share_blocks.len() != self.width {
-            return Err(DispersalError::TooFewShares { have: share_blocks.len(), need: self.width });
+            return Err(DispersalError::TooFewShares {
+                have: share_blocks.len(),
+                need: self.width,
+            });
         }
         let groups = share_blocks[0].len();
         for (r, bytes) in share_blocks.iter().enumerate() {
@@ -400,9 +469,16 @@ impl RampSolver {
     /// the proactive re-sharing primitive's input (`reshare` re-mints
     /// shares from these with fresh masks). Appends `width` bytes per group,
     /// group-major.
-    pub fn coeffs_block_into(&self, share_blocks: &[&[u8]], out: &mut Vec<u8>) -> Result<(), DispersalError> {
+    pub fn coeffs_block_into(
+        &self,
+        share_blocks: &[&[u8]],
+        out: &mut Vec<u8>,
+    ) -> Result<(), DispersalError> {
         if share_blocks.len() != self.width {
-            return Err(DispersalError::TooFewShares { have: share_blocks.len(), need: self.width });
+            return Err(DispersalError::TooFewShares {
+                have: share_blocks.len(),
+                need: self.width,
+            });
         }
         let groups = share_blocks[0].len();
         for (r, bytes) in share_blocks.iter().enumerate() {
@@ -454,7 +530,11 @@ pub struct YamamotoRamp {
 impl YamamotoRamp {
     /// The storage menu's bulk default: (8, 4, 10) — recover at 8, nothing
     /// below 4, 2.5× overhead, 2-share loss tolerance (11 §2 ERRATUM⁴).
-    pub const MENU_DEFAULT: YamamotoRamp = YamamotoRamp { recover: 8, privacy: 4, shares: 10 };
+    pub const MENU_DEFAULT: YamamotoRamp = YamamotoRamp {
+        recover: 8,
+        privacy: 4,
+        shares: 10,
+    };
 
     /// Secret symbols per polynomial group: L = recover − privacy.
     pub fn group_width(&self) -> usize {
@@ -478,7 +558,11 @@ impl YamamotoRamp {
     /// pad supply's job, not a local RNG). Returns `shares` share vectors,
     /// share `i` (1-based point `x_i = i`). Composes block-by-block with
     /// [`YamamotoRamp::encode_block`] — this is the one-shot form.
-    pub fn encode(&self, secret: &[u8], mask_source: &mut dyn FnMut(usize) -> Vec<u8>) -> Result<Vec<Vec<u8>>, DispersalError> {
+    pub fn encode(
+        &self,
+        secret: &[u8],
+        mask_source: &mut dyn FnMut(usize) -> Vec<u8>,
+    ) -> Result<Vec<Vec<u8>>, DispersalError> {
         self.check()?;
         let t = self.privacy as usize;
         let l = self.group_width();
@@ -505,7 +589,12 @@ impl YamamotoRamp {
     /// streams an object block-by-block with bounded memory — the 1 GB-scale
     /// path. Byte-for-byte equivalent to the in-memory
     /// [`YamamotoRamp::encode`] under that contract.
-    pub fn encode_block(&self, secret_block: &[u8], masks: &[u8], share_blocks: &mut [Vec<u8>]) -> Result<(), DispersalError> {
+    pub fn encode_block(
+        &self,
+        secret_block: &[u8],
+        masks: &[u8],
+        share_blocks: &mut [Vec<u8>],
+    ) -> Result<(), DispersalError> {
         self.check()?;
         let k = self.recover as usize;
         let t = self.privacy as usize;
@@ -530,7 +619,10 @@ impl YamamotoRamp {
             }
         }
         let points = eval_points(self.shares as usize);
-        for (i, block) in eval_group_major_coeffs(&points, &coeffs, k).into_iter().enumerate() {
+        for (i, block) in eval_group_major_coeffs(&points, &coeffs, k)
+            .into_iter()
+            .enumerate()
+        {
             share_blocks[i].extend_from_slice(&block);
         }
         Ok(())
@@ -545,7 +637,10 @@ impl YamamotoRamp {
         self.check()?;
         let k = self.recover as usize;
         if indices.len() < k {
-            return Err(DispersalError::TooFewShares { have: indices.len(), need: k });
+            return Err(DispersalError::TooFewShares {
+                have: indices.len(),
+                need: k,
+            });
         }
         RampSolver::new(indices, self.privacy as usize, self.group_width())
     }
@@ -555,12 +650,19 @@ impl YamamotoRamp {
     /// survivor set, so partial loss costs nothing (the availability story).
     /// Extra shares beyond `recover` are validated but only the first
     /// `recover` are used.
-    pub fn decode(&self, shares: &[(usize, &[u8])], secret_len: usize) -> Result<Vec<u8>, DispersalError> {
+    pub fn decode(
+        &self,
+        shares: &[(usize, &[u8])],
+        secret_len: usize,
+    ) -> Result<Vec<u8>, DispersalError> {
         self.check()?;
         let k = self.recover as usize;
         let l = self.group_width();
         if shares.len() < k {
-            return Err(DispersalError::TooFewShares { have: shares.len(), need: k });
+            return Err(DispersalError::TooFewShares {
+                have: shares.len(),
+                need: k,
+            });
         }
         let groups = secret_len.div_ceil(l);
         validate_share_subset(shares, self.shares as usize, groups)?;
@@ -582,7 +684,11 @@ impl YamamotoRamp {
     /// over the same points, so raw mixed-period decoding yields garbage,
     /// not the secret — at the client layer the per-share WC-MAC tags are
     /// period-bound, which turns that garbage path into a loud rejection.
-    pub fn reshare(&self, shares: &[(usize, &[u8])], mask_source: &mut dyn FnMut(usize) -> Vec<u8>) -> Result<Vec<Vec<u8>>, DispersalError> {
+    pub fn reshare(
+        &self,
+        shares: &[(usize, &[u8])],
+        mask_source: &mut dyn FnMut(usize) -> Vec<u8>,
+    ) -> Result<Vec<Vec<u8>>, DispersalError> {
         self.check()?;
         let k = self.recover as usize;
         let t = self.privacy as usize;
@@ -593,7 +699,10 @@ impl YamamotoRamp {
         let groups = shares[0].1.len();
         validate_share_subset(shares, self.shares as usize, groups)?;
         if shares.len() < k {
-            return Err(DispersalError::TooFewShares { have: shares.len(), need: k });
+            return Err(DispersalError::TooFewShares {
+                have: shares.len(),
+                need: k,
+            });
         }
         let indices: Vec<usize> = shares[..k].iter().map(|&(i, _)| i).collect();
         let blocks: Vec<&[u8]> = shares[..k].iter().map(|&(_, b)| b).collect();
@@ -629,9 +738,13 @@ impl YamamotoRamp {
         self.check()?;
         let k = self.recover as usize;
         if survivors.len() < k {
-            return Err(DispersalError::TooFewShares { have: survivors.len(), need: k });
+            return Err(DispersalError::TooFewShares {
+                have: survivors.len(),
+                need: k,
+            });
         }
-        let (idx, bytes): (Vec<usize>, Vec<&[u8]>) = survivors[..k].iter().map(|&(i, b)| (i, b)).unzip();
+        let (idx, bytes): (Vec<usize>, Vec<&[u8]>) =
+            survivors[..k].iter().map(|&(i, b)| (i, b)).unzip();
         masked_repair(k, &idx, &bytes, lost_index, pair_pad)
     }
 
@@ -665,18 +778,29 @@ impl YamamotoRamp {
 /// indices within `shares_total`, distinct, and every byte slice exactly
 /// `groups` long (a length-desynced share must fail loudly, in release
 /// builds too).
-fn validate_share_subset(shares: &[(usize, &[u8])], shares_total: usize, groups: usize) -> Result<(), DispersalError> {
+fn validate_share_subset(
+    shares: &[(usize, &[u8])],
+    shares_total: usize,
+    groups: usize,
+) -> Result<(), DispersalError> {
     let mut seen = [false; 256];
     for &(idx, bytes) in shares {
         if idx == 0 || idx > shares_total {
-            return Err(DispersalError::ShareIndexOutOfRange { index: idx, shares: shares_total });
+            return Err(DispersalError::ShareIndexOutOfRange {
+                index: idx,
+                shares: shares_total,
+            });
         }
         if seen[idx] {
             return Err(DispersalError::DuplicateShareIndex);
         }
         seen[idx] = true;
         if bytes.len() != groups {
-            return Err(DispersalError::ShareLengthMismatch { index: idx, expected: groups, got: bytes.len() });
+            return Err(DispersalError::ShareLengthMismatch {
+                index: idx,
+                expected: groups,
+                got: bytes.len(),
+            });
         }
     }
     Ok(())
@@ -717,10 +841,16 @@ fn masked_repair(
     pair_pad: &mut dyn FnMut(usize, usize) -> Vec<u8>,
 ) -> Result<Vec<u8>, DispersalError> {
     if survivor_indices.len() != k || survivor_bytes.len() != k {
-        return Err(DispersalError::TooFewShares { have: survivor_indices.len(), need: k });
+        return Err(DispersalError::TooFewShares {
+            have: survivor_indices.len(),
+            need: k,
+        });
     }
     if lost_index == 0 || lost_index > 255 {
-        return Err(DispersalError::ShareIndexOutOfRange { index: lost_index, shares: 255 });
+        return Err(DispersalError::ShareIndexOutOfRange {
+            index: lost_index,
+            shares: 255,
+        });
     }
     let groups = survivor_bytes[0].len();
     for (j, bytes) in survivor_bytes.iter().enumerate() {
@@ -735,7 +865,10 @@ fn masked_repair(
     let mut seen = [false; 256];
     for &idx in survivor_indices {
         if idx == 0 || idx > 255 {
-            return Err(DispersalError::ShareIndexOutOfRange { index: idx, shares: 255 });
+            return Err(DispersalError::ShareIndexOutOfRange {
+                index: idx,
+                shares: 255,
+            });
         }
         if idx == lost_index {
             return Err(DispersalError::BadParameters);
@@ -804,7 +937,11 @@ pub struct DirectRamp {
 impl DirectRamp {
     /// The formalized menu alternative: (8, 4, 12) at 1.5×, zero loss
     /// tolerance — dominated for transport (11 §2), kept as F-06's shape.
-    pub const FORMALIZED_ALTERNATIVE: DirectRamp = DirectRamp { recover_width: 8, privacy: 4, shares: 12 };
+    pub const FORMALIZED_ALTERNATIVE: DirectRamp = DirectRamp {
+        recover_width: 8,
+        privacy: 4,
+        shares: 12,
+    };
 
     pub fn recovery_threshold(&self) -> usize {
         self.privacy as usize + self.recover_width as usize
@@ -815,7 +952,10 @@ impl DirectRamp {
     }
 
     fn check(&self) -> Result<(), DispersalError> {
-        if self.privacy == 0 || self.recover_width == 0 || self.shares < self.recovery_threshold() as u8 {
+        if self.privacy == 0
+            || self.recover_width == 0
+            || self.shares < self.recovery_threshold() as u8
+        {
             return Err(DispersalError::BadParameters);
         }
         Ok(())
@@ -824,7 +964,11 @@ impl DirectRamp {
     /// Encode. `mask_source(bytes_needed)` supplies fresh mask bytes (the
     /// pad supply's job). Share `i` is 1-based point `x_i = i`. One-shot
     /// form of [`DirectRamp::encode_block`].
-    pub fn encode(&self, secret: &[u8], mask_source: &mut dyn FnMut(usize) -> Vec<u8>) -> Result<Vec<Vec<u8>>, DispersalError> {
+    pub fn encode(
+        &self,
+        secret: &[u8],
+        mask_source: &mut dyn FnMut(usize) -> Vec<u8>,
+    ) -> Result<Vec<Vec<u8>>, DispersalError> {
         self.check()?;
         let t = self.privacy as usize;
         let groups = secret.len().div_ceil(self.recover_width as usize);
@@ -843,7 +987,12 @@ impl DirectRamp {
     /// [`YamamotoRamp::encode_block`], same contract (every block but the
     /// last is a multiple of ℓ; a final short block's last group is
     /// zero-padded; byte-for-byte equivalent to `encode`).
-    pub fn encode_block(&self, secret_block: &[u8], masks: &[u8], share_blocks: &mut [Vec<u8>]) -> Result<(), DispersalError> {
+    pub fn encode_block(
+        &self,
+        secret_block: &[u8],
+        masks: &[u8],
+        share_blocks: &mut [Vec<u8>],
+    ) -> Result<(), DispersalError> {
         self.check()?;
         let t = self.privacy as usize;
         let l = self.recover_width as usize;
@@ -869,7 +1018,10 @@ impl DirectRamp {
             }
         }
         let points = eval_points(self.shares as usize);
-        for (i, block) in eval_group_major_coeffs(&points, &coeffs, width).into_iter().enumerate() {
+        for (i, block) in eval_group_major_coeffs(&points, &coeffs, width)
+            .into_iter()
+            .enumerate()
+        {
             share_blocks[i].extend_from_slice(&block);
         }
         Ok(())
@@ -881,7 +1033,10 @@ impl DirectRamp {
         self.check()?;
         let need = self.recovery_threshold();
         if indices.len() < need {
-            return Err(DispersalError::TooFewShares { have: indices.len(), need });
+            return Err(DispersalError::TooFewShares {
+                have: indices.len(),
+                need,
+            });
         }
         RampSolver::new(indices, self.privacy as usize, self.recover_width as usize)
     }
@@ -890,12 +1045,19 @@ impl DirectRamp {
     /// **ℓ + t** — the Lean erratum; at exactly ℓ shares decoding fails).
     /// Extra shares beyond the threshold are validated but only the first
     /// `recovery_threshold` are used.
-    pub fn decode(&self, shares: &[(usize, &[u8])], secret_len: usize) -> Result<Vec<u8>, DispersalError> {
+    pub fn decode(
+        &self,
+        shares: &[(usize, &[u8])],
+        secret_len: usize,
+    ) -> Result<Vec<u8>, DispersalError> {
         self.check()?;
         let need = self.recovery_threshold();
         let l = self.recover_width as usize;
         if shares.len() < need {
-            return Err(DispersalError::TooFewShares { have: shares.len(), need });
+            return Err(DispersalError::TooFewShares {
+                have: shares.len(),
+                need,
+            });
         }
         let groups = secret_len.div_ceil(l);
         validate_share_subset(shares, self.shares as usize, groups)?;
@@ -912,7 +1074,11 @@ impl DirectRamp {
     /// direct ramp's counterpart of [`YamamotoRamp::reshare`], with the same
     /// cross-period discipline (fresh masks, same secret coordinates;
     /// mixed-period shares never combine).
-    pub fn reshare(&self, shares: &[(usize, &[u8])], mask_source: &mut dyn FnMut(usize) -> Vec<u8>) -> Result<Vec<Vec<u8>>, DispersalError> {
+    pub fn reshare(
+        &self,
+        shares: &[(usize, &[u8])],
+        mask_source: &mut dyn FnMut(usize) -> Vec<u8>,
+    ) -> Result<Vec<Vec<u8>>, DispersalError> {
         self.check()?;
         let need = self.recovery_threshold();
         let t = self.privacy as usize;
@@ -924,7 +1090,10 @@ impl DirectRamp {
         let groups = shares[0].1.len();
         validate_share_subset(shares, self.shares as usize, groups)?;
         if shares.len() < need {
-            return Err(DispersalError::TooFewShares { have: shares.len(), need });
+            return Err(DispersalError::TooFewShares {
+                have: shares.len(),
+                need,
+            });
         }
         let indices: Vec<usize> = shares[..need].iter().map(|&(i, _)| i).collect();
         let blocks: Vec<&[u8]> = shares[..need].iter().map(|&(_, b)| b).collect();
@@ -957,9 +1126,13 @@ impl DirectRamp {
         self.check()?;
         let need = self.recovery_threshold();
         if survivors.len() < need {
-            return Err(DispersalError::TooFewShares { have: survivors.len(), need });
+            return Err(DispersalError::TooFewShares {
+                have: survivors.len(),
+                need,
+            });
         }
-        let (idx, bytes): (Vec<usize>, Vec<&[u8]>) = survivors[..need].iter().map(|&(i, b)| (i, b)).unzip();
+        let (idx, bytes): (Vec<usize>, Vec<&[u8]>) =
+            survivors[..need].iter().map(|&(i, b)| (i, b)).unzip();
         masked_repair(need, &idx, &bytes, lost_index, pair_pad)
     }
 
@@ -1052,10 +1225,17 @@ impl IdaCodec {
         Ok(out)
     }
 
-    pub fn decode(&self, pieces: &[(usize, &[u8])], secret_len: usize) -> Result<Vec<u8>, DispersalError> {
+    pub fn decode(
+        &self,
+        pieces: &[(usize, &[u8])],
+        secret_len: usize,
+    ) -> Result<Vec<u8>, DispersalError> {
         let t = self.threshold as usize;
         if pieces.len() < t {
-            return Err(DispersalError::TooFewShares { have: pieces.len(), need: t });
+            return Err(DispersalError::TooFewShares {
+                have: pieces.len(),
+                need: t,
+            });
         }
         let m = self.encode_matrix()?;
         let mut seen = [false; 256];
@@ -1063,7 +1243,10 @@ impl IdaCodec {
         let mut cols: Vec<&[u8]> = Vec::with_capacity(t);
         for &(idx, bytes) in pieces {
             if idx >= self.shares as usize {
-                return Err(DispersalError::ShareIndexOutOfRange { index: idx, shares: self.shares as usize });
+                return Err(DispersalError::ShareIndexOutOfRange {
+                    index: idx,
+                    shares: self.shares as usize,
+                });
             }
             if seen[idx] {
                 return Err(DispersalError::DuplicateShareIndex);
@@ -1079,7 +1262,11 @@ impl IdaCodec {
         let stripe_len = secret_len.div_ceil(t);
         for (j, bytes) in cols.iter().enumerate() {
             if bytes.len() != stripe_len {
-                return Err(DispersalError::ShareLengthMismatch { index: j, expected: stripe_len, got: bytes.len() });
+                return Err(DispersalError::ShareLengthMismatch {
+                    index: j,
+                    expected: stripe_len,
+                    got: bytes.len(),
+                });
             }
         }
         // A Cauchy submatrix is invertible by construction, so the t×t
@@ -1121,7 +1308,9 @@ mod tests {
         move |n: usize| {
             let mut out = vec![0u8; n];
             for b in out.iter_mut() {
-                state = state.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+                state = state
+                    .wrapping_mul(6364136223846793005)
+                    .wrapping_add(1442695040888963407);
                 *b = (state >> 33) as u8;
             }
             out
@@ -1147,7 +1336,10 @@ mod tests {
                     .collect();
                 assert_eq!(subset.len(), 8);
                 let back = ramp.decode(&subset, secret.len()).expect("recover");
-                assert_eq!(back, secret, "subset without {drop_a},{drop_b} must recover");
+                assert_eq!(
+                    back, secret,
+                    "subset without {drop_a},{drop_b} must recover"
+                );
             }
         }
     }
@@ -1192,7 +1384,8 @@ mod tests {
         let delta: Vec<Gf8> = (0..4).map(|j| Gf8(s2[j] ^ s1[j])).collect();
         // b is one right-hand-side COLUMN in row-major form: b[r] = [Δs[r]].
         let rhs: Vec<Vec<Gf8>> = delta.iter().map(|&d| vec![d]).collect();
-        let g_solution = gauss_solve_columns(&m, &rhs).expect("M must be invertible for |P| ≤ privacy");
+        let g_solution =
+            gauss_solve_columns(&m, &rhs).expect("M must be invertible for |P| ≤ privacy");
         // Build h = v_P · g from the solution (g's components live down the
         // solved rows: g_solution[c][0] = g_c).
         let shares2_with_same_p = {
@@ -1214,7 +1407,11 @@ mod tests {
             }
             // h's top block equals Δs:
             for r in 0..4usize {
-                assert_eq!(h[4 + r], delta[r], "constructed mask hits the target secret");
+                assert_eq!(
+                    h[4 + r],
+                    delta[r],
+                    "constructed mask hits the target secret"
+                );
             }
             let _ = (k, t, l, &mut masks);
         };
@@ -1232,11 +1429,21 @@ mod tests {
         let k = YamamotoRamp::MENU_DEFAULT.recover as usize;
         let points = eval_points(10);
         for m in [5usize, 6, 7] {
-            let rows: Vec<Vec<Gf8>> = points[..m].iter().map(|&x| (0..k).map(|c| gf8_pow(x, c as u32)).collect()).collect();
-            assert_eq!(null_space_dim(&rows, k), k - m, "m = {m} shares leave k−m free secret/mask dims");
+            let rows: Vec<Vec<Gf8>> = points[..m]
+                .iter()
+                .map(|&x| (0..k).map(|c| gf8_pow(x, c as u32)).collect())
+                .collect();
+            assert_eq!(
+                null_space_dim(&rows, k),
+                k - m,
+                "m = {m} shares leave k−m free secret/mask dims"
+            );
         }
         // At m = k the system pins everything: dim 0.
-        let rows: Vec<Vec<Gf8>> = points[..k].iter().map(|&x| (0..k).map(|c| gf8_pow(x, c as u32)).collect()).collect();
+        let rows: Vec<Vec<Gf8>> = points[..k]
+            .iter()
+            .map(|&x| (0..k).map(|c| gf8_pow(x, c as u32)).collect())
+            .collect();
         assert_eq!(null_space_dim(&rows, k), 0);
     }
 
@@ -1245,13 +1452,20 @@ mod tests {
         // The Lean erratum: the direct ramp recovers at ℓ + t. At exactly ℓ
         // shares decoding must FAIL (the dispersal review's counterexample), at ℓ+t
         // it must succeed.
-        let ramp = DirectRamp { recover_width: 4, privacy: 2, shares: 7 }; // ℓ+t = 6 ≤ 7
+        let ramp = DirectRamp {
+            recover_width: 4,
+            privacy: 2,
+            shares: 7,
+        }; // ℓ+t = 6 ≤ 7
         let secret: Vec<u8> = (0..32u32).map(|i| (i * 3 + 1) as u8).collect();
         let shares = ramp.encode(&secret, &mut masks_from(11)).expect("encode");
         assert_eq!(shares[0].len(), 8, "share size = secret/ℓ");
         // ℓ = 4 shares: NOT enough (need ℓ+t = 6).
         let four: Vec<(usize, &[u8])> = (0..4).map(|i| (i + 1, shares[i].as_slice())).collect();
-        assert!(ramp.decode(&four, secret.len()).is_err(), "at ℓ shares the direct ramp must not recover");
+        assert!(
+            ramp.decode(&four, secret.len()).is_err(),
+            "at ℓ shares the direct ramp must not recover"
+        );
         // All C(7,6) = 7 six-share subsets recover.
         for skip in 0..7 {
             let subset: Vec<(usize, &[u8])> = (0..7)
@@ -1272,23 +1486,33 @@ mod tests {
         assert_eq!(shares.len(), 12);
         assert_eq!(shares[0].len(), 2, "share size = secret/ℓ = 16/8");
         let all: Vec<(usize, &[u8])> = (0..12).map(|i| (i + 1, shares[i].as_slice())).collect();
-        assert_eq!(ramp.decode(&all, secret.len()).expect("all shares recover"), secret);
+        assert_eq!(
+            ramp.decode(&all, secret.len()).expect("all shares recover"),
+            secret
+        );
         // Zero loss tolerance: dropping ANY share makes recovery impossible.
-        let minus_one: Vec<(usize, &[u8])> = (0..11).map(|i| (i + 1, shares[i].as_slice())).collect();
+        let minus_one: Vec<(usize, &[u8])> =
+            (0..11).map(|i| (i + 1, shares[i].as_slice())).collect();
         assert!(ramp.decode(&minus_one, secret.len()).is_err());
     }
 
     #[test]
     fn overhead_identities_hold() {
         let y = YamamotoRamp::MENU_DEFAULT;
-        assert!((y.overhead_ratio() - 2.5).abs() < 1e-9, "n/(ℓ−t) = 10/4 = 2.5");
+        assert!(
+            (y.overhead_ratio() - 2.5).abs() < 1e-9,
+            "n/(ℓ−t) = 10/4 = 2.5"
+        );
         let d = DirectRamp::FORMALIZED_ALTERNATIVE;
         assert!((d.overhead_ratio() - 1.5).abs() < 1e-9, "n/ℓ = 12/8 = 1.5");
     }
 
     #[test]
     fn ida_any_threshold_pieces_reassemble() {
-        let ida = IdaCodec { threshold: 3, shares: 5 };
+        let ida = IdaCodec {
+            threshold: 3,
+            shares: 5,
+        };
         let secret: Vec<u8> = (0..90u32).map(|i| (i * 7 + 3) as u8).collect();
         let pieces = ida.encode(&secret).expect("encode");
         assert_eq!(pieces.len(), 5);

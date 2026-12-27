@@ -1,6 +1,6 @@
 #!/bin/bash
-# The standing acceptance run (created by the integration wave after the systems review's
-# disposition 3): everything a release gate must pass before main moves.
+# The pre-PR acceptance gate: everything a change must pass before main moves.
+# A PR is ready when this script prints ACCEPTANCE OK.
 #
 #   1. zero-warning build of every workspace target
 #   2. the full debug-profile test suite (union of all branch tests)

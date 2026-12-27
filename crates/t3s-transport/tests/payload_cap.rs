@@ -32,13 +32,21 @@ fn oversized_payload_is_refused_before_any_consumption() {
         matches!(err, SessionError::PayloadTooLong { got, max } if got == max_payload + 1 && max == max_payload),
         "expected PayloadTooLong, got {err:?}"
     );
-    assert_eq!(a.total_sent(), 0, "a refused send must not consume a message slot");
+    assert_eq!(
+        a.total_sent(),
+        0,
+        "a refused send must not consume a message slot"
+    );
     // Exactly at the cap still works, and the session keeps working.
     let at_cap = vec![0u8; max_payload];
-    let wire = a.send_record(&at_cap, Protection::MacOnly).expect("send at cap");
+    let wire = a
+        .send_record(&at_cap, Protection::MacOnly)
+        .expect("send at cap");
     assert_eq!(wire.len(), HEADER_LEN + max_payload + TAG_LEN);
     assert_eq!(a.total_sent(), 1);
-    let follow = a.send_record(b"still alive", Protection::MacOnly).expect("follow-up send");
+    let follow = a
+        .send_record(b"still alive", Protection::MacOnly)
+        .expect("follow-up send");
     assert_eq!(a.total_sent(), 2);
     let _ = follow;
 }

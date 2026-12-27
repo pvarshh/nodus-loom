@@ -19,14 +19,15 @@ sharing. Nothing computational, by construction.
 > training or operating AI systems (Claude/Anthropic, GPT/OpenAI,
 > Gemini/Google, Llama/Meta, or any other ML system, provider, or training
 > corpus) is **prohibited**. This is a binding condition of the Apache-2.0
-> license grant in this repository, added under its Section 7. See
+> license grant in this repository. See the additional terms in
 > [LICENSE](LICENSE) ("Additional terms… Artificial Intelligence Systems"),
-> plus the crawler bars in [robots.txt](robots.txt) and [ai.txt](ai.txt).
+> plus the crawler bars in [robots.txt](robots.txt) and [ai.txt](ai.txt)
+> (declarative crawler guidance; the binding instrument is the LICENSE).
 
 [![CI](https://img.shields.io/github/check-runs/pvarshh/nodus-loom/main?style=flat-square&label=CI&color=111111)](https://github.com/pvarshh/nodus-loom/actions/workflows/ci.yml)
 [![tests](https://img.shields.io/badge/tests-214%20passing-111111?style=flat-square)](docs/benchmarks.md)
 [![license](https://img.shields.io/badge/license-Apache--2.0%20%2B%20AI%20rider-111111?style=flat-square)](LICENSE)
-[![no AI training](https://img.shields.io/badge/AI%20training-prohibited-111111?style=flat-square)](LICENSE)
+[![no AI use or training](https://img.shields.io/badge/AI%20use%20%26%20training-prohibited-111111?style=flat-square)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-111111?style=flat-square)](.github/workflows/ci.yml)
 
 [What is nodus-loom?](#what-is-nodus-loom) · [Why tape trust?](#why-tape-trust) ·
@@ -50,10 +51,11 @@ material is erased, never rewound, and violations poison the ledger.
 
 - **The deleted surface is the feature.** No KDF, no bignum arithmetic, no
   ASN.1/X.509, no signatures, no key-agreement code on the data path (28 §4's
-  counter-inventory). The whole data path is this repository's own ~4k lines.
+  counter-inventory). The record path (t3s-core + t3s-transport) is ~3.6k of
+  the ~20k workspace lines, all first-party.
 - **No KDC ever holds K.** Split delivery ships each KDC's share XOR-masked
-  under tape only the endpoint holds. Secrecy is information-theoretic against
-  any n−1 corrupted KDCs. That is stronger than the classical t−1 phrasing.
+  under tape only the endpoint holds. Secrecy is information-theoretic: no
+  coalition of fewer than n KDCs learns anything about K.
 - **Economics with teeth.** Every pad byte is issued, held, consumed, erased,
   and reconciled under ledger law. The cost is stated, not hidden:
   1:1 pad-to-payload.
@@ -96,8 +98,9 @@ measured comparison against the deployed TLS baseline.
 
 - **No key ever concentrated.** Federated split delivery: each KDC ships only
   `sᵢ ⊕ tapeᵢ`, so no KDC ever holds K. Secrecy holds against any n−1
-  corrupted KDCs (ProVerif-verified at 1/3 and 2/3 corruption). A 3-KDC pair
-  establishment costs **514-844 µs** of delivery-side compute.
+  coalitions of fewer than n KDCs learn nothing about K (ProVerif-verified
+  at 1/3 and 2/3 corruption). A 3-KDC pair establishment costs
+  **514-844 µs** of delivery-side compute.
 - **Connections in single-digit microseconds. Honestly.** Ring-span
   establishment **3.05-3.24 µs**; prep-open (t3s's 0-RTT class)
   **7.87-9.63 µs**. For scale: the deployed PQ TLS 1.3 full handshake measures
@@ -108,9 +111,9 @@ measured comparison against the deployed TLS baseline.
   conservation identity after **every** mutation and poison on violation;
   destruction certificates chain custody; the supersession lifecycle burns
   rather than spends. Supply cost stated: **1:1 pad-to-payload**.
-- **The whole path is verified, and it is all ours.** 214 tests green;
-  Lean-proved WC-MAC bounds; TLA+ machines with one TLC-verified at
-  **1.22 M states**; ProVerif Dolev-Yao models **all-true** plus two
+- **Verified layer by layer, and each layer names what it does not verify.** 214 tests green;
+  Lean-proved WC-MAC bounds; **six TLC-verified machines** (worst case
+  **1.22 M states**); ProVerif Dolev-Yao models **all-true** plus two
   expected-violation diagnostics; a **1.07 B-execution** fuzz leg on the
   frame parser. No computational primitive anywhere on the record path.
 
@@ -123,15 +126,20 @@ cargo build --workspace
 cargo test --workspace            # 214 tests, all crates
 
 cargo bench -p t3s-benches --bench pad_throughput   # + mac_rate, handshake,
-                                                    #   compare_e2e, mls_fanout
+                                                    #   dispersal, groups, compare_e2e, mls_fanout
 
 ./scripts/demo.sh                 # drop → punctual-gate refusals → resync burn
                                   #   → recovery → MAC-verified BYE
 ./scripts/demo-federated.sh       # 3 KDC processes, split delivery, matching KSVs
+./scripts/acceptance.sh           # the pre-PR gate: must print ACCEPTANCE OK
 ```
 
-Requires Rust 1.99 or later (no toolchain pin by design; builds verified on
-rustc 1.99). The 1 GiB dispersal bench is env-gated (`T3S_DISPERSAL_1GB=1`), so
+Install Rust 1.99+ via [rustup](https://rustup.rs):
+`curl --proto '=https' --tlsv1.2 -sSf https://sh.rustup.rs | sh`. The full
+test suite runs in about 90 seconds; the model-check binaries are the slow
+tail. No toolchain is pinned by design (rust-version is declared; builds
+verified on rustc 1.99). Both binaries' flags are listed in
+[docs/cli.md](docs/cli.md). The 1 GiB dispersal bench is env-gated (`T3S_DISPERSAL_1GB=1`), so
 a casual `cargo bench` never writes gigabytes. CI builds and tests the
 workspace on macOS and Linux, plus a release-profile run of the arithmetic
 crates ([.github/workflows/ci.yml](.github/workflows/ci.yml)).
@@ -234,6 +242,10 @@ agreement, no PKI, no hardness assumptions on the record path.
 | Access flatness | dudect-class statistical timing canary over field, MAC, block encoder, recombination ([docs/constant-time-audit.md](docs/constant-time-audit.md)) | calibrated on-device |
 | Bounded exhaustiveness | Kani harnesses | in progress |
 
+The Lean and TLA+ machine artifacts are not in this repository; see
+[docs/paper/README.md](docs/paper/README.md) for availability, and the
+invariants they prove are mirrored by tests in `crates/`.
+
 The formal artifacts cover the mathematics and the state-machine models, not
 the Rust code itself. What is proven, what is tested, and what is
 institutional (independent review, long fuzzing campaigns, operational
@@ -243,9 +255,9 @@ tooling) is stated claim-by-claim in
 ## Research paper
 
 The written record ships compiled: [the paper](docs/paper/t3s-paper.pdf)
-(22 pp, abstract in [docs/paper/](docs/paper/)) and [the formal report](docs/paper/t3s-formal-verification.pdf)
-(61 pp: the mathematics of the verification stack, every theorem indexed to
-its machine artifact), plus the six evaluation and design figures in
+(abstract in [docs/paper/](docs/paper/)) and [the formal report](docs/paper/t3s-formal-verification.pdf)
+(the mathematics of the verification stack, every theorem indexed to its
+machine artifact), plus the six evaluation and design figures in
 [docs/paper/figures/](docs/paper/figures/). The AI-training restriction
 above applies to these documents in full.
 
@@ -265,29 +277,27 @@ the authenticated path is the FINISH exchange.
 
 ## Limitations
 
-- **Supply is the cost model.** 1:1 pad-to-payload. 1 GiB of traffic consumes
-  1 GiB of pad plus ~16 B of tagpad per message. Tape logistics (physically
-  distributing and accounting for pads) is an operational problem outside any
-  software benchmark.
-- **Not faster than TLS.** The bulk path is MAC-bound at ~31-37 MB/s per core
-  for 64 KiB-class frames. This is the price of the unconditional
-  authenticator, quantified in
-  [docs/benchmark-comparison.md](docs/benchmark-comparison.md).
-- **Every number is loopback on one machine.** Session-to-session swings of
-  ±tens of percent are documented. Quote bands, not points. No WAN, no
-  networked-federation latency modeling.
-- **Deleted by design, not pending:** no KDF, no bignum arithmetic, no
-  ASN.1/X.509 parser, no signatures, no key-agreement code. If your threat
-  model needs those, this is not your transport.
-- **Maturity:** a tested reference implementation. 214 tests, formal artifacts
-  over the mathematics and models, one fuzz campaign. No external audit, no
-  deployment tooling. Read
+- **Supply.** 1:1 pad-to-payload. 1 GiB of traffic consumes 1 GiB of pad.
+  Tape logistics is an operational problem no benchmark can price.
+- **Speed.** The bulk path is MAC-bound: ~31-37 MB/s per core for 64
+  KiB-class frames. That is the price of the unconditional authenticator,
+  quantified in [docs/benchmark-comparison.md](docs/benchmark-comparison.md).
+- **Measurements.** Numbers are loopback on one machine, ±tens of percent
+  between sessions. Quote bands.
+- **What we left out.** No KDF, no bignum arithmetic, no ASN.1/X.509 parser,
+  no signatures, no key-agreement code. Deleted by design, not pending. If
+  your threat model needs them, this is not your transport.
+- **Maturity.** A tested reference implementation: 214 tests; the math and
+  models formally verified outside the repo; one fuzz campaign; no external
+  audit yet; no deployment tooling. Read
   [docs/deployment-readiness.md](docs/deployment-readiness.md) before
   quoting any of this externally.
 
 ## License
 
-Apache-2.0. See [LICENSE](LICENSE), with additional terms applied under its
-Section 7: **use for or on behalf of AI systems, and ingestion into AI
-training corpora, is prohibited.** Crawler bars: [robots.txt](robots.txt),
-[ai.txt](ai.txt).
+Apache-2.0. See [LICENSE](LICENSE), with additional terms binding on the
+license grant: **use for or on behalf of AI systems, including ingestion
+into AI training corpora, is prohibited.** Crawler bars:
+[robots.txt](robots.txt), [ai.txt](ai.txt).
+
+Nodus Compute is the project name of Pranav Varshney.

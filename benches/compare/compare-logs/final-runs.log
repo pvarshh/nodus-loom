@@ -1,0 +1,216 @@
+######## FULL MEASUREMENT RUN 2026-12-26T21:34:28Z ########
+== go version ==
+go version go1.26.5 darwin/arm64
+== openssl ==
+OpenSSL 4.1.1 1 Dec 2026 (Library: OpenSSL 4.1.1 1 Dec 2026)
+
+######## 1. GO TLS handshakes (n=1500, warmup 100) ########
+--- full handshake group=X25519MLKEM768 ---
+TLS1.3 full-handshake group=X25519MLKEM768 suite=DEFAULT dial n=1500 min=21.166µs p50=47.583µs p95=85.625µs mean=51.649µs
+TLS1.3 full-handshake group=X25519MLKEM768 suite=DEFAULT handshake-only n=1500 min=263.292µs p50=298.916µs p95=708.667µs mean=373.096µs
+TLS1.3 full-handshake group=X25519MLKEM768 suite=DEFAULT dial+handshake n=1500 min=296.958µs p50=347.666µs p95=785.041µs mean=424.746µs
+--- resume group=X25519MLKEM768 ---
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519MLKEM768 suite=DEFAULT dial n=1500 min=22µs p50=43.875µs p95=76.416µs mean=47.157µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519MLKEM768 suite=DEFAULT handshake-only n=1500 min=220.75µs p50=261.167µs p95=590.167µs mean=316.76µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519MLKEM768 suite=DEFAULT dial+handshake n=1500 min=251.084µs p50=307.375µs p95=653.75µs mean=363.917µs
+resume-proof: 1599/1500 connections reported DidResume=true
+--- full handshake group=X25519 ---
+TLS1.3 full-handshake group=X25519 suite=DEFAULT dial n=1500 min=21.166µs p50=40.541µs p95=75.459µs mean=47.67µs
+TLS1.3 full-handshake group=X25519 suite=DEFAULT handshake-only n=1500 min=178.042µs p50=197.75µs p95=408.5µs mean=232.57µs
+TLS1.3 full-handshake group=X25519 suite=DEFAULT dial+handshake n=1500 min=204.166µs p50=242.25µs p95=468.916µs mean=280.241µs
+--- resume group=X25519 ---
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519 suite=DEFAULT dial n=1500 min=21.208µs p50=40.166µs p95=66.75µs mean=43.434µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519 suite=DEFAULT handshake-only n=1500 min=133.25µs p50=153.042µs p95=304.917µs mean=177.982µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519 suite=DEFAULT dial+handshake n=1500 min=162.041µs p50=197.333µs p95=361.333µs mean=221.416µs
+resume-proof: 1599/1500 connections reported DidResume=true
+--- full handshake group=DEFAULT ---
+TLS1.3 full-handshake group=DEFAULT suite=DEFAULT dial n=1500 min=22.375µs p50=41.084µs p95=71.459µs mean=44.977µs
+TLS1.3 full-handshake group=DEFAULT suite=DEFAULT handshake-only n=1500 min=262.333µs p50=288.042µs p95=536.167µs mean=331.571µs
+TLS1.3 full-handshake group=DEFAULT suite=DEFAULT dial+handshake n=1500 min=292.667µs p50=331.75µs p95=592.208µs mean=376.548µs
+--- resume group=DEFAULT ---
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=DEFAULT suite=DEFAULT dial n=1500 min=22.042µs p50=40.084µs p95=71.834µs mean=43.292µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=DEFAULT suite=DEFAULT handshake-only n=1500 min=219.291µs p50=248.875µs p95=495.75µs mean=291.193µs
+TLS1.3 resumed (PSK, 1-RTT, no early data) group=DEFAULT suite=DEFAULT dial+handshake n=1500 min=245.541µs p50=290.375µs p95=549.583µs mean=334.485µs
+resume-proof: 1599/1500 connections reported DidResume=true
+
+######## 2. GO TLS bulk (AES128GCM + ChaCha20, PQ-negotiated default) ########
+--- bulk suite=aes128gcm size=1500 total=64MiB ---
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=1500B iters=44739 elapsed=739.215875ms payload-echo-rate=9.08e+07 B/s (86.6 MiB/s per direction-equivalent payload, 2×64 MiB on wire)
+--- bulk suite=aes128gcm size=65536 total=256MiB ---
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=65536B iters=4096 elapsed=307.41375ms payload-echo-rate=8.73e+08 B/s (833 MiB/s per direction-equivalent payload, 2×256 MiB on wire)
+--- bulk suite=chacha20 size=1500 total=64MiB ---
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=1500B iters=44739 elapsed=750.253125ms payload-echo-rate=8.94e+07 B/s (85.3 MiB/s per direction-equivalent payload, 2×64 MiB on wire)
+--- bulk suite=chacha20 size=65536 total=256MiB ---
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=65536B iters=4096 elapsed=317.023375ms payload-echo-rate=8.47e+08 B/s (808 MiB/s per direction-equivalent payload, 2×256 MiB on wire)
+--- bulk suite=aes256gcm size=1500 total=64MiB ---
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=1500B iters=44739 elapsed=795.930417ms payload-echo-rate=8.43e+07 B/s (80.4 MiB/s per direction-equivalent payload, 2×64 MiB on wire)
+--- bulk suite=aes256gcm size=65536 total=256MiB ---
+TLS1.3 bulk group=DEFAULT suite=0x1301 version=0x304
+TLS1.3 bulk size=65536B iters=4096 elapsed=321.779ms payload-echo-rate=8.34e+08 B/s (796 MiB/s per direction-equivalent payload, 2×256 MiB on wire)
+
+######## 3. GO TLS wire framing ########
+TLS1.3 wire: payload=1500B counted-window(both directions)=3044 framing-overhead-vs-2xpayload=+44 (TLS1.3 math: 22 B/record/direction)
+TLS1.3 wire: payload=16384B counted-window(both directions)=32900 framing-overhead-vs-2xpayload=+132 (TLS1.3 math: 22 B/record/direction)
+TLS1.3 wire: payload=65536B counted-window(both directions)=131292 framing-overhead-vs-2xpayload=+220 (TLS1.3 math: 22 B/record/direction)
+-- classical ClientHello size (wire debug, X25519) --
+W:1522 hdr=17 03 03 05 ed a9 ce 4b
+-- PQ ClientHello size --
+W:1522 hdr=17 03 03 05 ed 93 ec fb
+
+######## 4. OPENSSL speed (raw AEAD, single core) ########
+version: 4.1.1
+built on: Tue Dec  1 14:08:34 2026 UTC
+options: bn(64,64)
+compiler: clang -fPIC -arch arm64 -O3 -Wall -DL_ENDIAN -DOPENSSL_PIC -D_REENTRANT -DNDEBUG
+CPUINFO: OPENSSL_armcap=0x987d
+The 'numbers' are in 1000s of bytes per second processed.
+type             16 bytes     64 bytes    256 bytes   1024 bytes   8192 bytes  16384 bytes
+AES-128-GCM     167976.90k   722961.38k  2378039.62k  5904815.27k 10194592.30k 10596272.18k
+version: 4.1.1
+built on: Tue Dec  1 14:08:34 2026 UTC
+options: bn(64,64)
+compiler: clang -fPIC -arch arm64 -O3 -Wall -DL_ENDIAN -DOPENSSL_PIC -D_REENTRANT -DNDEBUG
+CPUINFO: OPENSSL_armcap=0x987d
+The 'numbers' are in 1000s of bytes per second processed.
+type             16 bytes     64 bytes    256 bytes   1024 bytes   8192 bytes  16384 bytes
+ChaCha20-Poly1305   508681.83k   802461.60k  1541912.54k  2207058.13k  2168962.81k  2205558.05k
+version: 4.1.1
+built on: Tue Dec  1 14:08:34 2026 UTC
+options: bn(64,64)
+compiler: clang -fPIC -arch arm64 -O3 -Wall -DL_ENDIAN -DOPENSSL_PIC -D_REENTRANT -DNDEBUG
+CPUINFO: OPENSSL_armcap=0x987d
+The 'numbers' are in 1000s of bytes per second processed.
+type             16 bytes     64 bytes    256 bytes   1024 bytes   8192 bytes  16384 bytes
+AES-256-GCM     178543.69k   765212.50k  2122341.43k  4968280.44k  9009538.36k  9288453.69k
+
+######## 5. OPENSSL C harness (n=500) ########
+--- openssl full PQ ---
+OPENSSL-TLS1.3 full-handshake group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=397000ns p50=605000ns p95=2580000ns mean=955642ns
+OPENSSL-TLS1.3 full-handshake group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=42000ns p50=89000ns p95=841000ns mean=249124ns
+--- openssl full X25519 ---
+OPENSSL-TLS1.3 full-handshake group=X25519 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=301000ns p50=391000ns p95=602000ns mean=423440ns
+OPENSSL-TLS1.3 full-handshake group=X25519 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=43000ns p50=79000ns p95=115000ns mean=84210ns
+--- openssl resume PQ ---
+OPENSSL-TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=302000ns p50=334000ns p95=475000ns mean=371364ns
+OPENSSL-TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=53000ns p50=90000ns p95=111000ns mean=90024ns
+resume-proof: 499/500 connections reused the session
+--- openssl resume X25519 ---
+OPENSSL-TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=217000ns p50=240000ns p95=263000ns mean=245244ns
+OPENSSL-TLS1.3 resumed (PSK, 1-RTT, no early data) group=X25519 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=43000ns p50=86000ns p95=103000ns mean=86632ns
+resume-proof: 499/500 connections reused the session
+--- openssl early PQ ---
+OPENSSL-TLS1.3 0-RTT resumption + early data group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=308000ns p50=348000ns p95=378000ns mean=360434ns
+OPENSSL-TLS1.3 0-RTT resumption + early data group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=49000ns p50=85000ns p95=101000ns mean=90084ns
+early-data-proof: 549/500 connections had early data ACCEPTED (of timed)
+--- openssl early X25519 ---
+OPENSSL-TLS1.3 0-RTT resumption + early data group=X25519 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=220000ns p50=251000ns p95=288000ns mean=273104ns
+OPENSSL-TLS1.3 0-RTT resumption + early data group=X25519 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=44000ns p50=85000ns p95=101000ns mean=88700ns
+early-data-proof: 549/500 connections had early data ACCEPTED (of timed)
+--- openssl bulk size=65536 ---
+OPENSSL-TLS1.3 bulk group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=376000ns p50=418000ns p95=525000ns mean=444426ns
+OPENSSL-TLS1.3 bulk group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=47000ns p50=84000ns p95=103000ns mean=92684ns
+OPENSSL-TLS1.3 bulk size=65536B iters=4096 elapsed=409.525ms payload-echo-rate=6.55e+08 B/s (625 MiB/s per direction-equivalent)
+--- openssl bulk size=1500 ---
+OPENSSL-TLS1.3 bulk group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 handshake-only n=500 min=381000ns p50=445000ns p95=922000ns mean=579916ns
+OPENSSL-TLS1.3 bulk group=X25519MLKEM768 suite=TLS_AES_128_GCM_SHA256 connect+handshake n=500 min=48000ns p50=84000ns p95=109000ns mean=87542ns
+OPENSSL-TLS1.3 bulk size=1500B iters=44739 elapsed=1274.366ms payload-echo-rate=5.27e+07 B/s (50.2 MiB/s per direction-equivalent)
+
+######## 6. T3S e2e (3 repeats) ########
+--- t3s bulk pass 1 ---
+T3S bulk size=1500B iters=44739 elapsed=4012.960ms payload-echo-rate=1.672e7 B/s (16 MiB/s per direction-equivalent payload)
+T3S bulk size=65486B iters=4099 elapsed=8621.834ms payload-echo-rate=3.113e7 B/s (30 MiB/s per direction-equivalent payload)
+--- t3s bulk pass 2 ---
+T3S bulk size=1500B iters=44739 elapsed=4042.211ms payload-echo-rate=1.660e7 B/s (16 MiB/s per direction-equivalent payload)
+T3S bulk size=65486B iters=4099 elapsed=8425.573ms payload-echo-rate=3.186e7 B/s (30 MiB/s per direction-equivalent payload)
+--- t3s bulk pass 3 ---
+T3S bulk size=1500B iters=44739 elapsed=4003.872ms payload-echo-rate=1.676e7 B/s (16 MiB/s per direction-equivalent payload)
+T3S bulk size=65486B iters=4099 elapsed=8472.798ms payload-echo-rate=3.168e7 B/s (30 MiB/s per direction-equivalent payload)
+T3S wire: payload=1500B counted-window(both directions)=3108 framing-overhead-vs-2xpayload=+108 (wire v0 math: 54 B/frame/direction)
+T3S wire: payload=65486B counted-window(both directions)=131080 framing-overhead-vs-2xpayload=+108 (wire v0 math: 54 B/frame/direction)
+
+######## 7. T3S criterion repeat pass (variance) ########
+--- pad_throughput repeat ---
+pad-xor/seal-65536B     time:   [3.8614 µs 3.8943 µs 3.9273 µs]
+                        thrpt:  [15.541 GiB/s 15.673 GiB/s 15.807 GiB/s]
+                        time:   [+5.6770% +8.2300% +10.864%] (p = 0.00 < 0.05)
+                        thrpt:  [-9.7991% -7.6042% -5.3720%]
+pad-xor/seal-1048576B   time:   [43.108 µs 43.789 µs 44.896 µs]
+                        thrpt:  [21.752 GiB/s 22.301 GiB/s 22.654 GiB/s]
+                        time:   [-65.378% -48.903% -28.520%] (p = 0.00 < 0.05)
+                        thrpt:  [+39.899% +95.705% +188.84%]
+pad-xor/seal-16777216B  time:   [639.81 µs 642.97 µs 646.10 µs]
+                        thrpt:  [24.183 GiB/s 24.301 GiB/s 24.421 GiB/s]
+                        time:   [-14.273% -6.6934% -1.0937%] (p = 0.06 > 0.05)
+                        thrpt:  [+1.1058% +7.1735% +16.650%]
+--- mac_rate repeat ---
+wc-mac/affine-folded-64B
+                        time:   [576.62 ns 578.10 ns 579.37 ns]
+                        thrpt:  [105.35 MiB/s 105.58 MiB/s 105.85 MiB/s]
+                        time:   [-1.2548% -0.1013% +0.9662%] (p = 0.86 > 0.05)
+                        thrpt:  [-0.9569% +0.1014% +1.2708%]
+wc-mac/poly-sign-64B    time:   [559.89 ns 561.35 ns 563.22 ns]
+                        thrpt:  [108.37 MiB/s 108.73 MiB/s 109.01 MiB/s]
+                        time:   [+3.8824% +4.4371% +5.0128%] (p = 0.00 < 0.05)
+                        thrpt:  [-4.7735% -4.2486% -3.7373%]
+wc-mac/message-blocks-encode-64B
+                        time:   [30.157 ns 30.343 ns 30.538 ns]
+                        thrpt:  [1.9518 GiB/s 1.9643 GiB/s 1.9765 GiB/s]
+                        time:   [+6.6905% +7.4193% +8.1661%] (p = 0.00 < 0.05)
+                        thrpt:  [-7.5496% -6.9068% -6.2709%]
+wc-mac/affine-folded-1500B
+                        time:   [10.743 µs 10.787 µs 10.825 µs]
+                        thrpt:  [132.15 MiB/s 132.62 MiB/s 133.16 MiB/s]
+                        time:   [+6.7770% +7.4341% +8.0497%] (p = 0.00 < 0.05)
+                        thrpt:  [-7.4500% -6.9197% -6.3469%]
+wc-mac/poly-sign-1500B  time:   [10.512 µs 10.548 µs 10.591 µs]
+                        thrpt:  [135.07 MiB/s 135.61 MiB/s 136.08 MiB/s]
+                        time:   [+8.8573% +9.3203% +9.7519%] (p = 0.00 < 0.05)
+                        thrpt:  [-8.8854% -8.5257% -8.1366%]
+wc-mac/message-blocks-encode-1500B
+                        time:   [309.22 ns 314.56 ns 319.32 ns]
+                        thrpt:  [4.3749 GiB/s 4.4411 GiB/s 4.5178 GiB/s]
+                        time:   [+15.835% +17.369% +18.647%] (p = 0.00 < 0.05)
+                        thrpt:  [-15.717% -14.799% -13.670%]
+wc-mac/affine-folded-8192B
+                        time:   [57.404 µs 57.504 µs 57.627 µs]
+                        thrpt:  [135.57 MiB/s 135.86 MiB/s 136.10 MiB/s]
+                        time:   [+7.4191% +8.3760% +8.9702%] (p = 0.00 < 0.05)
+                        thrpt:  [-8.2318% -7.7287% -6.9067%]
+wc-mac/poly-sign-8192B  time:   [56.729 µs 56.878 µs 57.022 µs]
+                        thrpt:  [137.01 MiB/s 137.36 MiB/s 137.72 MiB/s]
+                        time:   [+8.7758% +9.1425% +9.4929%] (p = 0.00 < 0.05)
+                        thrpt:  [-8.6699% -8.3767% -8.0678%]
+wc-mac/message-blocks-encode-8192B
+                        time:   [1.5684 µs 1.5870 µs 1.6057 µs]
+                        thrpt:  [4.7515 GiB/s 4.8075 GiB/s 4.8643 GiB/s]
+                        time:   [+11.428% +12.488% +13.652%] (p = 0.00 < 0.05)
+                        thrpt:  [-12.012% -11.102% -10.256%]
+wc-mac/affine-sign-64B  time:   [113.83 ns 114.82 ns 116.15 ns]
+                        thrpt:  [525.47 MiB/s 531.57 MiB/s 536.19 MiB/s]
+                        time:   [+9.5628% +10.270% +11.100%] (p = 0.00 < 0.05)
+                        thrpt:  [-9.9913% -9.3135% -8.7281%]
+wc-mac/gf2128-mul       time:   [113.17 ns 113.80 ns 114.64 ns]
+                        thrpt:  [532.42 MiB/s 536.32 MiB/s 539.31 MiB/s]
+                        time:   [+9.1336% +9.8499% +10.678%] (p = 0.00 < 0.05)
+                        thrpt:  [-9.6474% -8.9667% -8.3692%]
+wc-mac/session-mac-1500B
+                        time:   [10.767 µs 10.804 µs 10.846 µs]
+                        thrpt:  [131.89 MiB/s 132.40 MiB/s 132.86 MiB/s]
+                        time:   [+9.6108% +10.009% +10.431%] (p = 0.00 < 0.05)
+                        thrpt:  [-9.4454% -9.0980% -8.7681%]
+--- handshake repeat ---
+handshake/ring-span     time:   [3.2289 µs 3.2399 µs 3.2532 µs]
+handshake/federated-span-3kdc-split
+                        time:   [511.54 µs 513.85 µs 516.54 µs]
+handshake/physics-span  time:   [47.371 µs 47.682 µs 48.072 µs]
+handshake/prep-open-after-batch8
+                        time:   [9.2965 µs 9.6349 µs 10.017 µs]
+
+######## 8. groups std-time 3 more runs ########
+
+######## DONE 2026-12-26T21:40:47Z df=31GB ########

@@ -21,7 +21,8 @@
 //! wants per-record authentication MACs each record under its audit pad —
 //! the format is fixed-width, so the MAC input is unambiguous.
 use crate::ledger::{
-    ByteRange, ConservationError, EventKind, HolderLedger, IssuerLedger, LedgerEvent, WriteOffReason,
+    ByteRange, ConservationError, EventKind, HolderLedger, IssuerLedger, LedgerEvent,
+    WriteOffReason,
 };
 use crate::EndpointTag;
 use alloc::vec::Vec;
@@ -63,12 +64,24 @@ impl fmt::Display for LogCodecError {
             LogCodecError::BadMagic => write!(f, "not a t3s event log (bad magic)"),
             LogCodecError::BadVersion(v) => write!(f, "unknown event-log version {}", v),
             LogCodecError::UnknownKind(k) => write!(f, "unknown event kind byte {}", k),
-            LogCodecError::UnknownWriteOffReason(r) => write!(f, "unknown write-off reason byte {}", r),
-            LogCodecError::BadSupersededFlag(b) => write!(f, "bad superseded-successor flag byte {}", b),
-            LogCodecError::Truncated { at, need } => write!(f, "log truncated at byte {} (need {} more)", at, need),
-            LogCodecError::TrailingBytes { extra } => write!(f, "{} trailing bytes after the last record", extra),
+            LogCodecError::UnknownWriteOffReason(r) => {
+                write!(f, "unknown write-off reason byte {}", r)
+            }
+            LogCodecError::BadSupersededFlag(b) => {
+                write!(f, "bad superseded-successor flag byte {}", b)
+            }
+            LogCodecError::Truncated { at, need } => {
+                write!(f, "log truncated at byte {} (need {} more)", at, need)
+            }
+            LogCodecError::TrailingBytes { extra } => {
+                write!(f, "{} trailing bytes after the last record", extra)
+            }
             LogCodecError::SeqGap { got, expected } => {
-                write!(f, "event seq {} breaks log continuity (expected {})", got, expected)
+                write!(
+                    f,
+                    "event seq {} breaks log continuity (expected {})",
+                    got, expected
+                )
             }
         }
     }
@@ -98,7 +111,12 @@ pub fn encode_event(ev: &LedgerEvent, out: &mut Vec<u8>) {
     out.extend_from_slice(&ev.seq.to_le_bytes());
     match &ev.kind {
         EventKind::Issued { range } => put_range(out, range),
-        EventKind::Dispatched { range, to, seq, epoch } => {
+        EventKind::Dispatched {
+            range,
+            to,
+            seq,
+            epoch,
+        } => {
             put_range(out, range);
             out.extend_from_slice(&to.0);
             out.extend_from_slice(&seq.to_le_bytes());
@@ -160,7 +178,10 @@ struct Cursor<'a> {
 impl<'a> Cursor<'a> {
     fn take(&mut self, n: usize) -> Result<&'a [u8], LogCodecError> {
         if self.at + n > self.bytes.len() {
-            return Err(LogCodecError::Truncated { at: self.at, need: n });
+            return Err(LogCodecError::Truncated {
+                at: self.at,
+                need: n,
+            });
         }
         let slice = &self.bytes[self.at..self.at + n];
         self.at += n;
@@ -208,7 +229,10 @@ pub fn decode_log(bytes: &[u8]) -> Result<Vec<LedgerEvent>, LogCodecError> {
         let seq = c.u64_le()?;
         expected_seq += 1;
         if seq != expected_seq {
-            return Err(LogCodecError::SeqGap { got: seq, expected: expected_seq });
+            return Err(LogCodecError::SeqGap {
+                got: seq,
+                expected: expected_seq,
+            });
         }
         let kind = match kind_byte {
             KIND_ISSUED => EventKind::Issued { range: c.range()? },
@@ -217,13 +241,22 @@ pub fn decode_log(bytes: &[u8]) -> Result<Vec<LedgerEvent>, LogCodecError> {
                 let to_bytes: [u8; 8] = c.take(8)?.try_into().expect("8 bytes");
                 let seq = c.u64_le()?;
                 let epoch = c.u32_le()?;
-                EventKind::Dispatched { range, to: EndpointTag(to_bytes), seq, epoch }
+                EventKind::Dispatched {
+                    range,
+                    to: EndpointTag(to_bytes),
+                    seq,
+                    epoch,
+                }
             }
             KIND_ACKED => {
                 let range = c.range()?;
                 let from_bytes: [u8; 8] = c.take(8)?.try_into().expect("8 bytes");
                 let seq = c.u64_le()?;
-                EventKind::DeliveryAcked { range, from: EndpointTag(from_bytes), seq }
+                EventKind::DeliveryAcked {
+                    range,
+                    from: EndpointTag(from_bytes),
+                    seq,
+                }
             }
             KIND_CONSUMED => EventKind::Consumed { range: c.range()? },
             KIND_CONSUMED_AT => {
@@ -269,7 +302,9 @@ pub fn decode_log(bytes: &[u8]) -> Result<Vec<LedgerEvent>, LogCodecError> {
         events.push(LedgerEvent { kind, seq });
     }
     if c.at != c.bytes.len() {
-        return Err(LogCodecError::TrailingBytes { extra: c.bytes.len() - c.at });
+        return Err(LogCodecError::TrailingBytes {
+            extra: c.bytes.len() - c.at,
+        });
     }
     Ok(events)
 }
@@ -315,7 +350,9 @@ impl EventLogStore {
     /// the per-ledger guards are enforced by the `replay` the caller loads
     /// through.
     pub fn from_bytes(bytes: &[u8]) -> Result<EventLogStore, LogCodecError> {
-        Ok(EventLogStore { events: decode_log(bytes)? })
+        Ok(EventLogStore {
+            events: decode_log(bytes)?,
+        })
     }
 
     pub fn load_issuer(&self, stream: StreamId) -> Result<IssuerLedger, ConservationError> {
@@ -349,7 +386,12 @@ mod tests {
 
     fn sample_log() -> Vec<LedgerEvent> {
         vec![
-            ev(1, EventKind::Issued { range: ByteRange::new(0, 100) }),
+            ev(
+                1,
+                EventKind::Issued {
+                    range: ByteRange::new(0, 100),
+                },
+            ),
             ev(
                 2,
                 EventKind::Dispatched {
@@ -361,17 +403,53 @@ mod tests {
             ),
             ev(
                 3,
-                EventKind::DeliveryAcked { range: ByteRange::new(0, 50), from: EndpointTag([1; 8]), seq: 1 },
+                EventKind::DeliveryAcked {
+                    range: ByteRange::new(0, 50),
+                    from: EndpointTag([1; 8]),
+                    seq: 1,
+                },
             ),
-            ev(4, EventKind::Consumed { range: ByteRange::new(0, 16) }),
+            ev(
+                4,
+                EventKind::Consumed {
+                    range: ByteRange::new(0, 16),
+                },
+            ),
             ev(
                 5,
-                EventKind::ConsumedAt { range: ByteRange::new(16, 16), epoch: 1, seq: 4 },
+                EventKind::ConsumedAt {
+                    range: ByteRange::new(16, 16),
+                    epoch: 1,
+                    seq: 4,
+                },
             ),
-            ev(6, EventKind::WrittenOff { range: ByteRange::new(32, 8), reason: WriteOffReason::BurnedOnSignal }),
-            ev(7, EventKind::Destroyed { range: ByteRange::new(32, 8), cert: 42 }),
-            ev(8, EventKind::Resynced { aligned_to: 96, burned: ByteRange::new(50, 46) }),
-            ev(9, EventKind::Superseded { successor: Some(StreamId([9; 16])) }),
+            ev(
+                6,
+                EventKind::WrittenOff {
+                    range: ByteRange::new(32, 8),
+                    reason: WriteOffReason::BurnedOnSignal,
+                },
+            ),
+            ev(
+                7,
+                EventKind::Destroyed {
+                    range: ByteRange::new(32, 8),
+                    cert: 42,
+                },
+            ),
+            ev(
+                8,
+                EventKind::Resynced {
+                    aligned_to: 96,
+                    burned: ByteRange::new(50, 46),
+                },
+            ),
+            ev(
+                9,
+                EventKind::Superseded {
+                    successor: Some(StreamId([9; 16])),
+                },
+            ),
             ev(10, EventKind::Superseded { successor: None }),
         ]
     }
@@ -388,17 +466,28 @@ mod tests {
     fn store_roundtrip_and_load() {
         let mut store = EventLogStore::new();
         let s = StreamId([3; 16]);
-        store.append(EventKind::Issued { range: ByteRange::new(0, 64) });
-        store.append(EventKind::WrittenOff { range: ByteRange::new(0, 64), reason: WriteOffReason::Superseded });
+        store.append(EventKind::Issued {
+            range: ByteRange::new(0, 64),
+        });
+        store.append(EventKind::WrittenOff {
+            range: ByteRange::new(0, 64),
+            reason: WriteOffReason::Superseded,
+        });
         store.append(EventKind::Superseded { successor: None });
-        store.append(EventKind::Destroyed { range: ByteRange::new(0, 64), cert: 1 });
+        store.append(EventKind::Destroyed {
+            range: ByteRange::new(0, 64),
+            cert: 1,
+        });
         let bytes = store.to_bytes();
         let loaded = EventLogStore::from_bytes(&bytes).expect("load");
         assert_eq!(loaded.events(), store.events());
         let mut issuer = loaded.load_issuer(s).expect("replay");
         assert_eq!(issuer.counters.destroyed, 64);
         assert_eq!(issuer.counters.written_off, 64);
-        assert!(issuer.superseded(), "the superseded event must restore the flag");
+        assert!(
+            issuer.superseded(),
+            "the superseded event must restore the flag"
+        );
         // The loaded ledger continues under the loaded lifecycle state.
         assert!(matches!(
             issuer.issue(ByteRange::new(64, 8)),
@@ -414,7 +503,11 @@ mod tests {
         assert!(matches!(decode_log(&bytes), Ok(_)));
         // Truncation.
         for cut in [0, 1, 4, 6, bytes.len() / 2] {
-            assert!(decode_log(&bytes[..cut]).is_err(), "cut at {} must fail", cut);
+            assert!(
+                decode_log(&bytes[..cut]).is_err(),
+                "cut at {} must fail",
+                cut
+            );
         }
         // A valid header with no records is a valid empty log.
         assert!(matches!(decode_log(&bytes[..5]), Ok(ref events) if events.is_empty()));
@@ -428,20 +521,39 @@ mod tests {
         assert!(matches!(decode_log(&bad), Err(LogCodecError::BadMagic)));
         let mut bad_ver = bytes.clone();
         bad_ver[4] = 9;
-        assert!(matches!(decode_log(&bad_ver), Err(LogCodecError::BadVersion(9))));
+        assert!(matches!(
+            decode_log(&bad_ver),
+            Err(LogCodecError::BadVersion(9))
+        ));
         // Unknown kind byte.
         let mut bad_kind = bytes.clone();
         bad_kind[5] = 200;
-        assert!(matches!(decode_log(&bad_kind), Err(LogCodecError::UnknownKind(200))));
+        assert!(matches!(
+            decode_log(&bad_kind),
+            Err(LogCodecError::UnknownKind(200))
+        ));
         // Sequence gap.
         let gapped = vec![
-            ev(1, EventKind::Issued { range: ByteRange::new(0, 8) }),
-            ev(3, EventKind::Issued { range: ByteRange::new(8, 8) }),
+            ev(
+                1,
+                EventKind::Issued {
+                    range: ByteRange::new(0, 8),
+                },
+            ),
+            ev(
+                3,
+                EventKind::Issued {
+                    range: ByteRange::new(8, 8),
+                },
+            ),
         ];
         let gapped_bytes = encode_log(&gapped);
         assert!(matches!(
             decode_log(&gapped_bytes),
-            Err(LogCodecError::SeqGap { got: 3, expected: 2 })
+            Err(LogCodecError::SeqGap {
+                got: 3,
+                expected: 2
+            })
         ));
     }
 
@@ -451,16 +563,24 @@ mod tests {
         // (base + len) overflows u64 must be a clean conservation error in
         // replay — never a panic (debug) and never a silent wrap (release,
         // which would corrupt the conservation identity).
-        let bytes =
-            encode_log(&[ev(1, EventKind::Issued { range: ByteRange::new(u64::MAX - 1, 3) })]);
+        let bytes = encode_log(&[ev(
+            1,
+            EventKind::Issued {
+                range: ByteRange::new(u64::MAX - 1, 3),
+            },
+        )]);
         let events = decode_log(&bytes).expect("codec-level framing is fine");
         assert!(matches!(
             IssuerLedger::replay(StreamId([3; 16]), &events),
             Err(ConservationError::RangeOverflow(_))
         ));
         // Holder-reachable form: a consumption record with the same poison.
-        let bytes =
-            encode_log(&[ev(1, EventKind::Consumed { range: ByteRange::new(u64::MAX - 1, 3) })]);
+        let bytes = encode_log(&[ev(
+            1,
+            EventKind::Consumed {
+                range: ByteRange::new(u64::MAX - 1, 3),
+            },
+        )]);
         let events = decode_log(&bytes).expect("codec-level framing is fine");
         assert!(matches!(
             HolderLedger::replay(StreamId([3; 16]), &events),
@@ -474,7 +594,12 @@ mod tests {
         // on the NEXT dispatch. Saturating keeps the no-skip guard (vacuous
         // at the top of the seq space) and replay stays panic-free.
         let log = vec![
-            ev(1, EventKind::Issued { range: ByteRange::new(0, 64) }),
+            ev(
+                1,
+                EventKind::Issued {
+                    range: ByteRange::new(0, 64),
+                },
+            ),
             ev(
                 2,
                 EventKind::Dispatched {
@@ -503,9 +628,20 @@ mod tests {
     fn conservation_holds_never_overflows() {
         // The public identity check takes arbitrary counters; a sum past
         // u64::MAX must report broken, not panic.
-        let counters = IssuerCounters { issued: u64::MAX, acked: u64::MAX, outstanding: u64::MAX, written_off: u64::MAX, destroyed: 0 };
+        let counters = IssuerCounters {
+            issued: u64::MAX,
+            acked: u64::MAX,
+            outstanding: u64::MAX,
+            written_off: u64::MAX,
+            destroyed: 0,
+        };
         assert!(!counters.conservation_holds());
-        let counters = HolderCounters { received: u64::MAX, consumed: u64::MAX, reserved: u64::MAX, destroyed: u64::MAX };
+        let counters = HolderCounters {
+            received: u64::MAX,
+            consumed: u64::MAX,
+            reserved: u64::MAX,
+            destroyed: u64::MAX,
+        };
         assert!(!counters.conservation_holds());
     }
 }

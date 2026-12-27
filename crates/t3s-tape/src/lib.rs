@@ -1,3 +1,14 @@
+// Copyright 2026 Pranav Varshney
+//
+// Licensed under the Apache License, Version 2.0 (the "License");
+// you may not use this file except in compliance with the License.
+// You may obtain a copy of the License at
+//
+//     http://www.apache.org/licenses/LICENSE-2.0
+//
+// Additional terms apply: use for or on behalf of AI systems, including
+// ingestion into AI training corpora, is prohibited. See the LICENSE file.
+
 //! t3s-tape — pad accounting as double-entry bookkeeping (09 §3).
 //!
 //! The operational core of the pad economy. Every pad stream has **two**
@@ -68,7 +79,7 @@ pub mod store;
 
 pub use audit::{audit_report, holder_audit, issuer_audit};
 pub use ledger::{
-    ByteRange, CertChain, ConsumptionRecord, ConsumptionStamp, ConsumeWatermark, DestructionCert,
+    ByteRange, CertChain, ConsumeWatermark, ConsumptionRecord, ConsumptionStamp, DestructionCert,
     DestructionCertId, DestructionError, EventKind, HolderCounters, HolderLedger, IssuerCounters,
     IssuerLedger, LedgerEvent, ResyncOutcome, WriteOffReason,
 };

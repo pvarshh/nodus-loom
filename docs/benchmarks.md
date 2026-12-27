@@ -1,7 +1,11 @@
 # benchmarks, the merged implementation's measured numbers vs 29 §5's gate table
 
+**Provenance:** session 2026-12-24 (the first merged wave). These numbers are
+superseded by [docs/benchmark-comparison.md](benchmark-comparison.md), the
+2026-12-26 session that also carries the TLS 1.3 + X25519MLKEM768 side-by-side.
+
 **Run:** 2026-12-24, the first implementation wave merged. All
-numbers below are from a single live session on the loop's device (Apple
+numbers below are from a single live session on the integration device (Apple
 M-series-class MacBook Pro, arm64, rustc 1.99.0, `cargo bench` release
 profile, criterion 0.5 defaults: 100 samples, 3 s warmup). **Labels: every
 figure is a single-node micro-benchmark: HEURISTIC for protocol planning
@@ -12,7 +16,7 @@ spans, they do not certify a deployment.**
 
 * Laptop, shared `CARGO_TARGET_DIR` (`<shared-target-dir>`) across the
   whole wave; criterion's cached baselines in that directory carry over from
-  the specialists' sessions, so the "change vs prior" lines in raw logs
+  concurrent sessions, so the "change vs prior" lines in raw logs
   compare across sessions and machine states. The numbers in the tables here
   are this session's absolute medians only.
 * The device was under normal desktop load; disk hovered at 9-10 GiB free.
@@ -84,7 +88,7 @@ line of code.
 
 Bench note: the federated/prep cases commission 64 KiB endpoint tapes:
 under the merged tape v1 layout a full-size share costs 16 B tag + |K| mask
-per split delivery and batch-8 prep stores 8 × |K|, so the spine's original
+per split delivery and batch-8 prep stores 8 × |K|, so the original
 8 KiB commission exhausted the tape (routed in docs/IMPL-NOTES.md's establishment notes; resize recorded in
 IMPL-NOTES §4).
 
