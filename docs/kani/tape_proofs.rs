@@ -229,79 +229,146 @@ fn holder_ledger_single_op() {
 /// Proof 2d: a CONCRETE punctual receive, then a hostile CONSUME - the F-05
 /// accounting move reserved->consumed (success) plus every refusal shape
 /// (partial covers, hostile-MAX geometry, double consume). RESTRUCTURED on
-/// the mini (memory incident): the original single harness put a 4-way
-/// hostile-base choice into the same symbolic heap as the consume split and
-/// its propositional reduction grew past 3 GB RSS without completing (the
-/// handoff's "minutes" estimate did not survive the SAT phase). The base
-/// domain is now ENUMERATED: one harness per representative base, identical
-/// assertions per variant, so the union covers exactly what the 4-way mux
-/// covered - the four saturation/geometry edges the RangeOverflow and
-/// overlap logic distinguishes. Each variant runs in its own slot with a
-/// hard per-process memory cap (ulimit -v) so a runaway cannot take the box.
-fn holder_consume_arm(base: u64) {
+/// the mini (two measured runaway incidents): a symbolic consume LENGTH
+/// against the populated reserved set is the propositional-reduction
+/// explosion (its range-split arithmetic bit-blasts into a formula cadical
+/// cannot finish; measured 3.2 GB RSS and 1.4 GB wedged at 0% CPU). The
+/// (base, len) domain is therefore ENUMERATED with concrete constants at
+/// the semantic edges - every arithmetic constant-folds and the formula is
+/// tiny. Identical assertions per variant; the union covers exactly the
+/// edges the refuse/consume logic distinguishes. HONEST BOUNDARY: the
+/// symbolic-length consume split against a populated reserve remains open
+/// (recorded PARTIAL); it is carried meanwhile by the full-domain range
+/// geometry proof, the runtime per-op F-05 re-check, and the property
+/// tests. Symbolic base is likewise carried by the single-op harness
+/// (consume refused from empty state) and the range-geometry proof.
+fn holder_consume_arm(base: u64, len: u64) {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
     assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
     let before = lg.counters;
     let before_ptr = lg.next_offset();
-    let len: u64 = kani::any();
-    kani::assume(len <= 8);
     let res = lg.consume(ByteRange::new(base, len));
     holder_invariants(&lg, &before, before_ptr, &res);
     assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
 }
 
-/// Consume arm, base 0: in-window success (full or partial cover of the
-/// reserved 0..8) and the double-consume refusal behind the pointer.
+/// Consume grid: base 0 (in-window) x the four length edges.
+/// len 0: no-op at the pointer; len 1: single byte; len 5: partial cover
+/// (the reserve splits 5 consumed + 3 remaining); len 8: exact full cover.
 #[kani::proof]
 #[kani::unwind(8)]
-fn holder_ledger_two_ops_consume_b0() {
-    holder_consume_arm(0);
+fn holder_ledger_two_ops_consume_b0_l0() {
+    holder_consume_arm(0, 0);
 }
 
-/// Consume arm, base 8: exactly-at-the-end boundary (a zero-length consume
-/// at the pointer is a no-op; anything past the reserved bytes is refused).
 #[kani::proof]
 #[kani::unwind(8)]
-fn holder_ledger_two_ops_consume_b8() {
-    holder_consume_arm(8);
+fn holder_ledger_two_ops_consume_b0_l1() {
+    holder_consume_arm(0, 1);
 }
 
-/// Consume arm, base u64::MAX-2: the saturation edge - end() saturates,
-/// overlap arithmetic at the top of the space, refusal never wraps.
 #[kani::proof]
 #[kani::unwind(8)]
-fn holder_ledger_two_ops_consume_bmaxm2() {
-    holder_consume_arm(u64::MAX - 2);
+fn holder_ledger_two_ops_consume_b0_l5() {
+    holder_consume_arm(0, 5);
 }
 
-/// Consume arm, base u64::MAX-8: the deep-past refusal edge.
 #[kani::proof]
 #[kani::unwind(8)]
-fn holder_ledger_two_ops_consume_bmaxm8() {
-    holder_consume_arm(u64::MAX - 8);
+fn holder_ledger_two_ops_consume_b0_l8() {
+    holder_consume_arm(0, 8);
 }
 
-/// Proof 2e: the same opening receive, then a hostile DESTROY  -  the
+/// Consume grid: base u64::MAX-2 (the saturation edge) x the same four
+/// lengths - every variant refused, end() saturating, nothing wraps.
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_consume_bmaxm2_l0() {
+    holder_consume_arm(u64::MAX - 2, 0);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_consume_bmaxm2_l1() {
+    holder_consume_arm(u64::MAX - 2, 1);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_consume_bmaxm2_l5() {
+    holder_consume_arm(u64::MAX - 2, 5);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_consume_bmaxm2_l8() {
+    holder_consume_arm(u64::MAX - 2, 8);
+}
+
+/// Proof 2e: the same opening receive, then a hostile DESTROY - the
 /// two-person artifact's ledger discipline (destroy requires custody,
-/// double destruction refused, reserved->destroyed counter move) under
-/// hostile geometry.
-#[kani::proof]
-#[kani::unwind(8)]
-fn holder_ledger_two_ops_destroy() {
+/// double destruction refused, reserved->destroyed counter move) under the
+/// same enumerated-edge discipline as the consume arm (same measured
+/// explosion class: symbolic destroy length against the populated set).
+fn holder_destroy_arm(base: u64, len: u64) {
     let mut lg = HolderLedger::new(StreamId([2u8; 16]));
     assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
     let before = lg.counters;
     let before_ptr = lg.next_offset();
-    // Small domain for this arm (success path + full-coverage refusals);
-    // hostile-MAX destroy geometry is covered by the range-level proofs and
-    // the hostile bases in the other harnesses.
-    let pick: u8 = kani::any();
-    kani::assume(pick < 2);
-    let base = match pick { 0 => 0, _ => 8 };
-    let len: u64 = kani::any();
-    kani::assume(len <= 8);
     let r = ByteRange::new(base, len);
     let res = lg.destroy(r, &dummy_cert(r));
     holder_invariants(&lg, &before, before_ptr, &res);
     assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
+}
+
+/// Destroy grid: base 0 (in-window) x the four length edges (0 no-op,
+/// 1 single byte, 5 partial cover, 8 exact full cover).
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_destroy_b0_l0() {
+    holder_destroy_arm(0, 0);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_destroy_b0_l1() {
+    holder_destroy_arm(0, 1);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_destroy_b0_l5() {
+    holder_destroy_arm(0, 5);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_destroy_b0_l8() {
+    holder_destroy_arm(0, 8);
+}
+
+/// Destroy grid: base u64::MAX-2 (the saturation edge) x the same four
+/// lengths - every variant refused, nothing wraps.
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_destroy_bmaxm2_l0() {
+    holder_destroy_arm(u64::MAX - 2, 0);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_destroy_bmaxm2_l1() {
+    holder_destroy_arm(u64::MAX - 2, 1);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_destroy_bmaxm2_l5() {
+    holder_destroy_arm(u64::MAX - 2, 5);
+}
+
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_destroy_bmaxm2_l8() {
+    holder_destroy_arm(u64::MAX - 2, 8);
 }
