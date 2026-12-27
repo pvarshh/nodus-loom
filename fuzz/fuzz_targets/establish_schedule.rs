@@ -34,8 +34,8 @@ use t3s_core::field::FieldElem;
 use t3s_core::mac::{message_blocks, AffineKey, Direction, Tag};
 use t3s_core::pad::{PadStream, StreamId};
 use t3s_establish::kdc::{
-    check_finish, endpoint_receive_share, make_finish, BridgeTape, FinishProof, KdcId, KdcNode,
-    MaskedShare,
+    check_finish, endpoint_receive_share, make_finish, BridgeTape, FinishIdentity, FinishProof,
+    KdcId, KdcNode, MaskedShare,
 };
 use t3s_establish::prep::{PrepSide, PrepWindow};
 use t3s_establish::source::DeterministicSource;
@@ -387,64 +387,105 @@ impl Ctx {
         let id = StreamId([0xF1; 16]);
         let seed = self.finish_counter as u8;
         self.finish_counter += 1;
+        let (requester, peer) = (self.eps[0], self.eps[1]);
         let bytes: Vec<u8> =
             (0..FINISH_PAD).map(|i| (i as u8).wrapping_mul(13).wrapping_add(seed)).collect();
         let mut carve_a =
             SessionCarve::carve(PadStream::new(id, bytes.clone().into_boxed_slice()), LAYOUT)
                 .expect("finish carve a");
         let mut carve_b =
-            SessionCarve::carve(PadStream::new(id, bytes.into_boxed_slice()), LAYOUT)
+            SessionCarve::carve(PadStream::new(id, bytes.clone().into_boxed_slice()), LAYOUT)
                 .expect("finish carve b");
         let mut mac_a = carve_a.session_mac(Direction::Send).expect("send mac a");
         let mut mac_b = carve_b.session_mac(Direction::Send).expect("send mac b");
         let nonce = [a as u8; 16];
         let label =
             EpochLabel { stream_id: id, epoch0: (b as u32) | ((c as u32) << 16), msgs_per_epoch: 1 + (d % 16) as u32 };
-        let proof = make_finish(&mut mac_a, nonce, &label).expect("finish sign");
-        let wire = finish_encode(&proof, &label);
+        // RESE-34 D-8's full-tuple identity context: the MAC binds
+        // requester ‖ peer ‖ direction on top of nonce ‖ stream id ‖
+        // epoch0 ‖ msgs/epoch.
+        let identity = FinishIdentity { requester, peer, direction: Direction::Send };
+        let proof = make_finish(&mut mac_a, nonce, &label, &identity).expect("finish sign");
+        let wire = finish_encode(&proof, &label, &identity);
         let fm = finish_decode(&wire).expect("FINISH decode");
         assert_eq!(fm.label, label, "FINISH decode must round-trip the epoch label");
+        assert_eq!(fm.requester, requester, "FINISH decode must round-trip the requester");
+        assert_eq!(fm.peer, peer, "FINISH decode must round-trip the peer");
         assert_eq!(fm.nonce, nonce, "FINISH decode must round-trip the nonce");
         assert_eq!(fm.tag, proof.tag, "FINISH decode must round-trip the tag");
         let mut truncated = wire.clone();
         truncated.pop();
         assert!(finish_decode(&truncated).is_err(), "truncated FINISH refused");
         assert!(
-            check_finish(&mut mac_b, &proof, &label).expect("finish check"),
+            check_finish(&mut mac_b, &proof, &label, &identity).expect("finish check"),
             "a valid FINISH must verify"
         );
         // RESE-28 F-2: the tag covers the epoch label. Any rewrite fails.
         let mut label2 = label;
         label2.epoch0 = label.epoch0.wrapping_add(1);
         assert!(
-            !check_finish(&mut mac_b, &proof, &label2).expect("finish check"),
+            !check_finish(&mut mac_b, &proof, &label2, &identity).expect("finish check"),
             "a rewritten epoch0 must fail the FINISH check"
         );
         let mut label3 = label;
         label3.stream_id.0[0] ^= 0x80;
         assert!(
-            !check_finish(&mut mac_b, &proof, &label3).expect("finish check"),
+            !check_finish(&mut mac_b, &proof, &label3, &identity).expect("finish check"),
             "a rewritten stream id must fail the FINISH check"
         );
         let mut label4 = label;
         label4.msgs_per_epoch = label.msgs_per_epoch.wrapping_add(1);
         assert!(
-            !check_finish(&mut mac_b, &proof, &label4).expect("finish check"),
+            !check_finish(&mut mac_b, &proof, &label4, &identity).expect("finish check"),
             "a rewritten msgs_per_epoch must fail the FINISH check"
         );
         let mut nonce2 = nonce;
         nonce2[0] ^= 0x80;
         assert!(
-            !check_finish(&mut mac_b, &FinishProof { nonce: nonce2, tag: proof.tag }, &label)
+            !check_finish(&mut mac_b, &FinishProof { nonce: nonce2, tag: proof.tag }, &label, &identity)
                 .expect("finish check"),
             "a corrupted nonce must fail the FINISH check"
         );
         let mut tag2 = proof.tag;
         tag2.0[0] ^= 0x80;
         assert!(
-            !check_finish(&mut mac_b, &FinishProof { nonce, tag: tag2 }, &label)
+            !check_finish(&mut mac_b, &FinishProof { nonce, tag: tag2 }, &label, &identity)
                 .expect("finish check"),
             "a corrupted tag must fail the FINISH check"
+        );
+        // D-8's identity half: each misbound context must fail — and every
+        // check (pass or fail) consumes its verifier's slice, so each gets
+        // a fresh carve of the same bytes.
+        let wrong_peer =
+            FinishIdentity { requester, peer: EndpointTag([7; 8]), direction: Direction::Send };
+        let mut carve_p =
+            SessionCarve::carve(PadStream::new(id, bytes.clone().into_boxed_slice()), LAYOUT)
+                .expect("finish carve p");
+        let mut mac_p = carve_p.session_mac(Direction::Send).expect("send mac p");
+        assert!(
+            !check_finish(&mut mac_p, &proof, &label, &wrong_peer).expect("finish check"),
+            "a FINISH proof must not verify under a wrong peer identity"
+        );
+        let wrong_requester =
+            FinishIdentity { requester: EndpointTag([7; 8]), peer, direction: Direction::Send };
+        let mut carve_q =
+            SessionCarve::carve(PadStream::new(id, bytes.clone().into_boxed_slice()), LAYOUT)
+                .expect("finish carve q");
+        let mut mac_q = carve_q.session_mac(Direction::Send).expect("send mac q");
+        assert!(
+            !check_finish(&mut mac_q, &proof, &label, &wrong_requester).expect("finish check"),
+            "a FINISH proof must not verify under a wrong requester identity"
+        );
+        // Direction confusion: a Send-signed proof never verifies under the
+        // Recv context (15 §3.3 binds both endpoint identities).
+        let id_recv = FinishIdentity { requester, peer, direction: Direction::Recv };
+        let mut carve_r =
+            SessionCarve::carve(PadStream::new(id, bytes.into_boxed_slice()), LAYOUT)
+                .expect("finish carve r");
+        let mut mac_r = carve_r.session_mac(Direction::Recv).expect("recv mac r");
+        assert!(
+            !check_finish(&mut mac_r, &proof, &label, &id_recv).expect("finish check"),
+            "a Send-signed FINISH must not verify under the Recv context"
         );
     }
 
