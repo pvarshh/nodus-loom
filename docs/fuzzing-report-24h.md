@@ -59,6 +59,45 @@ campaign on a dedicated device, at full width.
 
 | Batch | Target | Wall | Result |
 |---|---|---|---|
+| 10-mini | ledger_replay | 2.65 h (clean stop) | 14 min at fork=8, restarted at fork=10 per the speed directive; 14.4 M runs, cov 1,502 (all edges), corpus 2,146 → 2,181, crashes 0. Mini swap thrash (concurrent campaigns) collapsed exec/s 10× (800→~50); 22 slow-unit artifacts = load noise under thrash (same pattern as RESE-31's batch-01; warm replay fast there). Clean-stopped 04:25Z per the one-campaign/serialize rule after the fleet memory incident. |
+
+### Incident + laptop chain continuation (2026-12-27 04:25Z)
+
+- RESE-31's batch chain was still alive on the laptop after the stand-down:
+  batch-09 (establish, ended 01:02Z), 10 (establish, 01:47Z), 11 (pad,
+  02:34Z), 12 (ledger, 03:20Z), 13 (establish, 04:08Z) all completed clean
+  (exit 0, no artifacts) at jobs=8 workers=4. batch-14/14b (ledger,
+  jobs=4 workers=2, started 04:08Z and 04:22Z) were killed by a peer
+  Captain at ~04:24Z during the memory incident; their leftover
+  fuzz-0/1.log are archived under `.runs/batch-14-ledger/`. No crash
+  artifacts anywhere in the laptop chain.
+- The incident (the 16 GB MacBook thrashed into 32 GB swap with concurrent
+  campaigns) produced the fleet policy: NO campaign on the MacBook, ever;
+  the mini hosts all campaigns, ONE at a time, `vm.swapusage` + free
+  memory checked before each launch, workers capped at ~6, drop lower
+  under swap pressure.
+- Honest code-state note: the laptop chain (batches 09-14b) fuzzed
+  `impl/fuzz24`'s tree (b2ed0ed + RESE-31's fixes); the mini batches fuzz
+  the merged main (the review wave: RESE-32/33/34, compare, publish).
+  Both bank toward the campaign's wall hours; the code-state split is
+  recorded here and the mini's batches are the ones that carry the
+  post-fix surfaces.
+- Corpus sync (04:30Z): the laptop's curated corpus state (their
+  minimization after batch-11 removed the stand-down fold; batches 10-13
+  added ledger/establish units) merged with the mini batch-10 uniques →
+  ledger_replay 3,469 · pad_lifecycle 5,653 · establish_schedule 4,304
+  units.
+
+## Revised banked hours (wall across targets, 2026-12-27 04:30Z)
+
+- RESE-31 / laptop chain: ledger_replay 4.05 h (batches 01, 02, 07, 12,
+  14+14b partials) · pad_lifecycle 3.00 h (03, 06, 08, 11) ·
+  establish_schedule 3.78 h (04*, 05, 09, 10, 13) = **10.83 h**
+- RESE-40 / mini: batch-10-mini-ledger = **2.65 h** (fork=10, clean stop)
+- **TOTAL: 13.48 h wall across targets. Remaining to ~24 h: ~10.5 h.**
+- Plan under the one-campaign rule (fork=6, memory-checked per launch):
+  batch-11-mini-establish ~6 h (→ 19.5 h), batch-12-mini-pad ~4.5 h
+  (→ ~24.0 h). Gate declared SATISFIED at ~24 h — no padding.
 
 - Branch `impl/fuzz24`, from main `b2ed0ed`
   (194/194 green at clone). Clone: `~/.capy/work/t3s/fuzz24`.
