@@ -1,6 +1,6 @@
 //! Property and fuzz suite for the t3s-core data path (first-wave hardening item).
 //!
-//! Deterministic xorshift inputs (no external fuzzing dependency — the dep
+//! Deterministic xorshift inputs (no external fuzzing dependency  - the dep
 //! list is the thesis, nothing computational rides the data path). What each
 //! section mirrors:
 //!
@@ -12,10 +12,10 @@
 //!   conservation touch: pad pointers are double-entered, nothing vanishes
 //!   or doubles).
 //! * Prefix discipline (1.6 `AcceptPrefix`/`SendPrefix`): exhaustion returns
-//!   `None` — never wraparound, never skip; a failed carve leaves the
+//!   `None`  - never wraparound, never skip; a failed carve leaves the
 //!   pointer and the data untouched.
 //! * Encryptor roundtrip under random message splits (paired streams move in
-//!   lockstep — the wire parity the transport relies on).
+//!   lockstep  - the wire parity the transport relies on).
 //! * WC-MAC sensitivity: any single-bit flip in any block is rejected with
 //!   the observed tag (deterministic, not statistical).
 //! * I11 universal-hash certificate, small-state form: the affine family's
@@ -23,17 +23,17 @@
 //!   exhaustively over GF(2^4) for EVERY message pair, and by occupancy-grid
 //!   bijection over sampled pairs in the crate's real GF(2^8); the
 //!   `polyFamily_difference_card` ≤ n-key bound is checked exhaustively over
-//!   all 256 keys of GF(2^8) for random message pairs — the small-state
+//!   all 256 keys of GF(2^8) for random message pairs  - the small-state
 //!   verification of the forgery bounds (the full GF(2^128) statement is the
 //!   Lean cluster's, machine-checked).
 
 use t3s_core::encrypt::OtpCryptor;
 use t3s_core::field::FieldElem;
 use t3s_core::field8::Gf8;
-use t3s_core::mac::{message_blocks, AffineKey, Direction, SessionMac};
+use t3s_core::mac::{message_blocks, AffineKey, Direction, PolyMac, SessionMac, Tag};
 use t3s_core::pad::{PadStream, StreamId};
 
-/// Deterministic xorshift64* — test inputs only (entropy enters the protocol
+/// Deterministic xorshift64*  - test inputs only (entropy enters the protocol
 /// exclusively through a `KeySource`; nothing here needs entropy quality).
 struct Xs(u64);
 impl Xs {
@@ -93,7 +93,7 @@ fn pad_stream_no_reuse_and_conservation_under_random_ops() {
                             assert!(!covered[idx], "offset {} re-served (NO-REUSE)", idx);
                             covered[idx] = true;
                             // Carved bytes must equal the delivered pad at
-                            // that offset — positional carving, no derivation.
+                            // that offset  - positional carving, no derivation.
                             assert_eq!(slice.bytes[i], pad[idx]);
                         }
                         assert_eq!(
@@ -318,7 +318,7 @@ fn session_mac_roundtrip_and_bitflip_rejection_fuzz() {
 // I11: universal-hash certificate, small-state form
 // ---------------------------------------------------------------------------
 
-/// GF(2^4) over x^4 + x + 1 (x^4 ≡ x + 1, reduction constant 0x3) — the tiny
+/// GF(2^4) over x^4 + x + 1 (x^4 ≡ x + 1, reduction constant 0x3)  - the tiny
 /// mirror field for exhaustive certificate checks.
 struct Gf4(pub u8);
 impl Gf4 {
@@ -344,7 +344,7 @@ impl Gf4 {
 }
 
 /// `affineFamily_key_unique` (I11): for EVERY distinct message pair over the
-/// tiny field, the map key ↦ (tag(x), tag(x')) is a bijection on tag pairs —
+/// tiny field, the map key ↦ (tag(x), tag(x')) is a bijection on tag pairs  - 
 /// exactly one key satisfies any two tag equations. This is the exhaustive
 /// small-state verification of the 1/q substitution bound.
 #[test]
@@ -405,7 +405,7 @@ fn affine_family_bijection_over_sampled_gf8_pairs() {
 
 /// `polyFamily_difference_card` (I11): over ALL 256 keys of the crate's
 /// GF(2^8), for random distinct message pairs of every block count n ∈ 1..=6
-/// and every random target Δ, at most n keys satisfy the forgery equation —
+/// and every random target Δ, at most n keys satisfy the forgery equation  - 
 /// the small-state verification of the ≤ n/q substitution bound (with the
 /// multiply-last Horner the n = 1 case holds too; the add-after-multiply
 /// skeleton form failed exactly here).
@@ -453,7 +453,7 @@ fn poly_family_difference_bound_exhaustive_over_gf8_keys() {
 fn poly_mac_single_block_difference_is_key_carried() {
     // k·m' ⊕ k·m = k·(m'⊕m): the forgery equation has exactly one
     // solution k for any target Δ ≠ 0 (multiplication by a nonzero element
-    // is a bijection) — the ≤ n = 1 bound, tight.
+    // is a bijection)  - the ≤ n = 1 bound, tight.
     let m = Gf8(0x5a);
     let m2 = Gf8(0xa5);
     let delta = Gf8(0x3c);
@@ -495,3 +495,125 @@ fn message_blocks_is_injective_over_random_payloads() {
     // zero-pad to the same shape.
     assert_ne!(message_blocks(&[0u8; 16])[0], message_blocks(&[0u8; 17])[0]);
 }
+
+// ---------------------------------------------------------------------------
+// chunked-fold equivalence (the perf branch's evaluation-order change)
+// ---------------------------------------------------------------------------
+
+/// The 4-way chunked `poly_at_key` evaluation must be BIT-IDENTICAL to the
+/// sequential Horner fold  - the perf change is an evaluation order only, so
+/// every Lean forgery bound (a statement about the sum's value) applies
+/// verbatim. Pinned over every small shape (including the sequential-path
+/// sizes below 16 and the chunk-boundary sizes around it), power-of-two
+/// shapes, and random mid-size shapes.
+#[test]
+fn poly_fold_chunked_equals_sequential_over_shapes() {
+    let mut rng = Xs(0x5eed_f01d_2026_0001);
+    let mut shapes: Vec<usize> = vec![0, 1, 2, 3, 4, 5, 7, 15, 16, 17, 31, 32, 63, 64, 65, 95, 96, 512, 513, 1024, 4096, 4097];
+    for _ in 0..20 {
+        shapes.push(rng.below(600) as usize);
+    }
+    for &n in &shapes {
+        let key = rng.elem();
+        let blocks: Vec<FieldElem> = (0..n).map(|_| rng.elem()).collect();
+        // Sequential reference (multiply-last Horner  - the exact `polyFamily`
+        // form): with a zero pad the tag IS the fold value.
+        let mut acc = FieldElem::ZERO;
+        for &m in &blocks {
+            acc = acc.xor(m).mul(key);
+        }
+        let mac = PolyMac { k: key };
+        let tag = mac.sign(&blocks, Tag([0u8; 16]));
+        assert_eq!(tag.0, acc.to_be_bytes(), "chunked fold diverged at n={n}");
+        // And the affine folded path (the transport's deployed signer) with
+        // a zero pad folds to the same value masked by b: pin b=0 too.
+        let key2 = AffineKey { a: key, b: FieldElem::ZERO };
+        let tag2 = key2.sign_folded(&blocks, Tag([0u8; 16]));
+        assert_eq!(tag2.0, acc.to_be_bytes(), "affine folded diverged at n={n}");
+    }
+}
+
+/// `fold_message` over sliced parts must be BIT-IDENTICAL to the
+/// materialized encoding `message_blocks(&concat(parts))`  - the zero-copy
+/// framing path folds the same virtual blocks (length block ‖ zero-padded
+/// 16-byte windows of the concatenation). Pinned over random part counts
+/// and sizes, with part boundaries deliberately placed at non-multiple-of-
+/// 16 offsets (the transport's 34-byte header straddles on every frame).
+#[test]
+fn fold_message_equals_materialized_encoding() {
+    let mut rng = Xs(0x5eed_face_2026_0003);
+    for _ in 0..400 {
+        let nparts = 1 + rng.below(4) as usize;
+        let mut parts: Vec<Vec<u8>> = Vec::new();
+        for _ in 0..nparts {
+            let len = rng.below(400) as usize;
+            parts.push(rng.bytes(len));
+        }
+        // Force straddling boundaries: shrink one part to 34 bytes (the
+        // transport header size) and one to 3 bytes.
+        if parts.len() >= 2 {
+            parts[0] = rng.bytes(34);
+        }
+        if parts.len() >= 3 {
+            parts[1] = rng.bytes(3);
+        }
+        let refs: Vec<&[u8]> = parts.iter().map(|p| p.as_slice()).collect();
+        let concat: Vec<u8> = parts.iter().flatten().copied().collect();
+        let key = rng.elem();
+        let materialized = message_blocks(&concat);
+        let mac = PolyMac { k: key };
+        let tag = mac.sign(&materialized, Tag([0u8; 16]));
+        let virt = t3s_core::mac::fold_message(key, &refs);
+        assert_eq!(tag.0, virt.to_be_bytes(), "fold_message diverged (parts={nparts:?})");
+    }
+}
+
+/// `SessionMac::sign_message`/`verify_message` must produce and accept the
+/// same tags as `sign`/`verify` over the materialized blocks, consuming pad
+/// in lockstep: four MACs over identical tagpads  - a sign pair and a verify
+/// pair, each round consuming the same slice index  - tags compared and
+/// verifies pinned.
+#[test]
+fn session_mac_message_paths_match_block_paths_in_lockstep() {
+    let mut rng = Xs(0x5eed_10c4_2026_0004);
+    let key = AffineKey { a: rng.elem(), b: rng.elem() };
+    let tagpad: Vec<u8> = (0..16 * 64).map(|i| (i * 13 + 5) as u8).collect();
+    // Fresh MACs every round, so every consume in the round is slice 1 on
+    // its own identical pad  - the sign pair and the verify pair stay at the
+    // same slice index by construction.
+    let mk = |d: Direction| SessionMac::new(key, PadStream::new(StreamId([9; 16]), tagpad.clone().into_boxed_slice()), d);
+    for _ in 0..60 {
+        let p0 = rng.bytes(34);
+        let len1 = rng.below(300) as usize;
+        let p1 = rng.bytes(len1);
+        let parts = [p0.as_slice(), p1.as_slice()];
+        let concat: Vec<u8> = p0.iter().chain(p1.iter()).copied().collect();
+        let blocks = message_blocks(&concat);
+        let mut a_sign = mk(Direction::Send);
+        let mut b_sign = mk(Direction::Recv);
+        let mut a_ver = mk(Direction::Recv);
+        let mut b_ver = mk(Direction::Send);
+        let tag_virt = a_sign.sign_message(&parts).expect("tagpad");
+        let tag_mat = b_sign.sign(&blocks).expect("tagpad");
+        assert_eq!(tag_virt, tag_mat, "virtual and materialized tags diverged");
+        // The verify pair sits at the same slice index the sign pair just
+        // consumed, so each verify consumes that slice exactly once.
+        let v = a_ver.verify_message(&parts, &tag_mat).expect("tagpad");
+        let m = b_ver.verify(&blocks, &tag_virt).expect("tagpad");
+        assert!(v && m);
+        assert_eq!(a_sign.consumed(), b_sign.consumed(), "sign pair pointers drifted");
+        assert_eq!(a_ver.consumed(), b_ver.consumed(), "verify pair pointers drifted");
+        // A flipped tag byte must be rejected  - and burn the slice exactly
+        // as a success does, identically on both paths (fresh aligned pair).
+        let mut bad = tag_mat;
+        bad.0[3] ^= 0x40;
+        let mut a_bad = mk(Direction::Recv);
+        let mut b_bad = mk(Direction::Send);
+        let ra = a_bad.verify_message(&parts, &bad);
+        let rb = b_bad.verify(&blocks, &bad.clone());
+        assert_eq!(ra, rb, "paths disagree on the flipped tag");
+        assert_eq!(ra, Some(false), "a flipped tag must be rejected");
+        assert_eq!(a_bad.consumed(), b_bad.consumed(), "failed verify must burn the slice on both paths");
+    }
+}
+

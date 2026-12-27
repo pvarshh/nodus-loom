@@ -18,6 +18,9 @@ license-file = "../../LICENSE"
 repository = "https://github.com/pvarshh/nodus-loom"
 
 [dependencies]
-# Intentionally empty. The entire data path is this crate's own code:
-# XOR over delivered pads, universal hashing over GF(2^128), positional
-# carving. No cryptographic crates, ever (DD-1, 28 §2).
+# The data path is this crate's own code (plus one workspace-internal
+# arithmetic wrapper, `t3s-clmul`  - the quarantined AArch64 PMULL multiply;
+# see that crate's docs). No external dependency of any kind, and no
+# cryptographic crates, ever (DD-1, 28 §2): XOR over delivered pads,
+# universal hashing over GF(2^128), positional carving.
+t3s-clmul = { workspace = true }

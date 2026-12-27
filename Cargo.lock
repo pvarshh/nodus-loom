@@ -2363,8 +2363,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "t3s-clmul"
+version = "0.1.0"
+
+[[package]]
 name = "t3s-core"
 version = "0.1.0"
+dependencies = [
+ "t3s-clmul",
+]
 
 [[package]]
 name = "t3s-dispersal"

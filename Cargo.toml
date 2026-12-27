@@ -13,6 +13,7 @@
 resolver = "2"
 members = [
     "crates/t3s-core",
+    "crates/t3s-clmul",
     "crates/t3s-tape",
     "crates/t3s-establish",
     "crates/t3s-groups",
@@ -29,8 +30,9 @@ rust-version = "1.99"
 repository = "https://github.com/pvarshh/nodus-loom"
 
 [workspace.dependencies]
-# Internal seams — the only allowed cross-crate edges (see docs/IMPL-NOTES.md).
+# Internal seams: the only allowed cross-crate edges (see docs/IMPL-NOTES.md).
 t3s-core = { path = "crates/t3s-core", version = "0.1.0" }
+t3s-clmul = { path = "crates/t3s-clmul", version = "0.1.0" }
 t3s-tape = { path = "crates/t3s-tape", version = "0.1.0" }
 t3s-establish = { path = "crates/t3s-establish", version = "0.1.0" }
 t3s-groups = { path = "crates/t3s-groups", version = "0.1.0" }

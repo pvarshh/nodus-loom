@@ -1,0 +1,12 @@
+[package]
+name = "t3s-clmul"
+version.workspace = true
+edition.workspace = true
+description = "the workspace's single quarantined unsafe site: the AArch64 PMULL carry-less multiply, wrapped as one safe function"
+publish = false
+
+[dependencies]
+# Intentionally empty: this crate wraps exactly one CPU instruction. It is
+# workspace-internal source, not a third-party crate (DD-1 forbids external
+# cryptographic dependencies on the data path  - no such dependency exists
+# or may exist here).
