@@ -1,6 +1,6 @@
-# t3s implementation
+# Nodus t3s — the tape-trust transport suite
 
-Reference implementation of **t3s** (the tape-trust transport suite) — the
+Reference implementation of **t3s** — the
 predistribution-native transport of `04-protocol-proposal.md`: every secret is
 carved *positionally* from delivered fresh entropy; there is no key-derivation
 function anywhere on the data path (DD-12). The data path is XOR, universal
