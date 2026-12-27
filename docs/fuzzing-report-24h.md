@@ -127,6 +127,19 @@ batch.
   profile is tiny — the ladder will hold it), then batch-11's remaining
   ~1.1 h under whatever rule the Captain adopts for the RSS-variance
   finding.
+- **Update 20:22Z — batch-12-mini-pad complete, full 4.53 h budget:**
+  32.1 M runs at fork=2, cov 356 (+2 edges over the smoke run), ft 2,344,
+  corpus 5,653 → 5,667 units, zero crashes/OOMs/timeouts (1 slow-unit
+  artifact = third-party load noise). The ladder held fork=2 the whole
+  run: pad's tree stayed < 1 GB (attribution rule never tripped) but the
+  step-up's swap-flat condition never fired — the machine's swap churned
+  ±30-100 MB per window on third-party load, so ±30 MB flat never held.
+  Swap USED grew 7,390 → 14,215 MB over the run (third-party
+  accumulation; the 47.4 GB excursion earlier decayed to 7.4 GB within
+  15 min of RESE-41's cbmc peak exiting, but this 4.5 h run grew it
+  again — the system is accumulating, not reclaiming).
+  **Campaign total: 22.89 h wall across targets; ~1.1 h remain**
+  (batch-11's tail under the recalibrated rule).
 
 - Branch `impl/fuzz24`, from main `b2ed0ed`
   (194/194 green at clone). Clone: `~/.capy/work/t3s/fuzz24`.
