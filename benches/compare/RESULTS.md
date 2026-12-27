@@ -293,25 +293,64 @@ later pass.
 **Pump table, pre-crash window.** MEASURED UNDER MEMORY PRESSURE AND
 TAINTED by the concurrent inference-server pause (swap 90%+ during
 these runs; the same window hit every stack, so the RATIOS carry more
-weight than the absolutes). The quiet-window matrix is queued behind
-batch-11 and 41's grid on the mini and will replace this table.
+weight than the absolutes). Kept for the record; superseded by the
+quiet-window table below.
 
 | row | t3s pump (tainted window) | Go TLS pump (same window) | OpenSSL pump |
 |---|---|---|---|
-| 64 KiB W=1 | 111 MB/s | 579 MiB/s | not measured | not measured |
+| 64 KiB W=1 | 111 MB/s | 579 MiB/s | not measured |
 | 64 KiB W=2 | 84 MB/s | not measured | not measured |
 | 64 KiB W=4 | 181 MB/s | 884 MiB/s | not measured |
 | 64 KiB W=8 | 190 MB/s | 867 MiB/s | not measured |
 | 1500 B W=8 | 37 MB/s | 94.5-95 MiB/s (W=4-8) | not measured |
 
-Residual vs Go at 64 KiB: about 4.6x (bar: within ~1.5x). Residual at
-1500 B: about 2.5x. The bar is NOT met yet on this window.
+**Quiet-window table (final stage-2 numbers).** One back-to-back
+sequential window, 14:45:10-14:45:18Z on 2026-12-27, all three stacks
+interleaved per window setting; machine healthy (swap flat at
+6.0/7.0 GB, which is the resident inference server's footprint, 83%
+memory free, load 1.6); single pass per cell. Metric is each harness's
+payload-echo-rate per direction-equivalent, identical methodology
+across stacks.
 
-**Fan scaling under memory pressure:** serial wins. With
-`T3S_FOLD_WORKERS=2` the send path measured 446 us vs 130 us serial for
-the same 64 KiB record: worker wakeups contend with swap faults on the
-same pages. The default therefore stays serial (1 worker, opt-in fan)
-until the quiet-window matrix says otherwise.
+| row | t3s F=1 | t3s F=2 | t3s F=4 | Go TLS | OpenSSL |
+|---|---|---|---|---|---|
+| 64 KiB W=1 | 331 MiB/s | 338 | 307 | 889 MiB/s | 852 MiB/s |
+| 64 KiB W=2 | 624 | 640 | 589 | 1190 | 994 |
+| 64 KiB W=4 | 697 | 703 | 645 | 1710 | 1060 |
+| 64 KiB W=8 | 694 | 726 | 641 | 1640 | 1020 |
+| 1500 B W=1 | 73 MiB/s | n/a | n/a | 90.2 MiB/s | 84.2 MiB/s |
+| 1500 B W=4 | 200 | n/a | n/a | 270 | 85.8 |
+| 1500 B W=8 | 197 | n/a | n/a | 327 | 86.3 |
+
+(The 1500 B fan cells are n/a by design: 94 blocks sit below the
+1024-block fan threshold, so the fan cannot engage there.)
+
+**Fan verdict (evidence-based): keep the serial default.** Across the
+quiet matrix, F=2 beats F=1 by only 0.9-4.6% (best case 726 vs 694
+MiB/s at W=8) and F=4 is consistently WORSE than both (307/589/645/641,
+below F=2 everywhere and below F=1 at W=1). Under memory pressure the
+fan loses outright (130 us serial vs 446 us at 2 workers, the same
+comparison stage 7's window produced). Two resident threads plus a
+channel for a <=5% best-case gain does not earn the default;
+`T3S_FOLD_WORKERS` stays opt-in with default 1.
+
+**Bar verdict (honest):** at 64 KiB the best quiet t3s row is 726 MiB/s
+vs Go's 1710 => about 2.4x residual (1.52x vs OpenSSL's 1060), so the
+~1.5x-of-TLS bar is NOT met against Go and sits at the line against
+OpenSSL. At 1500 B t3s 200 vs Go 270 => 1.35x, WITHIN the bar, and 2.3x
+FASTER than OpenSSL's tiny-record path, which does not pipeline.
+
+**Where the remaining 64 KiB wall sits (CONJECTURED, profile before
+believing):** t3s saturates near 700 MiB/s for every W >= 4 and barely
+moves when the fold fans out, which says the fold is no longer the
+wall; the candidate walls are the OTP pad XOR and copies (stage 7's
+process sample showed 100% in `PadStream::take` memmove under
+contention) and the per-frame copy chain. The fold fan's small gain is
+consistent with a pad-copy-bound pipeline. The next measured levers, in
+order: fold the pad XOR into the fan (parallelize the XOR, not just the
+multiply), then the two-thread server driver (reader decodes N+1 while
+the verifier verifies N, pads consumed in order on the verifier thread
+only).
 
 **Gates on this branch:** 219 tests total in both profiles in a private
 target dir (212 baseline + 5 stage-1 + 2 stage-2:
