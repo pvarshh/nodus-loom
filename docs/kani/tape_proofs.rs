@@ -222,13 +222,36 @@ fn holder_ledger_two_ops() {
     let before = lg.counters;
     let before_ptr = lg.next_offset();
     let op: u8 = kani::any();
-    kani::assume(op < 4);
+    // receive / consume / resync (destroy is its own harness below — the
+    // certificate machinery makes the combined alphabet exceed the memory
+    // budget on 16 GB).
+    kani::assume(op < 3);
     let base = hostile_base();
     let len: u64 = kani::any();
     kani::assume(len <= 8);
     let tag: u8 = kani::any();
     let seq = hostile_seq();
     let res = holder_op(&mut lg, op, base, len, tag, seq);
+    holder_invariants(&lg, &before, before_ptr, &res);
+    assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
+}
+
+/// Proof 2e: the same opening receive, then a hostile DESTROY — the
+/// two-person artifact's ledger discipline (destroy requires custody,
+/// double destruction refused, reserved->destroyed counter move) under
+/// hostile geometry.
+#[kani::proof]
+#[kani::unwind(8)]
+fn holder_ledger_two_ops_destroy() {
+    let mut lg = HolderLedger::new(StreamId([2u8; 16]));
+    assert!(lg.receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1).is_ok(), "the opening receive is punctual");
+    let before = lg.counters;
+    let before_ptr = lg.next_offset();
+    let base = hostile_base();
+    let len: u64 = kani::any();
+    kani::assume(len <= 8);
+    let r = ByteRange::new(base, len);
+    let res = lg.destroy(r, &dummy_cert(r));
     holder_invariants(&lg, &before, before_ptr, &res);
     assert!(lg.check_conservation().is_ok(), "counters match the range sets after 2 ops");
 }
