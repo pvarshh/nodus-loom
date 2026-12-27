@@ -33,7 +33,7 @@ impl CarveLayout {
     /// The 15 §3.1/§5 default: 5 KiB (5120 B) session pad — 1 KiB tagpads
     /// per direction (64 WC-MAC messages per direction), 1 KiB OTP
     /// allowance, 1 KiB prep, 1 KiB audit pad. (With `prep = 0` the pad is
-    /// the 4 KiB the spec's softer reading names — D-3, RESE-34.)
+    /// the 4 KiB the spec's softer reading names: D-3, spec-conformance sweep.)
     pub const DEFAULT: CarveLayout = CarveLayout {
         tagpad_send: 1024,
         tagpad_recv: 1024,
@@ -92,7 +92,7 @@ impl SessionCarve {
             // Unreachable under PadStream::take's contract (Some ⇒ exactly
             // `len` bytes — pinned by pad.rs's take contract test), but this
             // guard must never drop key material un-erased if that contract
-            // ever changes: the RESE-20 dealloc-tail residual, closed here.
+            // ever changes: the integration dealloc-tail residual, closed here.
             key_bytes.erase();
             return Err(CarveError::KeyCarveTooShort);
         }

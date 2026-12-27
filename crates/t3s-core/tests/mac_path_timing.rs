@@ -1,10 +1,10 @@
 //! dudect-class timing tests for the MAC path (CT audit, readiness ledger
-//! #2). The wave-1 canary covered the field multiplies, ct_eq, and the pad
+//! #2). The original canary covered the field multiplies, ct_eq, and the pad
 //! XOR; this file extends the same harness to the FULL WC-MAC session
 //! paths — `SessionMac::sign`/`verify` (fold + one-time pad consumption +
 //! erasure) and `PolyMac::sign` (the deployed multi-block workhorse).
 //!
-//! Class discipline (RESE-14's calibration lesson): fixed-vs-random pairs
+//! Class discipline (the calibration lesson): fixed-vs-random pairs
 //! share the block COUNT (public length) and differ only in block CONTENT;
 //! for the verify path both classes verify TRUE so the acceptance outcome
 //! is identical too (the verdict is wire-visible anyway — see the ct_eq

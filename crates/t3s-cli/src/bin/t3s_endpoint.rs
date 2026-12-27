@@ -239,7 +239,7 @@ fn main() {
                     }
                     let mut tape =
                         EndpointTape::from_delivered(KdcId(st.kdc), st.stream, bytes.clone().into_boxed_slice());
-                    // Loader hygiene (RESE-27 courier duty): both working
+                    // Loader hygiene (the erasure audit's courier duty): both working
                     // copies are clones now — zero the loader's copy. The
                     // PERSISTED file is the ledger of record and stays.
                     erase_bytes(&mut bytes);
@@ -294,8 +294,8 @@ fn main() {
                     let bytes: Vec<u8> = payload[24..].to_vec();
                     if tape_states.iter().any(|t| t.stream == stream_id) {
                         // Idempotent replay: the persisted bytes must match
-                        // (constant-compare — tape bytes are secret, RESE-27
-                        // CT-2's discipline applied to the CLI path).
+                        // (constant-compare: tape bytes are secret; the erasure
+                        // audit's CT-2 discipline applied to the CLI path).
                         if let Some(dir) = &state_dir {
                             let old = persist::read_tape_bytes(dir, &stream_id).expect("persisted tape");
                             if !ct_eq(&old, &bytes) {
@@ -404,7 +404,7 @@ fn main() {
                         persist::hex(&session_id.0)
                     );
                 }
-                msg::RELAY => eprintln!("[{name}] relayed frame ({} B) — wave-1 FINISH path", payload.len()),
+                msg::RELAY => eprintln!("[{name}] relayed frame ({} B) (demo FINISH relay path)", payload.len()),
                 other => eprintln!("[{name}] ignoring control message type {other}"),
             }
         }
@@ -422,7 +422,7 @@ fn main() {
 
     // KSV: the accident check (09 §2 item 7) under the shared audit key the
     // ceremony delivered. Matching KSVs mean both ends loaded the same pad
-    // stream. DEMO-ONLY (RESE-28 F-1): a KSV is forgeable by reflection and
+    // stream. DEMO-ONLY (symbolic-audit F-1): a KSV is forgeable by reflection and
     // binds no peer participation — never a production confirmation; the
     // authenticated establishment is the FINISH exchange.
     let audit_key = audit_key.expect("audit key must arrive before ESTABLISHED");

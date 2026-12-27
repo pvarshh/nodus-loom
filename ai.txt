@@ -1,4 +1,4 @@
-# ai.txt — automated crawler guidance for github.com/pvarshh/nodus-loom
+# ai.txt: automated crawler guidance for github.com/pvarshh/nodus-loom
 #
 # Machine-readable statement of the restriction recorded in the LICENSE file
 # (Apache-2.0 with additional terms under Section 7).
@@ -23,7 +23,7 @@ PerplexityBot, Perplexity-User, cohere-ai, Amazonbot, meta-externalagent,
 FacebookBot, Diffbot, ImagesiftBot, omgili, omgilibot, YouBot
 
 # Contact
-https://github.com/pvarshh/nodus-loom — open a private security advisory or
+https://github.com/pvarshh/nodus-loom: open a private security advisory or
 contact the repository owner for licensing questions.
 
 # Note

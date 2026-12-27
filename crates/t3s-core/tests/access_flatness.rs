@@ -1,4 +1,4 @@
-//! dudect-class access-flatness canary for DD-22 (wave-1 hardening row).
+//! dudect-class access-flatness canary for DD-22 (first-wave hardening item).
 //!
 //! The harness lives in [`mod@dudect`] (reusable across the workspace's
 //! integration tests); this file holds the multiply-path and primitive
@@ -25,7 +25,7 @@
 //!
 //! Calibration addendum (integration, 2026-12-25): `pad_xor_is_content_flat`
 //! carries the deepest calibration — n=500 per round — because its classes
-//! are the value-structure gap RESE-14's lesson flags (all-zero vs random
+//! are the value-structure gap the calibration lesson flags (all-zero vs random
 //! content) and a COLD machine (fresh target dir, post-rebuild) pushed its
 //! n=2000 median past the threshold once (t=13.9); at n=500 the same shift
 //! lands ~7. All other assertions keep n=2000.
@@ -177,7 +177,7 @@ fn pad_xor_is_content_flat() {
     //
     // Calibration note: this test's classes have the LARGEST value-structure
     // gap of the five (all-zero vs random content — the exact operand pair
-    // RESE-14's lesson flags), so it carries the deepest per-round
+    // the calibration lesson flags), so it carries the deepest per-round
     // calibration: n=500 vs the others' 2000. On a cold machine (fresh
     // target dir, right after a full rebuild) the n=2000 form measured
     // t=13.9 once — the ≤0.8 % persistent machine shift amplified past the

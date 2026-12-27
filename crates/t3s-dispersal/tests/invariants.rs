@@ -1,5 +1,5 @@
 //! Property tests mirroring the dispersal invariants (`proofs/it-primitives`:
-//! Lean `Ramp.lean` F-06; IMPL-NOTES §2 row 5): the F-06 dispersal recovery
+//! Lean `Ramp.lean` F-06; IMPL-NOTES §3 dispersal notes): the F-06 recovery
 //! count/probability with an exact formula check, the OQ-21 grace-window
 //! acceptance (measured linear algebra vs the closed form), the three repair
 //! routes of 11 §4, the mobile-adversary re-sharing discipline (11 §3), and

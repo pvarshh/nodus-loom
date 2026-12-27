@@ -620,7 +620,7 @@ pub struct FinishProof {
 /// binds (nonce, epoch label, both endpoint identities)") and the
 /// machine-validated hardened form (`docs/symbolic/t3s-federated.pv`:
 /// `(dir, A, B, nonce, stream, epoch0, mpe)`) both name this bound set; the
-/// label-only binding was F-2's half-fix (RESE-34 review-spec D-8).
+/// label-only binding was F-2's half-fix (spec-conformance sweep D-8).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct FinishIdentity {
     /// The proving endpoint's identity (as the wire form carries it).
@@ -637,7 +637,7 @@ pub struct FinishIdentity {
 /// tail pads the one-byte direction and two u32 fields with zeros; fixed
 /// widths make the packing injective, no length prefix needed). Binds the
 /// full identity/label tuple so a wire-delivered label or identity cannot be
-/// rewritten past a valid tag (RESE-28 F-2 / diag-label's hardened form the
+/// rewritten past a valid tag (symbolic-audit F-2 / diag-label's hardened form the
 /// primary model validates). The pad slot is bound by possession: the
 /// signing slice IS the per-direction positional pad the model's (dir,
 /// slot) pair names.

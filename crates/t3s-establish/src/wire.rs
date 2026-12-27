@@ -3,7 +3,7 @@
 //! envelope (`FrameType::Req/Bridge/Delivery/Finish` in t3s-transport; the
 //! frame and its outer tag are transport's, the message contents and their
 //! tape-MAC discipline are this crate's). This is IMPL-NOTES deviation 14's
-//! wave-1 item: REQ/BRIDGE ride the wire as first-class MAC'd messages.
+//! Wire-encoding item: REQ/BRIDGE ride the wire as first-class MAC'd messages.
 //!
 //! Strict parsing throughout (28 §4's tiny-parser rule): truncation,
 //! trailing bytes, oversized lengths, and unknown capability bits are hard

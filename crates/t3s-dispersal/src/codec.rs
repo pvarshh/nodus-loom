@@ -1243,7 +1243,7 @@ mod tests {
     #[test]
     fn direct_ramp_recovers_at_ell_plus_t_not_ell() {
         // The Lean erratum: the direct ramp recovers at ℓ + t. At exactly ℓ
-        // shares decoding must FAIL (the counterexample of RESE-9), at ℓ+t
+        // shares decoding must FAIL (the dispersal review's counterexample), at ℓ+t
         // it must succeed.
         let ramp = DirectRamp { recover_width: 4, privacy: 2, shares: 7 }; // ℓ+t = 6 ≤ 7
         let secret: Vec<u8> = (0..32u32).map(|i| (i * 3 + 1) as u8).collect();

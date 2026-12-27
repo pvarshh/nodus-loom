@@ -162,7 +162,7 @@ pub struct DispersalClient {
 
 /// The 16-byte tag pad from a positional carve (take(16) guarantees length).
 /// Consumes the slice and erases its copy before returning the tag, so the
-/// pad material never lingers in freed heap (the routed RESE-14 fix).
+/// pad material never lingers in freed heap (the routed core-audit fix).
 fn tag_from_pad(mut pad: PadSlice) -> Tag {
     let mut bytes = [0u8; 16];
     bytes.copy_from_slice(&pad.bytes);

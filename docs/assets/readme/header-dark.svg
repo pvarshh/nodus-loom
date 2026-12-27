@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 124" width="640" height="124">
+  <g transform="translate(114, 18) scale(0.95)" fill="none" stroke="#ecece8" stroke-width="5" stroke-linecap="round">
+    <path d="M12 50H88"/>
+    <circle cx="50" cy="50" r="12"/>
+  </g>
+  <text x="218" y="82" font-family="-apple-system,BlinkMacSystemFont,Inter,Segoe UI,Helvetica,Arial,sans-serif" font-size="48" font-weight="700" letter-spacing="-1.6" fill="#ecece8">nodus-loom</text>
+</svg>

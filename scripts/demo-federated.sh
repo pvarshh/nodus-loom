@@ -1,6 +1,6 @@
 #!/bin/bash
 # The FEDERATED demo: one KDC node per PROCESS (a real 3-member federation
-# across localhost ports), two endpoints, split-delivery establishment —
+# across localhost ports), two endpoints, split-delivery establishment -
 # the seam IMPL-NOTES deviation 7 named: the single-process collapse is a
 # demo topology statement; this is the statement's counterpart.
 #
@@ -45,8 +45,8 @@ sleep 10
 kill $K0 $K1 $K2 2>/dev/null || true
 pkill -f "t3s-endpoint" 2>/dev/null || true
 wait 2>/dev/null || true
-echo "federated demo done — expect: one tape + one masked share per node per"
+echo "federated demo done. expect: one tape + one masked share per node per"
 echo "endpoint, three shares recombined at each endpoint, matching KSVs"
-echo "(DEMO-ONLY accident check — forgeable by reflection, RESE-28 F-1; the"
+echo "(DEMO-ONLY accident check: forgeable by reflection, symbolic-audit F-1; the"
 echo "authenticated establishment is the FINISH exchange), and"
 echo "MAC-verified OTP traffic both directions."

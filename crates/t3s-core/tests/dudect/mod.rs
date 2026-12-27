@@ -1,4 +1,4 @@
-//! Reusable dudect-class timing harness (extracted from the wave-1
+//! Reusable dudect-class timing harness (extracted from the original
 //! `access_flatness.rs` canary, byte-identical logic).
 //!
 //! Methodology (Reparaz et al. 2017): time the operation over two input
@@ -9,7 +9,7 @@
 //! (`harness_detects_a_deliberately_timing_variable_reference` in
 //! `access_flatness.rs`) keeps the harness honest.
 //!
-//! Calibration (integration, 2026-12-24; RESE-14's lesson): Apple Silicon
+//! Calibration (integration, 2026-12-24; the core audit's lesson): Apple Silicon
 //! shows a persistent ≤0.8 % value-dependent operand shift between fixed
 //! and random classes even on branch-free code. A single large-n round
 //! amplifies that sub-1 % shift past the threshold; the null assertion

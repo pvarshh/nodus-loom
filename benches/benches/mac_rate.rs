@@ -4,8 +4,8 @@
 //! 1–2 KB payloads); CPU cost is the GF(2^128) multiply-add chain here.
 //!
 //! Measured medians, spine device (Apple M-series, rustc 1.99.0, release,
-//! criterion defaults, blocks precomputed), wave-1 run 2026-12-24
-//! (branch impl/core — the key-carried fold and multiply-last Horner):
+//! criterion defaults, blocks precomputed), first full run 2026-12-24
+//! (the key-carried fold and multiply-last Horner):
 //! * `gf2128-mul`                      110 ns/op    (~9.1 M mul/s)
 //! * `affine-sign-64B`   (1 block)     120 ns/tag   (exact affineFamily)
 //! * `affine-folded-64B` (5 blocks)    510 ns/tag

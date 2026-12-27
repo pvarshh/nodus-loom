@@ -47,7 +47,7 @@ impl fmt::Display for StreamId {
 /// the moment these bytes were handed out). The handed-out copy stays usable
 /// until the consumer finishes with it — zeroing on drop here would destroy
 /// exactly the material the consumer still needs. A dedicated zeroize-on-
-/// consume wrapper is a hardening-wave item (IMPL-NOTES row 1).
+/// consume wrapper is a hardening item (IMPL-NOTES §3, core audit findings).
 ///
 /// Consumers who are DONE with a slice should call [`PadSlice::erase`] before
 /// dropping it: `Drop` on this struct cannot zeroize (both endpoints of the

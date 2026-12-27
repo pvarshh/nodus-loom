@@ -626,7 +626,7 @@ fn establish(
             }
         }
     }
-    // Courier erase duty (RESE-27 routing): the envelopes are delivered
+    // Courier erase duty (erasure-audit routing): the envelopes are delivered
     // material the KDC never reads again — zero them so full tape bytes do
     // not linger in freed heap past the hand-off. (The payload copies above
     // are transient stack/heap buffers freed with the message.)

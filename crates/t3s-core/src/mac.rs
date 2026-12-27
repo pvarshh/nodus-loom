@@ -22,7 +22,7 @@
 //!   ladder). Blocks are length-prefixed by [`message_blocks`] so the
 //!   encoding is unambiguous.
 //!
-//! # Why the fold point must be secret (wave-1 audit finding)
+//! # Why the fold point must be secret (core-audit finding)
 //!
 //! The first skeleton revision folded multi-block messages at the FIXED
 //! PUBLIC generator `x` (`acc = acc·x ⊕ m`) before the affine mask. That

@@ -1,4 +1,4 @@
-//! Property and fuzz suite for the t3s-core data path (wave-1 hardening row).
+//! Property and fuzz suite for the t3s-core data path (first-wave hardening item).
 //!
 //! Deterministic xorshift inputs (no external fuzzing dependency — the dep
 //! list is the thesis, nothing computational rides the data path). What each

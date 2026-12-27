@@ -36,7 +36,7 @@
 //! tag cost; attribution-critical flows route through committee attestation
 //! (DD-10's machinery, out of this crate's scope).
 //!
-//! # The wave-1 runtime around the model
+//! # The runtime around the model
 //!
 //! * [`GroupTagpads`] (`mac`) — per-sender tagpad slices carved positionally
 //!   from the delivered epoch material: the first 32 bytes of each slice ARE

@@ -1,12 +1,12 @@
 #!/bin/bash
 # The localhost end-to-end demo: one KDC process (3 logical federation
 # nodes), two endpoints, split-delivery establishment, OTP-protected MAC'd
-# chat — grown by the transport wave into the full discipline demo:
+# chat - grown by the transport wave into the full discipline demo:
 #
 #   1. establishment (split delivery, matching KSVs printed)
 #   2. a full epoch of traffic both directions (MAC-verified, OTP-protected)
 #   3. the demo loss drill: endpoint A drops one inbound frame (simulated
-#      wire loss), then breaks the data link — every post-loss frame is
+#      wire loss), then breaks the data link - every post-loss frame is
 #      REFUSED at the punctuality gate (nothing accepted from undelivered
 #      epochs; lost pad is never rewound), and the reconnection runs the
 #      resync-from-ledger-state exchange: A aligns FORWARD, burning the gap
@@ -14,10 +14,10 @@
 #      off with a MAC-verified BYE
 #
 # Reproducible under the deterministic demo seed (a test/demo entropy
-# source — see docs/deployment-readiness.md §2 for what production swaps
+# source - see docs/deployment-readiness.md §2 for what production swaps
 # in). Lost lines stay lost BY DESIGN: resync burns the gap and moves
 # forward; it never re-delivers (IMPL-NOTES deviation 5). The transcript
-# therefore shows B2 dropped, B3/B4 refused at the gate, and B5–B8 riding
+# therefore shows B2 dropped, B3/B4 refused at the gate, and B5-B8 riding
 # the resynced link.
 set -e
 cd "$(dirname "$0")/.."
@@ -55,8 +55,8 @@ sleep 14
 kill $KDC_PID 2>/dev/null || true
 pkill -f "t3s-endpoint" 2>/dev/null || true
 wait 2>/dev/null || true
-echo "demo done — expect: matching KSVs (DEMO-ONLY accident check: forgeable by"
-echo "reflection, RESE-28 F-1 — never a production confirmation; the authenticated"
+echo "demo done. expect: matching KSVs (DEMO-ONLY accident check: forgeable by"
+echo "reflection (symbolic-audit F-1), never a production confirmation; the authenticated"
 echo "establishment is the FINISH exchange), B2 dropped by the drill, B3/B4 refused"
 echo "at the punctuality gate, resync reports burning the gap on both sides,"
-echo "and B5–B8 delivered on the new link."
+echo "and B5-B8 delivered on the new link."

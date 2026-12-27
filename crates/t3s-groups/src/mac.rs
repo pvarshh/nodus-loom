@@ -178,7 +178,7 @@ impl GroupTagpads {
     /// `a·fold ⊕ b ⊕ pad` — which is a probability-1 substitution forgery
     /// for any payload spanning ≥ 2 blocks: bit 0 of block n−2 plus bit 1 of
     /// block n−1 cancel the public fold exactly. The keyed fold is the
-    /// RESE-14 fix mirrored here; the regression test below pins it.)
+    /// core-audit fix mirrored here; the regression test below pins it.)
     pub fn tag(
         &mut self,
         sender: MemberId,
@@ -213,7 +213,7 @@ impl GroupTagpads {
 /// notary ring (DD-10's machinery — adopt, not build; the committee's MPC
 /// runs over tapes this crate does not model).
 ///
-/// The hook is the whole wave-1 deliverable on this row: a group configured
+/// The hook is the whole first-wave deliverable on this row: a group configured
 /// with [`crate::SenderAuth::CommitteeAttested`] routes its attestations
 /// through this trait, and the runtime refuses to send when none is wired
 /// (`NoCommitteeInstalled`) rather than silently downgrading the label.
@@ -308,7 +308,7 @@ mod tests {
         let _ = SenderAuth::MembershipClaimed.tags_per_message(3, 5);
     }
 
-    /// Review-crypto regression (the RESE-14 class this crate inherited):
+    /// Review-crypto regression (the core-audit defect class this crate inherited):
     /// the first draft folded at the FIXED PUBLIC generator `x = 2` and
     /// applied the affine mask once. Flipping bit 0 of block n−2 and bit 1
     /// of block n−1 changed the public fold by `1·x ⊕ 2·1 = 0`, so the

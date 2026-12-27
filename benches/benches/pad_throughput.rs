@@ -6,7 +6,7 @@
 //! batch-allocates fresh material in setup and times only the XOR pass.
 //!
 //! Measured medians, spine device (Apple M-series, rustc 1.99.0, release,
-//! criterion defaults), wave-1 run 2026-12-24 (branch impl/core):
+//! criterion defaults), first full run 2026-12-24:
 //! * `seal-65536B`   6.18 µs   → 9.88 GiB/s
 //! * `seal-1048576B` 68.8 µs   → 14.2 GiB/s
 //! * `seal-16777216B` 1.12 ms  → 14.0 GiB/s

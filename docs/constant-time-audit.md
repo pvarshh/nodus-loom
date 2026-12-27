@@ -1,7 +1,7 @@
-# Constant-Time / Side-Channel Audit — t3s implementation
+# Constant-Time / Side-Channel Audit, t3s implementation
 
-**Readiness ledger #2 · CT audit · 2026-12-25 · branch `impl/audit` (base d45c73e)**
-**Auditor: CT-audit thread (impl/audit) · Host: Apple Silicon MacBook Pro, rustc 1.99.0 (b940084d7 2026-09-28), aarch64-apple-darwin, release profile**
+**Readiness ledger #2 · CT audit · 2026-12-25**
+**Auditor: an independent line-by-line source audit · Host: Apple Silicon MacBook Pro, rustc 1.99.0 (b940084d7 2026-09-28), aarch64-apple-darwin, release profile**
 
 ---
 
@@ -13,7 +13,7 @@ Scope (per the audit brief), all four crates' `src/` read line-by-line:
 |---|---|---|
 | t3s-core | `field.rs`, `field8.rs`, `mac.rs`, `pad.rs`, `encrypt.rs`, `carve.rs`, `lib.rs` | the hot paths |
 | t3s-transport | `wire.rs`, `session.rs`, `conn.rs`, `resync.rs`, `link.rs` | frame parsing, dispatch, pad consumption |
-| t3s-tape | `ledger.rs` (head + CertChain + ConservationError in full; the Holder/Issuer bookkeeping middle scanned by grep for secret-adjacent handling — it is public-range bookkeeping), `store.rs`, `audit.rs`, `reconcile.rs`, `lib.rs` | ledger compare paths |
+| t3s-tape | `ledger.rs` (head + CertChain + ConservationError in full; the Holder/Issuer bookkeeping middle scanned by grep for secret-adjacent handling, it is public-range bookkeeping), `store.rs`, `audit.rs`, `reconcile.rs`, `lib.rs` | ledger compare paths |
 | t3s-establish | `split.rs`, `kdc.rs`, `span.rs`, `wire.rs` (encoding/parse surface), `source.rs`, `prep.rs`, `lib.rs` | split-delivery recombination |
 
 Method, in the order performed:
@@ -23,9 +23,9 @@ Method, in the order performed:
    shares, tape envelopes, recombined session keys).
 2. **Instruction-level verification**: the release binary was emitted as
    assembly (`cargo rustc --release -p <crate> -- --emit=asm`) and the
-   hot functions were read at the ISA level — branch structure of the
+   hot functions were read at the ISA level, branch structure of the
    field multiply, and whether every erasure's zero-stores survive.
-3. **Statistical timing tests**: the wave-1 dudect-class canary
+3. **Statistical timing tests**: the original dudect-class canary
    (`tests/access_flatness.rs`) was factored into a reusable harness
    (`crates/t3s-core/tests/dudect/mod.rs`) and extended to the MAC path,
    the block encoder, and the split-delivery recombination (§5).
@@ -33,7 +33,7 @@ Method, in the order performed:
    clean (§4).
 
 The findings (§3) and the fixes are **separated**: §3 documents; the
-`impl/audit` commits (8e7152a tests, fc55f6b + 6169d74 fixes) carry the
+audit's commits carry the
 code changes. Nothing in this document is a code change.
 
 ---
@@ -47,7 +47,7 @@ and every statistically tested path (multiply ×3 forms, WC-MAC sign and
 verify, ct_eq position, pad XOR, split-delivery recombination ×2) is
 timing-flat within the calibrated noise floor.
 
-**One HIGH finding — and it is not a timing leak.** The pad economy's
+**One HIGH finding, and it is not a timing leak.** The pad economy's
 *erasure* discipline is not delivered by the release binary: the
 optimizer legally deletes the zeroing stores at every call site where
 the erased buffer is dead afterward. The source says "erased"; the
@@ -64,10 +64,10 @@ Everything else the brief asked about came back clean (§4).
 ### CT-1 · HIGH · The optimizer deletes the erasure (t3s-core)
 
 **Sites (source):**
-- `crates/t3s-core/src/mac.rs:212-213` — `SessionMac::sign`: `erase_bytes(&mut pad)` + `pad_bytes.erase()`
-- `crates/t3s-core/src/mac.rs:227-228` — `SessionMac::verify`: same pair
-- `crates/t3s-core/src/carve.rs:96` — `SessionCarve::session_mac`: `key_bytes.erase()` (the 32-byte affine MAC key)
-- `crates/t3s-core/src/pad.rs:101-107` — `PadStream::drop`: "Dropping the stream erases everything still unconsumed" (pad.rs:88-90)
+- `crates/t3s-core/src/mac.rs:212-213`: `SessionMac::sign`: `erase_bytes(&mut pad)` + `pad_bytes.erase()`
+- `crates/t3s-core/src/mac.rs:227-228`: `SessionMac::verify`: same pair
+- `crates/t3s-core/src/carve.rs:96`: `SessionCarve::session_mac`: `key_bytes.erase()` (the 32-byte affine MAC key)
+- `crates/t3s-core/src/pad.rs:101-107`: `PadStream::drop`: "Dropping the stream erases everything still unconsumed" (pad.rs:88-90)
 
 **Leak mechanism.** All four sites zero a buffer that is provably dead
 immediately afterward (a stack temp going out of scope; a heap slice
@@ -75,19 +75,19 @@ dropped at function end; a drop-glue buffer deallocated right after the
 drop body). LLVM's dead-store elimination deletes those stores. This is
 the exact failure mode the `zeroize` crate exists to prevent; with
 `#![forbid(unsafe_code)]` the crate had no volatile writes and no
-barrier — plain stores only.
+barrier, plain stores only.
 
 **Evidence (pre-fix disassembly, release, rustc 1.99.0 aarch64):**
 - `SessionMac::sign`: after the (correct, branch-free) Horner loop, the
-  code goes **directly to `__rust_dealloc`** — no zeroing stores exist
+  code goes **directly to `__rust_dealloc`**, no zeroing stores exist
   anywhere in the function. The stack pad array was copy-elided into
   registers and its erase with it; the heap `PadSlice` erase is gone.
-- `SessionMac::verify`: same shape — the heap slice pointer is passed
+- `SessionMac::verify`: same shape, the heap slice pointer is passed
   straight to `verify_folded`, then straight to `__rust_dealloc`.
 - `SessionCarve::session_mac`: tail-call straight to `__rust_dealloc`
-  on the 32-byte MAC-key slice — `key_bytes.erase()` fully elided.
+  on the 32-byte MAC-key slice: `key_bytes.erase()` fully elided.
 - `SessionCarve` drop glue (emitted in t3s-establish): **five bare
-  `__rust_dealloc` calls, zero stores eliminated** — a dropped
+  `__rust_dealloc` calls, zero stores eliminated**, a dropped
   `SessionCarve` (session end, `PrepWindow::revoke`) leaves up to a full
   4 KiB session pad per buffer intact in freed heap.
 - Contrast, storage side: `PadStream::take`'s per-byte source-zeroing
@@ -97,7 +97,7 @@ barrier — plain stores only.
   for the same reason (runtime loop).
 
 **Impact.** Wire-level security is unaffected: the NO-REUSE mechanism is
-storage-side erasure, which was never elided — a consumed pad byte is
+storage-side erasure, which was never elided, a consumed pad byte is
 gone from the stream buffer the moment it is served. What was broken is
 the *caller-side and drop-side* erasure the docs claim: one-time pad
 slices, session MAC keys, and entire unconsumed pads persist in freed
@@ -106,18 +106,18 @@ window (a later allocation can land on the residue). Volume-bounded
 compromise accounting (09 §1.1) treats "consumed ⟹ gone" as the bound;
 the binary did not honor it at these sites.
 
-**Fix (`fc55f6b`).** `erase_bytes` ends with
-`core::hint::black_box(buf)` — safe Rust, `forbid(unsafe_code)`
-respected — making the zeroing stores observable; every erase site
+**Fix.** `erase_bytes` ends with
+`core::hint::black_box(buf)`, safe Rust, `forbid(unsafe_code)`
+respected, making the zeroing stores observable; every erase site
 routes through it (`PadSlice::erase`, `PadStream::drop`, `take`,
-`xor_into` — take's interleaved copy+zero became copy-then-erase, same
+`xor_into`, take's interleaved copy+zero became copy-then-erase, same
 semantics). **Post-fix disassembly:** the zero stores survive at every
 site (`stp xzr, xzr, [x19]` before each dealloc; drop glue erases).
 Re-check command (§6).
 
 **Test.** `erase_primitives_zero_their_buffers` (pad.rs) pins the
 zeroing contract. That the stores *survive optimization* is a
-compile-time property — no safe-Rust runtime test can observe it (that
+compile-time property, no safe-Rust runtime test can observe it (that
 is precisely why the defect was invisible); the disassembly procedure
 in §6 is the evidence, and it is re-runnable.
 
@@ -137,14 +137,14 @@ in §6 is the evidence, and it is re-runnable.
 - One out-of-scope instance, flagged for the CLI wave:
   `crates/t3s-cli/src/persist.rs:316` compares the persisted audit key
   against the in-memory key with `!=` (early-exit). Local-process
-  context, pre-session, low value as a target — but it is a
+  context, pre-session, low value as a target, but it is a
   secret-comparison outside the ct_eq discipline.
 
 ### CT-3 · MEDIUM · Audit-path pad residue on the stack (t3s-transport)
 
-**Site:** `crates/t3s-transport/src/session.rs:641-661` —
+**Site:** `crates/t3s-transport/src/session.rs:641-661`:
 `Session::audit_sign` / `audit_verify` copy the 16-byte one-time audit
-pad slice into a stack array `p`, erase the `PadSlice`, sign/verify —
+pad slice into a stack array `p`, erase the `PadSlice`, sign/verify:
 and never erase `p`.
 
 **Mechanism.** Not an optimizer issue (a source-level gap; the heap
@@ -153,22 +153,22 @@ bytes for resync/audit MACs remain on the stack after return, past
 their one-time lifetime. `SessionMac::sign`/`verify` scrubbed both
 copies (mac.rs); the audit twins scrubbed one.
 
-**Fix (`6169d74`).** Both functions call `erase_bytes(&mut p)` after
+**Fix.** Both functions call `erase_bytes(&mut p)` after
 use. **Post-fix disassembly:** `audit_sign` now shows the heap-slice
 zero (`stp xzr, xzr, [x19]`) *and* the stack zero (`stp xzr, xzr, [sp]`)
 after `sign_folded`.
 
 ### CT-4 · MEDIUM · CertChain never erased its audit pad slice (t3s-tape)
 
-**Site:** `crates/t3s-tape/src/ledger.rs:1240-1242` —
+**Site:** `crates/t3s-tape/src/ledger.rs:1240-1242`:
 `CertChain::append` takes the next 16-byte audit pad slice, copies it
-into a stack array, seals the certificate — and erases **neither** the
+into a stack array, seals the certificate, and erases **neither** the
 `PadSlice` nor the stack copy. Every destruction certificate leaked one
 raw one-time pad slice to the heap and stack.
 
-**Fix (`6169d74`).** `erase_bytes(&mut pad); slice.erase();` after
+**Fix.** `erase_bytes(&mut pad); slice.erase();` after
 sealing. The certificate's own `pad` field is the shared artifact by
-design (possession is the audit authority) and travels — that is
+design (possession is the audit authority) and travels, that is
 documented in ledger.rs and unchanged.
 
 ### CT-5 · MEDIUM · Delivered tapes, share ingredients, and recombine inputs dropped un-erased (t3s-establish)
@@ -177,7 +177,7 @@ documented in ledger.rs and unchanged.
 buffers; the release binary keeps nothing alive past drop):**
 - `kdc.rs:152-164` `EndpointTape::from_delivered` and
   `kdc.rs:470-485` `BridgeTape::from_envelope`: the delivered tape
-  envelope — *including the 32-byte positional MAC key head* — is split
+  envelope: *including the 32-byte positional MAC key head*, is split
   into region copies; the source drops un-zeroed.
 - `kdc.rs:521-552` `endpoint_receive_share`: on a failed delivery tag,
   the unmasked share (what a forged delivery tried to plant) drops
@@ -190,7 +190,7 @@ buffers; the release binary keeps nothing alive past drop):**
 - `span.rs:425-478` `split_deliver`: the unmasked share sets drop
   un-zeroed after recombination, success and error paths alike.
 
-**Fix (`6169d74`).** Each site erases through the barriered
+**Fix.** Each site erases through the barriered
 `erase_bytes` before drop: envelopes after region split; unmasked share
 erased on the reject path; coefficients after evaluation; commission
 envelopes in the in-process path; share sets after recombine (both
@@ -203,12 +203,12 @@ knowledge (DD-9's threat model); the fix is hygiene for heap residue,
 not a secrecy change. CLI-side courier flows
 (`t3s_kdc.rs`/`t3s_endpoint.rs`) are outside the four-crate scope: a
 cross-process courier takes the envelope from `commission_tape`
-directly and must erase after delivery — flagged as the CLI wave's
+directly and must erase after delivery, flagged as the CLI wave's
 follow-up (with CT-2's persist.rs nit).
 
 ### CT-6 · INFO · Debug-only branch on a secret value
 
-`crates/t3s-core/src/field8.rs:52` — `Gf8::inverse`'s
+`crates/t3s-core/src/field8.rs:52`: `Gf8::inverse`'s
 `debug_assert_ne!(self.0, 0, ...)` branches on the (secret) operand in
 **debug builds only**; release builds compile it out and the
 square-and-multiply loop runs a fixed 8-iteration exponent (Fermat's
@@ -217,7 +217,7 @@ so debug-build timing is not mistaken for a release property.
 
 ---
 
-## 4. Honest negatives — what came back clean
+## 4. Honest negatives, what came back clean
 
 **DD-22 sequential consumption is real.** `PadStream::take` and
 `xor_into` consume strictly positionally: the index is a position, the
@@ -233,7 +233,7 @@ release code of `FieldElem::mul` (and the `Mul` impl) is a fixed
 128-iteration loop of mask-selects (`mvn`/`and`/`eor`/`csel`/`sbfx`)
 with a single fixed back-edge branch; no early exit, no data-dependent
 branch, no table lookups. The DD-22 mask-selected claim holds on this
-compiler — and the differential tests (corners + 2000 random pairs vs
+compiler, and the differential tests (corners + 2000 random pairs vs
 the branched reference) pin correctness independently.
 
 **GF(2^8) is clean.** `Gf8::mul` is the same mask-selected form,
@@ -263,11 +263,11 @@ public bytes.
 
 **t3s-tape's ledger compare paths hold no secrets.** The ledger's unit
 of account is public metadata (stream ids, byte ranges, counters,
-witnesses, cert ids) — 09 §3's design premise. Every RangeSet overlap
+witnesses, cert ids): 09 §3's design premise. Every RangeSet overlap
 check, watermark comparison, and conservation identity runs over
 public values; timing on ledger operations can only reveal ledger
 state, which is the ledger's purpose. The one secret-adjacent
-comparison — a certificate's WC tag — goes through `ct_eq`
+comparison, a certificate's WC tag, goes through `ct_eq`
 (`DestructionCert::verify`, ledger.rs:261-264).
 
 **Split-delivery recombination does not branch on share values.**
@@ -275,7 +275,7 @@ comparison — a certificate's WC tag — goes through `ct_eq`
 (`contribs.len() < t`), public lengths, and the public split style;
 share bytes flow exclusively through XOR and GF(2^8) multiply; the
 Lagrange coefficients are computed from the public evaluation points
-1..=n. Answered statistically as well (§5) — both constructions are
+1..=n. Answered statistically as well (§5), both constructions are
 share-value-flat at the T_FLAT threshold.
 
 **Burn/resync discipline is sound.** `RecvGuard::accept` rejects
@@ -287,17 +287,17 @@ checking remaining before allocating.
 
 ---
 
-## 5. Statistical timing tests — method, parameters, results, limits
+## 5. Statistical timing tests, method, parameters, results, limits
 
 **Harness.** `crates/t3s-core/tests/dudect/mod.rs` (extracted verbatim
-from the wave-1 canary, reusable via
-`#[path = "../../t3s-core/tests/dudect/mod.rs"] mod dudect;` — used by
+from the original canary, reusable via
+`#[path = "../../t3s-core/tests/dudect/mod.rs"] mod dudect;`, used by
 `t3s-establish/tests/recombine_flatness.rs`). Per the dudect method
 (Reparaz et al. 2017): untimed input setup per sample, randomized
 interleaved class schedule, pooled cropping at the 70th percentile,
 Welch's t between the cropped classes.
 
-**Calibration (RESE-14's lesson, applied and re-confirmed).** Apple
+**Calibration (the core audit's lesson, applied and re-confirmed).** Apple
 Silicon shows a persistent ≤0.8 % value-dependent shift between
 fixed-operand and random-operand classes even on branch-free code.
 Null assertions therefore take the **median |t| of five independent
@@ -319,14 +319,14 @@ popcount-shaped reference) keep the harness honest in both directions.
 | `threshold_recombine_is_share_value_flat` | full threshold recombine (t=2, n=3, |K|=128) | fixed-pattern vs random shares |
 | `xor_recombine_is_share_value_flat` | `kdc::recombine` | same |
 
-plus the wave-1 assertions (field mul ×2, GF(2^8) mul, ct_eq position,
+plus the original assertions (field mul ×2, GF(2^8) mul, ct_eq position,
 pad XOR, null-pair, power check), all still passing.
 
 **An honest flake, and what it teaches.** Mid-audit,
 `pad_xor_is_content_flat` failed once while the suite ran concurrently
 with a release compile; the immediate serial rerun passed with medians
-12208 vs 12250 ns (0.34 % apart). This is the documented flake mode —
-scheduler/thermal noise on a non-real-time OS — and the reason the
+12208 vs 12250 ns (0.34 % apart). This is the documented flake mode:
+scheduler/thermal noise on a non-real-time OS, and the reason the
 methodology prescribes: run timing tests serially on an idle machine,
 never concurrent with builds. A CI gate that runs them parallel with
 compilation **will** flake at this rate; that is a harness-scheduling
@@ -343,7 +343,7 @@ constraint, not evidence of a leak.
   same-session A/B refuted). Only same-session comparisons are valid.
 - One host, one compiler (rustc 1.99.0, aarch64, release, `-C opt-level=3`
   defaults). A different target (thumbv7em for the embedded class) or a
-  different LLVM version can codegen differently — the disassembly check
+  different LLVM version can codegen differently, the disassembly check
   (§6) is per-target evidence and should be re-run per supported target.
 - No dynamic-instruction-count tooling (valgrind/DynamicTools-style)
   was run; the ISA-level reading of the emitted assembly substitutes
@@ -383,18 +383,18 @@ refuted it: the pre-fix build is the *slower* side in that session
 (13.4 vs 15.0 GiB/s @ 64 KiB; 21.5 vs 23.0 @ 1 MiB). The delta against
 the stored baseline is machine-state drift; no regression is
 attributable to the fix. Absolute numbers on today's machine state:
-15-23 GiB/s vs the recorded 21-30 — re-measure the gate table on a
+15-23 GiB/s vs the recorded 21-30, re-measure the gate table on a
 quiet machine before comparing to 29 §5.
 
 ---
 
-## 7. Fix index (branch `impl/audit`, clearly separated from this report)
+## 7. Fix index
 
-| Commit | Content |
+| Step | Content |
 |---|---|
-| `8e7152a` | dudect harness extracted to `tests/dudect/mod.rs`; MAC-path, encoder, and recombine timing tests (tests only — no behavior change) |
-| `fc55f6b` | CT-1 fix: `black_box` barrier in `erase_bytes`; all t3s-core erase sites routed through it; erasure contract test |
-| `6169d74` | CT-3/CT-4/CT-5 fixes: audit-path stack erasure; CertChain slice erasure; establish envelope/coefficient/share-set erasure; reject-path share erasure |
+| 1 | dudect harness extracted to `tests/dudect/mod.rs`; MAC-path, encoder, and recombine timing tests (tests only, no behavior change) |
+| 2 | CT-1 fix: `black_box` barrier in `erase_bytes`; all t3s-core erase sites routed through it; erasure contract test |
+| 3 | CT-3/CT-4/CT-5 fixes: audit-path stack erasure; CertChain slice erasure; establish envelope/coefficient/share-set erasure; reject-path share erasure |
 | (this commit) | this report, `docs/constant-time-audit.md` |
 
 **Residual items deliberately left open** (for the owners, not fixed

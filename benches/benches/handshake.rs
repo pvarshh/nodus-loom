@@ -35,7 +35,7 @@ fn fresh_federated() -> FederatedSpan {
     // share (16 B tag + |K| mask ≈ 4.1 KiB) per split delivery, and the
     // batch8 prep scenario needs the standing session plus 8 × |K| stored
     // prep (≈ 37 KiB) — the spine's 8 KiB commission exhausted the tape
-    // (routed RESE-15 note: commission sizes move with the tape layout).
+    // (routed in the establishment notes: commission sizes move with the tape layout).
     span.commission(ep(1), 64 * 1024).expect("commission a");
     span.commission(ep(2), 64 * 1024).expect("commission b");
     span

@@ -1,48 +1,47 @@
-# deployment-readiness — the honesty ledger
+# deployment-readiness, the honesty ledger
 
-**Status:** filled by the integration thread (RESE-20) after the wave-1
-merge, per the repo contract (04's "what is lost is stated, not hidden";
+**Status:** filled by the integration pass after the first implementation
+wave merged, per the repo contract (04's "what is lost is stated, not hidden";
 DD-21's claim-classification audit). Every load-bearing claim carries one
 of: PROVEN / MODEL-CHECKED / EMPIRICALLY-TESTED / CONJECTURED-HEURISTIC,
 with the backing artifact named (DD-21). **The headline: this is a tested
 reference implementation of the t3s design, not a deployed or certified
-system — the formal artifacts cover the mathematics and the state-machine
+system, the formal artifacts cover the mathematics and the state-machine
 models, not the Rust code itself (§9).**
-**Re-verified claim-by-claim against b2ed0ed by the RESE-34 spec-conformance
+**Re-verified claim-by-claim by the spec-conformance
 sweep (2026-12-25); stale claims corrected in place, provenance-marked.**
 
 ## 1. What is actually running today
 
 A Rust workspace of 8 crates whose data path is entirely
-information-theoretic by construction — XOR over delivered pads, the
+information-theoretic by construction: XOR over delivered pads, the
 Lean-proved affine/poly WC-MAC family over GF(2^128), positional carving,
 double-entry ledgers with a runtime conservation identity, the
 TLC-mirrored session guards, Yamamoto/direct ramp + IDA, and the
-GroupEpochs state machine with an exhaustive model-check mirror — plus
+GroupEpochs state machine with an exhaustive model-check mirror, plus
 two demos and a criterion bench suite. **212 `#[test]` functions pass
-212/212** (194 at the accepted b2ed0ed + RESE-32 review-crypto +6, RESE-33
-review-systems +8, RESE-34 review-spec +4; counted from source and verified
-in a clean private-target-dir run — shared-target-dir run counts are unreliable while
-sibling threads build concurrently: libtest binary names collide across
+212/212** (counted from source and verified
+in a clean private-target-dir run; shared-target-dir run counts are unreliable
+while other clones build concurrently: libtest binary names collide across
 clones); `cargo build --workspace --all-targets` is zero-warnings; both
 demos run end-to-end green (re-run 2026-12-25).
 
 Per crate (one paragraph each; counts are source `#[test]` counts,
 re-verified 2026-12-25):
 
-* **t3s-core** — the GF(2^128) field, the Lean-proved affine and poly
+* **t3s-core**, the GF(2^128) field, the Lean-proved affine and poly
   WC-MAC families (the skeleton's forgeable fixed-generator fold was found
-  and fixed to the Lean key-carried forms — IMPL-NOTES §4), pad streams
+  and fixed to the Lean key-carried forms: IMPL-NOTES §4), pad streams
   with monotone erase-after-consume consumption, the uniform session
   carve, a branch-free field multiply, a property/fuzz suite mirroring the
   NO-REUSE and conservation invariants, an I11 small-state certificate,
   and a dudect-class access-flatness canary (calibrated for this device).
   Post-CT-audit: the one erasure primitive carries the optimizer-proof
-  `black_box` barrier (CT-1 — plain stores were dead-store-eliminated in
+  `black_box` barrier (CT-1, plain stores were dead-store-eliminated in
   the release binary), the dudect harness is extracted and extended to the
   MAC path and block encoder. 49 tests. (`proofs/it-primitives` is the
   PROVEN source of the MAC bounds.)
-* **t3s-tape** — double-entry pad-accounting ledgers (issuer + holder)
+* **t3s-tape**, double-entry pad-accounting ledgers (issuer + holder)
   with the conservation identity checked after EVERY mutation
   (runtime poisoning on violation), append-only event-log persistence
   with replay loading, reconciliation/resync, the destruction-certificate
@@ -50,23 +49,23 @@ re-verified 2026-12-25):
   burn-not-spend rule, and the audit surface. Post-fuzz-wave: the T3SL
   codec's replay arithmetic saturates instead of silently wrapping (the
   campaign's one real bug, fixed with regression tests). 21 tests.
-* **t3s-establish** — the three establishment spans (ring / federated
+* **t3s-establish**, the three establishment spans (ring / federated
   split-delivery / physics) behind one trait; the SplitStyle seam resolved
   per DD-24 (a dealer-free t-of-n threshold sharing alongside the recorded
-  XorAll default — both tested, default unchanged per the routed cost
+  XorAll default, both tested, default unchanged per the routed cost
   note); strict wire-level REQ/BRIDGE/DELIVERY/FINISH encodings with
-  positional tape-MAC discipline — the FINISH proof binds the full
+  positional tape-MAC discipline, the FINISH proof binds the full
   identity context (direction, requester, peer, nonce, stream, epoch0,
-  msgs/epoch: RESE-28 F-2's label binding completed to the
-  machine-validated hardened form, RESE-34); bounded one-time prep windows
+  msgs/epoch: docs/symbolic F-2's label binding completed to the
+  machine-validated hardened form); bounded one-time prep windows
   (15 §5) with loud revocation; ETSI 014-shaped QKD and SKG sources **as
   simulator stubs** (§2). 35 tests.
-* **t3s-groups** — the TLC-verified GroupEpochs state machine ported
+* **t3s-groups**, the TLC-verified GroupEpochs state machine ported
   (the exhaustive model-check mirror is the contract), membership-MAC
   sender auth (DD-13 default) with the claimed-identity opt-in path,
   GROUP-EPOCH delivery manifests, OQ-26 delivery-tree planning, and the
   fan-out bench at 100/1000 members. 47 tests.
-* **t3s-dispersal** — production-shaped Yamamoto (8,4,10 @ 2.5×) and
+* **t3s-dispersal**, production-shaped Yamamoto (8,4,10 @ 2.5×) and
   direct polynomial ramps with a streaming block API and pre-solved
   solver, IDA availability layer (single Cauchy inversion), proactive
   re-sharing without the secret, all three 11 §4 repair routes
@@ -75,36 +74,36 @@ re-verified 2026-12-25):
   measured equivocation at every capture count), and the DD-9
   jurisdiction-greedy dispersal client with period-bound share tags and a
   tape-shaped Manifest seal. 31 tests + F-06 exhaustive mirrors.
-* **t3s-transport** — wire v0 framing, the epoch-coupled send guard,
+* **t3s-transport**, wire v0 framing, the epoch-coupled send guard,
   the wire resync protocol (ResyncReq/Ack riding the per-side-split audit
   pad), connection management with DoS budgets, per-direction epoch
   auto-advance, tier announce with the loud-downgrade ladder, and the
   DD-23 trace-replay conformance harness (TLC positive traces +
   counterexample rejections, invariants re-asserted after every step).
   23 tests.
-* **t3s-cli** — `t3s-kdc` + `t3s-endpoint`: N-process federation over
+* **t3s-cli**: `t3s-kdc` + `t3s-endpoint`: N-process federation over
   localhost (coordinator + peers, BRIDGE/SHAREDONE), persistence-backed
   endpoint tapes and idempotent establishment records (a restart replays
   without spending fresh entropy), the endpoint data plane with BYE
   sign-off, and the demo loss-drill flags. 6 tests + the ops RUNBOOK.
-* **benches** — five criterion suites + the env-gated 1 GB dispersal run;
+* **benches**, five criterion suites + the env-gated 1 GB dispersal run;
   results and the comparison against 29 §5's gate table live in
   [`benchmarks.md`](benchmarks.md).
 
-**Hardening wave (2026-12-25, all merged on b2ed0ed):**
+**Hardening pass (2026-12-25, all merged):**
 [`constant-time-audit.md`](constant-time-audit.md) (CT-1..CT-6: the
 optimizer-proof erasure barrier, audit-path stack residue, CertChain pad
-erasure, establish's envelope/coefficient/share erasures — with
+erasure, establish's envelope/coefficient/share erasures, with
 disassembly evidence), [`symbolic/`](symbolic/README.md) (ProVerif
 message-level models: ring + federated spans, secrecy including DD-9 at
-1/3 and 2/3 KDC corruption, injective agreement, replay resistance — all
-queries true; Tamarin model written, unrun — PARTIAL), and
+1/3 and 2/3 KDC corruption, injective agreement, replay resistance, all
+queries true; Tamarin model written, unrun: PARTIAL), and
 [`fuzzing-report.md`](fuzzing-report.md) (5 libFuzzer+ASan parser targets
 × 15 min; 1 real bug found and fixed; the ≥ 24 h gate remains open).
 Routed one-liners also on main: KSV labeled demo-only in code + demo
-scripts (RESE-28 F-1), KDC courier-envelope and endpoint reload-copy
+scripts (docs/symbolic F-1), KDC courier-envelope and endpoint reload-copy
 erasure, `ct_eq` on the persisted audit key and the tape-byte
-re-delivery compare (RESE-27 routings).
+re-delivery compare (the erasure-audit routings).
 
 Demos: `scripts/demo.sh` (establishment → matching KSVs → epoch of
 traffic → drilled loss → punctual-gate refusals with visible strikes →
@@ -112,11 +111,11 @@ break → resync-from-ledger-state burn → recovery → MAC-verified BYEs) and
 `scripts/demo-federated.sh` (3 KDC processes, one tape + one masked share
 per node per endpoint, matching KSVs at both endpoints).
 
-## 2. Entropy integrity — the load-bearing premise
+## 2. Entropy integrity, the load-bearing premise
 
 Every unconditional claim in this stack is conditional on entropy
 integrity (F-11's independence premise is UNTESTED; the one silent,
-unbounded damage class — R-13). The deployment gate is the four-stage
+unbounded damage class: R-13). The deployment gate is the four-stage
 chain of 31: generate → certify → combine → ledger-from-birth.
 
 * What exists: the `KeySource` trait seam; `ConcatSource` (XOR
@@ -124,7 +123,7 @@ chain of 31: generate → certify → combine → ledger-from-birth.
   the issuer ledger at birth (ledger-from-birth for delivered material);
   a real OS CSPRNG driver behind the trait (`getrandom`).
 * What is SIMULATOR-BACKED only: the `QkdSource` (ETSI 014-shaped) and
-  `SkgSource` drivers are honest TODO(SIM) stubs — they synthesize
+  `SkgSource` drivers are honest TODO(SIM) stubs, they synthesize
   "quantum" material from the OS RNG or a deterministic demo source;
   no photonic device, no key manager, no ETSI 014 API is behind them.
 * What does NOT exist: any certification battery (SP 800-90B lineage,
@@ -144,7 +143,7 @@ control procedure, no spot-audit records exist. EMPIRICALLY-TESTED:
 erasure calls land and tests assert zeroed state; the HARDWARE premise
 is untestable from here and remains institutional. **Post-CT-audit
 (2026-12-25): the claim "erasure calls land" is true AT THE BINARY LEVEL
-for the audited sites — the release binary's zero-stores survive
+for the audited sites, the release binary's zero-stores survive
 optimization via the `black_box` barrier, disassembly-verified at rustc
 1.99.0 (`constant-time-audit.md`). Per-target re-verification on the
 deployment toolchain remains a deployment artifact.**
@@ -153,20 +152,20 @@ deployment toolchain remains a deployment artifact.**
 
 DD-22: sequential consumption is access-flat by construction (index =
 position, independent of content); the GF(2^128) multiply is branch-free
-and table-free (table-driven mul DECLINED with reason — IMPL-NOTES §4).
+and table-free (table-driven mul DECLINED with reason: IMPL-NOTES §4).
 EMPIRICALLY-TESTED (canary scope): the dudect-class access-flatness
-canary passes on this device — fixed-vs-random classes for the field
+canary passes on this device, fixed-vs-random classes for the field
 multiplies, GF(2^8), ct_eq, and the pad XOR, with a null-pair self-check
 and a power check that proves the harness still catches a deliberately
 timing-variable reference. CONJECTURED beyond that: anything a canary
-cannot see — sub-threshold leaks, other microarchitectures, cache
+cannot see, sub-threshold leaks, other microarchitectures, cache
 effects on other silicon, and the constant-time claims of every crate
 outside the data-path primitives. A hardware dudect run against the
 production target remains a deployment artifact. **Post-CT-audit
 (2026-12-25): the multiply's branch-flatness and the consume path's
 content-flatness are verified at the INSTRUCTION level in the emitted
 release assembly (fixed 128-iteration mask-select loop; sequential
-access pattern) — the DD-22 label upgrades CONJECTURED → EMPIRICAL
+access pattern), the DD-22 label upgrades CONJECTURED → EMPIRICAL
 (COVERAGE DD-22 row updated). The audit's standing lesson is
 binary-vs-source: plain-store erasure was true of the source and false
 of the release binary until the barrier. Honest negatives recorded for
@@ -176,26 +175,26 @@ counts only, `ct_eq` position-flat).**
 
 ## 5. Performance envelope
 
-Filled in [`benchmarks.md`](benchmarks.md). Headline: pad-XOR 21–30 GiB/s
-(≥ the 29 §2 kernel proxy's 9.6–10.2 GB/s — parity claim holds with
+Filled in [`benchmarks.md`](benchmarks.md). Headline: pad-XOR 21-30 GiB/s
+(≥ the 29 §2 kernel proxy's 9.6-10.2 GB/s, parity claim holds with
 margin), WC-MAC ~10 µs per 1500 B record, epoch-open 3.1 µs (0-RTT) /
 9.1 µs (ring), 1 GiB Yamamoto encode 106 MiB/s and byte-verified recover
 353 MiB/s, group fan-out sub-µs per member. All single-node
-micro-benchmarks — HEURISTIC for protocol planning per 29 §1. The
+micro-benchmarks: HEURISTIC for protocol planning per 29 §1. The
 unimplemented stages (DC-net cover traffic, committee MPC, CDN-PIR) are
 marked, not hidden.
 
 ## 6. Federation and custody
 
 * Split delivery with the literal XOR flow AND the DD-24 t-of-n
-  threshold construction both implemented and tested (no KDC holds K —
+  threshold construction both implemented and tested (no KDC holds K;
   the structural test stands; default remains XorAll per the routed cost
   note in IMPL-NOTES §4). Three-process federation demo green.
 * Threshold keys are defined by delivery: both endpoints must observe
   the same active KDC set; the FINISH MACs are the loud agreement check
   (the FINISH proof binds direction, both endpoint identities, the nonce,
-  the stream, and the epoch label — the machine-validated hardened form;
-  RESE-34).
+  the stream, and the epoch label, the machine-validated hardened form;
+  docs/symbolic/README.md).
 * Endpoint tapes and establishment records persist with idempotent
   restart replay; conflicting tape/audit-key rewrites are refused.
 * Delivery trees (OQ-26 planning), membership epochs, delivery
@@ -211,7 +210,7 @@ marked, not hidden.
 
 Public verifiability and non-repudiation are gone by design (notary rings
 replace them); offline trust shrinks to prep windows; post-compromise
-self-healing does not exist — re-enrollment replaces it; metadata to KDCs
+self-healing does not exist, re-enrollment replaces it; metadata to KDCs
 is the price of federation; entropy compromise is the silent unbounded
 class; recovery after disaster is physical logistics. No claim in this
 repository may soften any row of that table.
@@ -227,7 +226,7 @@ repository may soften any row of that table.
 | Performance numbers | EMPIRICALLY-TESTED (single-node, HEURISTIC for planning) | `benchmarks.md`, this session |
 | Entropy independence | CONJECTURED | F-11 premise untested; §2 |
 | Erasure (software) | EMPIRICALLY-TESTED; hardware premise untestable here | §3 |
-| DD-22 constant-time | EMPIRICALLY-TESTED — instruction-level: multiply branch-flat in emitted assembly, consume path content-flat; dudect suites on the MAC path, encoder, recombination | `docs/constant-time-audit.md` + the dudect suites; hardware dudect outstanding |
+| DD-22 constant-time | EMPIRICALLY-TESTED, instruction-level: multiply branch-flat in emitted assembly, consume path content-flat; dudect suites on the MAC path, encoder, recombination | `docs/constant-time-audit.md` + the dudect suites; hardware dudect outstanding |
 | Message-level adversary (Dolev-Yao): wire secrecy, DD-9 at 1/3 and 2/3 corruption, injective agreement, replay resistance | RUN-VERIFIED (symbolic) | `docs/symbolic/` ProVerif models; Tamarin written-not-run (PARTIAL) |
 | Parser-surface fuzzing (first pass) | EMPIRICALLY-TESTED | `docs/fuzzing-report.md`; 5 targets × 15 min, 1 real bug found + fixed; the ≥ 24 h gate is open |
 | Constant-time / erasure audit (CT-1..CT-6) | EMPIRICALLY-TESTED (disassembly + dudect) | `docs/constant-time-audit.md` |
@@ -244,7 +243,7 @@ repository may soften any row of that table.
   implementation is caught only as well as those mirrors reach. The
   ProVerif layer (docs/symbolic) strengthens the claim about the
   protocol's message-level SHAPE (adversary knowledge, agreement,
-  replay) — it is still not a statement about the Rust code.
+  replay), it is still not a statement about the Rust code.
 * No real entropy sources (§2), no certified erasure (§3), no certified
   side-channel freedom beyond the canary (§4).
 * Institutional prerequisites (09 §3/§6, 18): the key ceremonies
@@ -268,7 +267,7 @@ repository may soften any row of that table.
    reproducibility trivial). Estimated: days of machine time, no new
    dependencies required beyond the fuzzing harness.
    **Status 2026-12-25: first pass DONE** (5 targets × 15 min,
-   libFuzzer+ASan, one real bug found and fixed — `fuzzing-report.md`);
+   libFuzzer+ASan, one real bug found and fixed: `fuzzing-report.md`);
    **the ≥ 24 h/multi-seed gate remains OPEN** and is the item still
    owed before external exposure.
 2. **Constant-time audit extension:** widen the dudect canary from the
@@ -276,14 +275,14 @@ repository may soften any row of that table.
    (offset arithmetic on the per-side audit split), the dispersal
    client's placement selection (provider order is data-dependent), and
    the groups tree mask carving; then the hardware dudect run against the
-   production target. Scope: 1–2 weeks of specialist attention.
+   production target. Scope: 1-2 weeks of specialist attention.
    **Status 2026-12-25: first pass DONE** for the original scope
-   (core/transport/tape/establish — `constant-time-audit.md`, CT-1..CT-6
+   (core/transport/tape/establish: `constant-time-audit.md`, CT-1..CT-6
    fixed with disassembly evidence); **still owed:** the dispersal
    placement and groups-tree surfaces named above, and the hardware
    dudect run.
 3. **External review:** at least two independent reviewers reading the
-   Lean theorem statements FIRST and the Rust second (the wave-1 lesson:
+   Lean theorem statements FIRST and the Rust second (the first wave's lesson:
    the proofs are executable truth and pinned down both forgeries in
    minutes); a state-machine conformance pass against the TLC traces
    (the DD-23 harness doubles as the reviewer's checklist); a
@@ -297,7 +296,7 @@ repository may soften any row of that table.
    filing), the prep-window/revocation policy, and the governance
    charter that publishes the collusion threshold. These are
    prerequisites in 09/18, not follow-ups.
-5. **Only after 1–4:** a pilot deployment with real (non-simulator)
+5. **Only after 1-4:** a pilot deployment with real (non-simulator)
    QKD/SKG sources behind the existing `KeySource` seam, the SP 800-90B
    certification battery from 31, and the multi-source independence
    testing that F-11's premise demands.
@@ -307,8 +306,8 @@ repository may soften any row of that table.
 Entries here are ACCEPTED risks or deferred design decisions, each with its
 source and its disposition. Nothing in this register is silently dropped.
 
-* **R-11 (RESE-33 review-systems; LOW, ACCEPTED as inherent):** the resync
-  exchange trusts the peer's MAC-valid claimed counters — one ResyncReq can
+* **R-11 (the systems review; LOW, ACCEPTED as inherent):** the resync
+  exchange trusts the peer's MAC-valid claimed counters, one ResyncReq can
   burn the receiver's remaining pad forward and kill the link
   (`resync_to_peer_counts` burns `(peer.send_total − expected)·16` tagpad
   bytes + the OTP gap on a single valid frame; the resync-count budget
@@ -317,6 +316,6 @@ source and its disposition. Nothing in this register is silently dropped.
   huge-tape peer from a liar without a second channel. Damage is bounded to
   "link dead" (burns are checked before allocation), never a runaway
   allocation. **Disposition: documented inherent risk; a cap would be a
-  protocol change — registered as a protocol-change candidate for a future
+  protocol change, registered as a protocol-change candidate for a future
   design wave (e.g. a counters-envelope negotiated at establishment, or a
   per-resync burn cap parameterized in the carve). NOT patched.**

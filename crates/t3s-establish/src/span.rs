@@ -175,7 +175,7 @@ impl From<CarveError> for SpanError {
 /// one-time-tag discipline for adversarial authentication stays in the
 /// session MACs.
 ///
-/// **DEMO-ONLY, never a production confirmation path (RESE-28 F-1):** a KSV
+/// **DEMO-ONLY, never a production confirmation path (symbolic-audit F-1):** a KSV
 /// binds the pad bytes, not the peer's participation — it carries no
 /// session identity or direction, so an on-path adversary can reflect the
 /// initiator's own KSV and make the initiator commit without the responder
@@ -222,8 +222,8 @@ fn mutual_finish(
     // fails with TagpadExhausted (review-crypto F3; regression-tested in
     // t3s-cli's `establishment_to_session` test). On the error paths the
     // MACs drop and erase — correct, because a failed establishment
-    // discards both sessions. (Merge resolution: RESE-34's identity
-    // contexts combined with RESE-32's restore discipline.)
+    // discards both sessions. (Merge resolution: the spec-conformance sweep's
+    // identity contexts combined with the crypto review's restore discipline.)
     let mut mac_a = sess_a.carve.session_mac(Direction::Send)?;
     let mut mac_b = sess_b.carve.session_mac(Direction::Send)?;
     let proof_ab = make_finish(&mut mac_a, nonce, &label, &id_ab)?;

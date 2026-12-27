@@ -150,8 +150,8 @@ impl AttributionPads {
         counter: u64,
     ) -> Option<[u8; TAG_LEN]> {
         let (block_start, end) = self.block_range(sender, recipient)?;
-        // The pads begin AFTER the block's per-pair key head (RESE-32's
-        // 48-byte layout); RESE-33's checked arithmetic below is written
+        // The pads begin AFTER the block's per-pair key head (the crypto review's
+        // 48-byte layout); the systems review's checked arithmetic below is written
         // against that base (merge resolution — the auto-merge had kept the
         // pre-keying base and the pads overlapped the key bytes).
         let base = block_start + ATTR_KEY_HEAD;
@@ -239,7 +239,7 @@ mod tests {
         assert_eq!(AttributionPads::required_material(u64::MAX as usize, 48), None);
     }
 
-    /// Review-crypto regression (the RESE-14 class this crate inherited):
+    /// Review-crypto regression (the core-audit defect class this crate inherited):
     /// under the public unkeyed fold, bit 0 of block n−2 plus bit 1 of
     /// block n−1 cancelled the fold exactly, so the observed tag verified
     /// for the substituted payload with probability 1 — no interception

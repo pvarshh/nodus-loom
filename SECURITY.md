@@ -22,11 +22,11 @@ The demo binaries in `crates/t3s-cli` and the comparison harnesses in
 ## Maturity: this is an experimental reference implementation
 
 **Nodus Loom is a research reference implementation, not a production
-system.** It has not been audited by any external party; the verification
-that exists (property tests mirroring TLC-verified TLA+ models, Lean proofs
-of the WC-MAC bounds, ProVerif Dolev-Yao models of establishment and resync,
-a first libFuzzer/ASan campaign) is documented in the repository's own
-reports, and it is incomplete — see
+system.** No external party has audited it. The verification that exists
+(property tests mirroring TLC-verified TLA+ models, Lean proofs of the
+WC-MAC bounds, ProVerif Dolev-Yao models of establishment and resync, a
+first libFuzzer/ASan campaign) is documented in the repository's own
+reports. It is also incomplete. See
 [docs/deployment-readiness.md](docs/deployment-readiness.md) for the honest
 ledger of what is real, what is simulator-backed, and what remains
 institutional (independent review, long-running fuzzing, operational
@@ -34,15 +34,15 @@ tooling). Do not protect real traffic with it before reading that document.
 
 ## Known design constraints (not bugs, read before reporting)
 
-- **1:1 pad-to-payload supply.** Every payload byte consumes one pad byte;
-  the system is honest about the volume cost (see
-  [docs/benchmark-comparison.md](docs/benchmark-comparison.md), §3 Row 3).
+- **1:1 pad-to-payload supply.** Every payload byte consumes one pad byte.
+  The volume cost is stated plainly in
+  [docs/benchmark-comparison.md](docs/benchmark-comparison.md) (§3 Row 3).
 - **Failed verification burns material.** Parity is an invariant: a failed
   MAC check consumes the one-time material it guarded (documented in
   [docs/symbolic/README.md](docs/symbolic/README.md), F-5/F-6). An on-path
-  attacker can burn pads by replaying frames — recovery is resync or
+  attacker can burn pads by replaying frames. Recovery is resync or
   re-commission, bounded by the conservation ledger.
-- **Resync frames are MAC'd but not sealed** — ledger counters are
+- **Resync frames are MAC'd but not sealed**: ledger counters are
   wire-visible traffic analysis (F-7).
 - The demo path confirms sessions by KSV comparison and is **not** the
   wire protocol (F-1/F-4); the authenticated path is the FINISH exchange.

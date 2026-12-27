@@ -127,5 +127,10 @@
     <text x="632" y="496">endpoint-held carve</text>
   </g>
 
-  <text x="480" y="536" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#5b6478">All figures measured or byte-counted on one Apple M5, loopback — methodology and raw logs: docs/benchmark-comparison.md</text>
+  <text x="480" y="536" text-anchor="middle" font-family="ui-sans-serif, -apple-system, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="11" fill="#5b6478">All figures measured or byte-counted on one Apple M5, loopback. Full methodology and raw logs: docs/benchmark-comparison.md</text>
+
+  <g transform="translate(874, 14) scale(0.30)" fill="none" stroke="#3c4458" stroke-width="5" stroke-linecap="round">
+    <path d="M12 50H88"/>
+    <circle cx="50" cy="50" r="12"/>
+  </g>
 </svg>

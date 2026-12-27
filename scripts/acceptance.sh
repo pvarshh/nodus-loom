@@ -1,11 +1,11 @@
 #!/bin/bash
-# The standing acceptance run (created by the integration wave, RESE-33's
+# The standing acceptance run (created by the integration wave after the systems review's
 # disposition 3): everything a release gate must pass before main moves.
 #
 #   1. zero-warning build of every workspace target
 #   2. the full debug-profile test suite (union of all branch tests)
-#   3. RELEASE-profile test run of the arithmetic-bearing crates — the
-#      profile-split bug class RESE-33 found (a release-only derivation
+#   3. RELEASE-profile test run of the arithmetic-bearing crates - the
+#      profile-split bug class the systems review found (a release-only derivation
 #      difference passed every debug CI run) is only caught here
 #   4. both end-to-end demos
 #

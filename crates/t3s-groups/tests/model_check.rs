@@ -2,7 +2,7 @@
 //!
 //! Mirrors the TLC runs of `GroupEpochs.tla` (config: Persons {m1,m2,m3} ·
 //! InitialMembers {m1,m2} · MaxEpochs 2 · MaxMsgs 1 — 53,567 generated /
-//! 14,066 distinct states, PASS) plus the wave-1 extension the brief pins:
+//! 14,066 distinct states, PASS) plus the first-wave extension the brief pins:
 //! the group prep/membership-change interaction.
 //!
 //! Three machines are checked here:

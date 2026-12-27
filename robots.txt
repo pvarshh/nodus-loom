@@ -1,4 +1,4 @@
-# robots.txt — Nodus Loom (github.com/pvarshh/nodus-loom)
+# robots.txt: Nodus Loom (github.com/pvarshh/nodus-loom)
 #
 # The repository is licensed under Apache-2.0 with an explicit additional
 # restriction (LICENSE, Section 7 additional terms): use for or on behalf of
