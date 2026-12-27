@@ -130,8 +130,14 @@ fn echo_server(
     // Nagle+delayed-ACK interaction, load-amplified, order-of-magnitude.
     sock.set_nodelay(true).expect("server nodelay");
     let mut session = session;
+    // The two-thread server driver: a reader thread decodes pipelined
+    // requests while this thread verifies and answers. The session lives
+    // only on this thread (pad order untouched); the reader sees bytes.
+    let read_half = sock.try_clone().expect("server try_clone");
+    let mut pipe = t3s_transport::conn::SessionPipeline::spawn(read_half);
     for _ in 0..iters {
-        let (frame, tag) = link::recv_session_frame(&mut sock).expect("server recv");
+        let buf = pipe.next_wire().expect("server recv").expect("server link");
+        let (frame, tag) = t3s_transport::wire::decode_frame(&buf).expect("server decode");
         let payload = match session.recv_frame(frame, tag).expect("server verify") {
             t3s_transport::RecvOutcome::Data(p) => p,
             other => panic!("server got non-data outcome: {other:?}"),
@@ -141,6 +147,7 @@ fn echo_server(
             .expect("server seal");
         link::send_session_frame(&mut sock, &wire).expect("server send");
     }
+    pipe.join();
     // drain until the client closes
     let mut sink = [0u8; 4096];
     while let Ok(got) = sock.read(&mut sink) {
@@ -209,10 +216,11 @@ fn main() {
         thread::spawn(move || echo_server(listener, sb, 2, done_tx));
         let mut session = sa;
         let mut sock = client_sock;
-        round(&mut session, &mut sock, size);
+        let mut reader = link::FrameReader::new();
+        round(&mut session, &mut reader, &mut sock, size);
         window.store(true, Ordering::Relaxed);
         let before = counter.load(Ordering::Relaxed);
-        round(&mut session, &mut sock, size);
+        round(&mut session, &mut reader, &mut sock, size);
         let after = counter.load(Ordering::Relaxed);
         window.store(false, Ordering::Relaxed);
         println!(
@@ -236,14 +244,15 @@ fn main() {
     let mut session = sa;
     let mut sock = client_sock;
 
+    let mut reader = link::FrameReader::new();
     for _ in 0..warmup_iters {
-        round(&mut session, &mut sock, size);
+        round(&mut session, &mut reader, &mut sock, size);
     }
     let payload_total = measured_iters as u64 * size as u64;
     let t0 = Instant::now();
     if pump_window <= 1 {
         for _ in 0..measured_iters {
-            round(&mut session, &mut sock, size);
+            round(&mut session, &mut reader, &mut sock, size);
         }
     } else {
         // Windowed pump: fill the window, then slide (one echo read + one
@@ -257,12 +266,12 @@ fn main() {
             pump_window.min(measured_iters),
         );
         for _ in pump_window..measured_iters {
-            recv_one(&mut session, &mut sock, size);
+            recv_one(&mut session, &mut reader, &mut sock, size);
             send_only(&mut session, &mut sock, size, 1);
         }
-        recv_one(&mut session, &mut sock, size); // window refill step
+        recv_one(&mut session, &mut reader, &mut sock, size); // window refill step
         for _ in 1..pump_window.min(measured_iters) {
-            recv_one(&mut session, &mut sock, size);
+            recv_one(&mut session, &mut reader, &mut sock, size);
         }
     }
     let elapsed = t0.elapsed();
@@ -302,8 +311,8 @@ fn send_only(session: &mut Session, sock: &mut CountingTcp, size: usize, n: usiz
     }
 }
 
-fn recv_one(session: &mut Session, sock: &mut CountingTcp, size: usize) {
-    let (frame, tag) = link::recv_session_frame(sock).expect("recv");
+fn recv_one(session: &mut Session, reader: &mut link::FrameReader, sock: &mut CountingTcp, size: usize) {
+    let (frame, tag) = link::recv_session_frame_with(reader, sock).expect("recv");
     let got = match session.recv_frame(frame, tag).expect("verify") {
         t3s_transport::RecvOutcome::Data(p) => p,
         other => panic!("non-data outcome: {other:?}"),
@@ -311,13 +320,13 @@ fn recv_one(session: &mut Session, sock: &mut CountingTcp, size: usize) {
     assert_eq!(got.len(), size, "echo payload length");
 }
 
-fn round(session: &mut Session, sock: &mut CountingTcp, size: usize) {
+fn round(session: &mut Session, reader: &mut link::FrameReader, sock: &mut CountingTcp, size: usize) {
     let payload = vec![0x5au8; size];
     let wire = session
         .send_record(&payload, Protection::Otp)
         .expect("seal");
     link::send_session_frame(sock, &wire).expect("send");
-    let (frame, tag) = link::recv_session_frame(sock).expect("recv");
+    let (frame, tag) = link::recv_session_frame_with(reader, sock).expect("recv");
     let got = match session.recv_frame(frame, tag).expect("verify") {
         t3s_transport::RecvOutcome::Data(p) => p,
         other => panic!("non-data outcome: {other:?}"),

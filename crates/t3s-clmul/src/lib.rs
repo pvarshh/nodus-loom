@@ -39,3 +39,31 @@ pub fn pmul64(a: u64, b: u64) -> u128 {
     // feature graph).
     unsafe { core::arch::aarch64::vmull_p64(a, b) }
 }
+
+/// XOR equal-length buffers in place, 16 bytes per iteration: one NEON
+/// load, one `veor`, one store. Strictly sequential addresses, no branches,
+/// no data-shaped control flow (DD-22 access-flat by construction). NEON is
+/// baseline on every aarch64 target rustc models, so this is gated only on
+/// the architecture, unlike the PMULL multiply.
+#[cfg(target_arch = "aarch64")]
+#[inline]
+pub fn xor16(dst: &mut [u8], src: &[u8]) {
+    use core::arch::aarch64::{vld1q_u8, veorq_u8, vst1q_u8};
+    debug_assert_eq!(dst.len(), src.len());
+    let n = dst.len() - dst.len() % 16;
+    let (d16, dtail) = dst.split_at_mut(n);
+    let (s16, stail) = src.split_at(n);
+    for (d, s) in d16.chunks_exact_mut(16).zip(s16.chunks_exact(16)) {
+        // SAFETY: plain aligned-size loads and stores of 16 bytes through
+        // borrowed slices; the intrinsics' `unsafe` attests nothing beyond
+        // running on aarch64, which the cfg gate guarantees.
+        unsafe {
+            let dv = vld1q_u8(d.as_ptr());
+            let sv = vld1q_u8(s.as_ptr());
+            vst1q_u8(d.as_mut_ptr(), veorq_u8(dv, sv));
+        }
+    }
+    for (d, s) in dtail.iter_mut().zip(stail) {
+        *d ^= *s;
+    }
+}

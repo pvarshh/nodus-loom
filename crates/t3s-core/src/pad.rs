@@ -193,24 +193,30 @@ impl PadStream {
         if self.remaining() < len as u64 {
             return None;
         }
-        let (full, tail) = data.split_at_mut(len - len % 16);
-        let pad_full = &self.buf[start..start + len - len % 16];
-        for (d, p) in full.chunks_exact_mut(16).zip(pad_full.chunks_exact(16)) {
-            let mut db = [0u8; 16];
-            let mut pb = [0u8; 16];
-            db.copy_from_slice(d);
-            pb.copy_from_slice(p);
-            let x = u128::from_be_bytes(db) ^ u128::from_be_bytes(pb);
-            d.copy_from_slice(&x.to_be_bytes());
-        }
-        let pad_tail = &self.buf[start + len - len % 16..start + len];
-        for (d, p) in tail.iter_mut().zip(pad_tail) {
-            *d ^= *p;
-        }
+        xor_bufs(data, &self.buf[start..start + len]);
         erase_bytes(&mut self.buf[start..start + len]);
         self.next += len as u64;
         self.erased_so_far += len as u64;
         Some(())
+    }
+}
+
+/// XOR a data buffer in place with an equal-length pad slice: the encryptor
+/// kernel. On aarch64 the 128-bit NEON kernel in `t3s-clmul` runs one load,
+/// one `veor`, one store per 16-byte chunk: strictly sequential addresses,
+/// no branches, no content-shaped access, the same DD-22 access-flat class
+/// as the scalar form. The XOR is the XOR: bit-identity is trivial and
+/// pinned by the pad round-trip tests.
+#[cfg(target_arch = "aarch64")]
+fn xor_bufs(data: &mut [u8], pad: &[u8]) {
+    t3s_clmul::xor16(data, pad);
+}
+
+#[cfg(not(target_arch = "aarch64"))]
+fn xor_bufs(data: &mut [u8], pad: &[u8]) {
+    debug_assert_eq!(data.len(), pad.len());
+    for (d, p) in data.iter_mut().zip(pad) {
+        *d ^= *p;
     }
 }
 

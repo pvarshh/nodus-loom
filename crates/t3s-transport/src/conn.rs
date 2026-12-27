@@ -34,6 +34,73 @@ use crate::resync::{self, ResyncFrame, ResyncReport};
 use crate::session::{Protection, Session, SessionError};
 use crate::wire::{decode_frame, FrameType};
 
+/// The two-thread connection driver: a reader thread decodes frames off the
+/// wire while the session thread verifies and answers.
+///
+/// The overlap is I/O with crypto, never crypto with crypto: the reader
+/// thread touches ONLY bytes (it holds a [`FrameReader`] over its own
+/// `try_clone` of the stream) and hands raw wire buffers across a channel.
+/// The session — its pad streams, its ledgers, the punctuality gate — lives
+/// entirely on the session thread, so pad consumption order is untouched
+/// (the same consumption, on the same thread, in the same order) and no
+/// secret ever crosses to the reader. The reader ends when the stream
+/// closes or errors, delivering that outcome as the last channel item.
+pub struct SessionPipeline {
+    rx: std::sync::mpsc::Receiver<Result<Vec<u8>, LinkError>>,
+    reader: Option<std::thread::JoinHandle<()>>,
+}
+
+impl SessionPipeline {
+    /// Spawn the reader thread over `stream`'s read half. The session thread
+    /// keeps its own handle for writing.
+    pub fn spawn<S: ReadWrite + Send + 'static>(mut stream: S) -> Self {
+        let (tx, rx) = std::sync::mpsc::channel();
+        let reader = std::thread::Builder::new()
+            .name("t3s-frame-reader".into())
+            .spawn(move || {
+                let mut fr = crate::link::FrameReader::new();
+                loop {
+                    match fr.read_frame(&mut stream) {
+                        Ok(buf) => {
+                            if tx.send(Ok(buf)).is_err() {
+                                return; // session thread gone: stop reading
+                            }
+                        }
+                        Err(e) => {
+                            let _ = tx.send(Err(e));
+                            return;
+                        }
+                    }
+                }
+            })
+            .expect("spawn frame reader");
+        SessionPipeline { rx, reader: Some(reader) }
+    }
+
+    /// The session thread's receive step: the next wire buffer, or the
+    /// terminal link error. `None` after the reader has exited and the
+    /// channel drained (peer closed cleanly between frames surfaces as the
+    /// link error the free forms return, never as `None`).
+    pub fn next_wire(&mut self) -> Option<Result<Vec<u8>, LinkError>> {
+        self.rx.recv().ok()
+    }
+
+    /// Wait for the reader thread. Called on teardown; the reader exits on
+    /// its own when the stream closes or the session thread drops the
+    /// channel.
+    pub fn join(&mut self) {
+        if let Some(h) = self.reader.take() {
+            let _ = h.join();
+        }
+    }
+}
+
+impl Drop for SessionPipeline {
+    fn drop(&mut self) {
+        self.join();
+    }
+}
+
 /// DoS/link-lifetime policy. Defaults are demo-scale: a hostile peer should
 /// be expensive to itself, not to the endpoint.
 #[derive(Clone, Copy, Debug)]
