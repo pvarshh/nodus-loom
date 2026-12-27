@@ -9,12 +9,13 @@ not nightly). Runner: `docs/kani/run-kani.sh`.
 
 ## VERDICT
 
-**PROVEN (10 harnesses) / PARTIAL (ledger depth ≥ 3 and two holder two-op
-compositions, see below).** The readiness ledger's line "the Rust is tested,
-not formally verified" is now: the five briefed invariant classes are bounded-
-proven on the stated domains, with exactly two compositions still open on
-this machine (they OOM under the concurrent load of the peer fuzz campaign;
-harnesses are committed and are the first thing to run on a quiet machine).
+**PROVEN (11 harnesses) / PARTIAL (ledger depth >= 3 and two holder two-op
+compositions, routed to the mini per the fleet split).** The readiness
+ledger's line "the Rust is tested, not formally verified" is now: the five
+briefed invariant classes are bounded-proven on the stated domains, with
+exactly two compositions open - their harnesses are committed and sized
+(the smallest formulas of the set) and are routed to the mini (24 GB) as one
+campaign per the 12-27 crew rules.
 
 ## Results table (all numbers from actual `cargo kani` runs)
 
