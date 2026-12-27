@@ -1,9 +1,9 @@
 //! The session state machine: guards, record protection, resync.
 //!
 //! One epoch = `msgs_per_epoch` message slots per direction. The send guard
-//! is **epoch-coupled**, the TLC-caught invariant, verbatim: a sender may
+//! is **epoch-coupled**  - the TLC-caught invariant, verbatim: a sender may
 //! never consume next-epoch material under a lagging epoch label. The
-//! receiver accepts only the exact expected `(epoch, seq)`, replay,
+//! receiver accepts only the exact expected `(epoch, seq)`  - replay,
 //! duplicates, gaps, and stale epochs are all rejections, and only accepted
 //! (punctual) records consume receiver pad, so pad parity across endpoints
 //! is an invariant, not a hope.
@@ -56,26 +56,17 @@ pub enum RecvOutcome {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum GuardError {
-    /// The epoch's message window is full, advance the epoch (which itself
+    /// The epoch's message window is full  - advance the epoch (which itself
     /// requires both directions full) before sending further. This is the
     /// epoch-coupled guard refusing out-of-ledger consumption.
-    EpochWindowFull {
-        epoch: u32,
-        used: u32,
-        msgs_per_epoch: u32,
-    },
+    EpochWindowFull { epoch: u32, used: u32, msgs_per_epoch: u32 },
     /// Epoch advance refused: both directions must be fully consumed (gap
     /// ⟹ halt-and-resync, never silent skip).
-    IncompleteEpoch {
-        epoch: u32,
-        sent: u32,
-        recv: u32,
-        msgs_per_epoch: u32,
-    },
+    IncompleteEpoch { epoch: u32, sent: u32, recv: u32, msgs_per_epoch: u32 },
     /// A frame from an epoch that is not the current one (stale = replay of
-    /// old material; future = the peer raced ahead, both rejected).
+    /// old material; future = the peer raced ahead  - both rejected).
     StaleEpoch { got: u32, expected: u32 },
-    /// Not the exact expected sequence, replay, duplicate, or gap
+    /// Not the exact expected sequence  - replay, duplicate, or gap
     /// (AcceptPrefix's no-hole form; REPLAY-IMPOSSIBLE).
     NotPunctual { got: u32, expected: u32 },
 }
@@ -83,35 +74,14 @@ pub enum GuardError {
 impl fmt::Display for GuardError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            GuardError::EpochWindowFull {
-                epoch,
-                used,
-                msgs_per_epoch,
-            } => {
-                write!(
-                    f,
-                    "epoch {} window full ({}/{})",
-                    epoch, used, msgs_per_epoch
-                )
+            GuardError::EpochWindowFull { epoch, used, msgs_per_epoch } => {
+                write!(f, "epoch {} window full ({}/{})", epoch, used, msgs_per_epoch)
             }
-            GuardError::IncompleteEpoch {
-                epoch,
-                sent,
-                recv,
-                msgs_per_epoch,
-            } => {
-                write!(
-                    f,
-                    "epoch {} advance refused: sent {}/{}, recv {}/{}, halt and resync",
-                    epoch, sent, msgs_per_epoch, recv, msgs_per_epoch
-                )
+            GuardError::IncompleteEpoch { epoch, sent, recv, msgs_per_epoch } => {
+                write!(f, "epoch {} advance refused: sent {}/{}, recv {}/{}  - halt and resync", epoch, sent, msgs_per_epoch, recv, msgs_per_epoch)
             }
-            GuardError::StaleEpoch { got, expected } => {
-                write!(f, "stale epoch {}: expected {}", got, expected)
-            }
-            GuardError::NotPunctual { got, expected } => {
-                write!(f, "not punctual: seq {}, expected {}", got, expected)
-            }
+            GuardError::StaleEpoch { got, expected } => write!(f, "stale epoch {}: expected {}", got, expected),
+            GuardError::NotPunctual { got, expected } => write!(f, "not punctual: seq {}, expected {}", got, expected),
         }
     }
 }
@@ -130,12 +100,7 @@ pub struct SendGuard {
 
 impl SendGuard {
     pub fn new(msgs_per_epoch: u32) -> SendGuard {
-        SendGuard {
-            msgs_per_epoch,
-            epoch: 0,
-            sent_this_epoch: 0,
-            total_sent: 0,
-        }
+        SendGuard { msgs_per_epoch, epoch: 0, sent_this_epoch: 0, total_sent: 0 }
     }
 
     pub fn epoch(&self) -> u32 {
@@ -155,7 +120,7 @@ impl SendGuard {
     }
 
     /// Consume the next message slot; returns its `seq`. Refuses at the
-    /// epoch boundary, the caller must `advance_epoch` first, and that
+    /// epoch boundary  - the caller must `advance_epoch` first, and that
     /// requires BOTH directions full. This is the exact shape of the
     /// corrected TLC guard `sendPtr < (epoch+1)·SessUnits`.
     pub fn consume_slot(&mut self) -> Result<u32, GuardError> {
@@ -175,7 +140,7 @@ impl SendGuard {
     /// Advance to the next epoch: legal only when this direction's window is
     /// fully consumed. Per-direction by design (see IMPL-NOTES deviation 15):
     /// the byte-level transport's directions have SEPARATE pads, so each
-    /// direction's monotone pointer guards its own slice, the label can
+    /// direction's monotone pointer guards its own slice  - the label can
     /// never outrun its own pointer. The model's joint both-directions
     /// advance reflects its single shared session pad; the coordination
     /// equivalent (epoch confirmation frames) is the transport wave's seam.
@@ -213,12 +178,7 @@ pub struct RecvGuard {
 
 impl RecvGuard {
     pub fn new(msgs_per_epoch: u32) -> RecvGuard {
-        RecvGuard {
-            msgs_per_epoch,
-            epoch: 0,
-            accepted_this_epoch: 0,
-            total_accepted: 0,
-        }
+        RecvGuard { msgs_per_epoch, epoch: 0, accepted_this_epoch: 0, total_accepted: 0 }
     }
 
     pub fn epoch(&self) -> u32 {
@@ -234,8 +194,8 @@ impl RecvGuard {
     }
 
     /// Punctual accept: `frame_epoch == current epoch` and
-    /// `seq == total_accepted` (the no-hole prefix walk). Everything else:
-    /// replay, duplicate, reorder, stale or future epoch, is rejected
+    /// `seq == total_accepted` (the no-hole prefix walk). Everything else  - 
+    /// replay, duplicate, reorder, stale or future epoch  - is rejected
     /// WITHOUT consuming pad (only the punctual record's pad slice burns).
     ///
     /// Reaching the window boundary auto-advances the epoch: the receiver
@@ -243,16 +203,10 @@ impl RecvGuard {
     /// label moves contiguously without a separate advance action.
     pub fn accept(&mut self, frame_epoch: u32, seq: u32) -> Result<(), GuardError> {
         if frame_epoch != self.epoch {
-            return Err(GuardError::StaleEpoch {
-                got: frame_epoch,
-                expected: self.epoch,
-            });
+            return Err(GuardError::StaleEpoch { got: frame_epoch, expected: self.epoch });
         }
         if seq != self.total_accepted {
-            return Err(GuardError::NotPunctual {
-                got: seq,
-                expected: self.total_accepted,
-            });
+            return Err(GuardError::NotPunctual { got: seq, expected: self.total_accepted });
         }
         if self.accepted_this_epoch >= self.msgs_per_epoch {
             return Err(GuardError::EpochWindowFull {
@@ -271,13 +225,10 @@ impl RecvGuard {
     }
 
     /// Resync (forward-only): jump the expected pointer to the peer's count
-    /// and recompute the epoch label from it. Never rewinds, a peer count
+    /// and recompute the epoch label from it. Never rewinds  - a peer count
     /// behind the current one is a no-op.
     pub fn skip_to(&mut self, peer_total: u32, msgs_per_epoch: u32) -> Result<(), GuardError> {
-        debug_assert!(
-            msgs_per_epoch >= 1,
-            "msgs_per_epoch 0 divides by zero below"
-        );
+        debug_assert!(msgs_per_epoch >= 1, "msgs_per_epoch 0 divides by zero below");
         if peer_total <= self.total_accepted {
             return Ok(()); // nothing to align; never rewind
         }
@@ -292,29 +243,19 @@ impl RecvGuard {
 pub enum SessionError {
     Guard(GuardError),
     Wire(WireError),
-    WrongStream {
-        got: StreamId,
-        expected: StreamId,
-    },
+    WrongStream { got: StreamId, expected: StreamId },
     TagpadExhausted,
-    BadTag {
-        epoch: u32,
-        seq: u32,
-    },
+    BadTag { epoch: u32, seq: u32 },
     OtpExhausted,
     /// A session built with `msgs_per_epoch == 0` would refuse every slot
     /// forever and the resync's epoch-label recomputation would divide by
     /// zero. Refused at construction (review-systems R-5).
-    BadConfig {
-        msgs_per_epoch: u32,
-    },
+    BadConfig { msgs_per_epoch: u32 },
     /// A control frame (resync / tier announce) reached the raw data path.
     /// Route it through [`Session::recv_frame`], which dispatches control
-    /// frames to their own handlers, the slot gate must never consume a
+    /// frames to their own handlers  - the slot gate must never consume a
     /// message slot for a frame that is not session traffic.
-    NotData {
-        frame_type: crate::wire::FrameType,
-    },
+    NotData { frame_type: crate::wire::FrameType },
     /// A resync or tier frame failed its WC tag. No state moved: the audit
     /// path verifies BEFORE any alignment, and a tier announce consumes its
     /// slot under the same burn-on-fail rule as data.
@@ -324,23 +265,15 @@ pub enum SessionError {
     /// 28-byte little-endian block, nothing else.
     BadResyncPayload,
     /// A tier announce carried a byte outside the ladder (0..=4).
-    TierOutOfRange {
-        got: u8,
-    },
+    TierOutOfRange { got: u8 },
     /// A tier announce tried to move UP the ladder. Labels move down loudly
     /// (15 §6); moving up is an establishment act, not an in-session one.
-    TierNotADowngrade {
-        got: u8,
-        current: u8,
-    },
+    TierNotADowngrade { got: u8, current: u8 },
     /// The payload cannot fit wire v0 (header u16 pay_len + the link's
     /// 64 KiB frame cap). Refused BEFORE any slot or pad is consumed: an
     /// oversized send would burn a message slot, OTP and tag pad on a frame
     /// every peer must reject, desyncing the session into a resync.
-    PayloadTooLong {
-        got: usize,
-        max: usize,
-    },
+    PayloadTooLong { got: usize, max: usize },
 }
 
 impl fmt::Display for SessionError {
@@ -348,41 +281,19 @@ impl fmt::Display for SessionError {
         match self {
             SessionError::Guard(e) => write!(f, "guard: {}", e),
             SessionError::Wire(e) => write!(f, "wire: {}", e),
-            SessionError::WrongStream { got, expected } => {
-                write!(f, "frame for stream {}, expected {}", got, expected)
-            }
-            SessionError::TagpadExhausted => write!(f, "tagpad exhausted, halt and resync"),
-            SessionError::BadTag { epoch, seq } => {
-                write!(f, "WC tag failed (epoch {}, seq {})", epoch, seq)
-            }
+            SessionError::WrongStream { got, expected } => write!(f, "frame for stream {}, expected {}", got, expected),
+            SessionError::TagpadExhausted => write!(f, "tagpad exhausted  - halt and resync"),
+            SessionError::BadTag { epoch, seq } => write!(f, "WC tag failed (epoch {}, seq {})", epoch, seq),
             SessionError::OtpExhausted => write!(f, "OTP allowance exhausted"),
-            SessionError::NotData { frame_type } => write!(
-                f,
-                "control frame {:?} on the data path, route via recv_frame",
-                frame_type
-            ),
+            SessionError::NotData { frame_type } => write!(f, "control frame {:?} on the data path  - route via recv_frame", frame_type),
             SessionError::BadConfig { msgs_per_epoch } => {
-                write!(
-                    f,
-                    "bad session config: msgs_per_epoch {} must be at least 1",
-                    msgs_per_epoch
-                )
+                write!(f, "bad session config: msgs_per_epoch {} must be at least 1", msgs_per_epoch)
             }
             SessionError::BadAuditTag => write!(f, "audit-path WC tag failed (resync/tier)"),
-            SessionError::BadResyncPayload => {
-                write!(f, "resync payload did not parse (28-byte block expected)")
-            }
-            SessionError::TierOutOfRange { got } => {
-                write!(f, "tier byte {} outside the ladder (0..=4)", got)
-            }
-            SessionError::TierNotADowngrade { got, current } => {
-                write!(f, "tier announce {} is not a downgrade of {}", got, current)
-            }
-            SessionError::PayloadTooLong { got, max } => write!(
-                f,
-                "payload {} exceeds the wire v0 record cap {} B",
-                got, max
-            ),
+            SessionError::BadResyncPayload => write!(f, "resync payload did not parse (28-byte block expected)"),
+            SessionError::TierOutOfRange { got } => write!(f, "tier byte {} outside the ladder (0..=4)", got),
+            SessionError::TierNotADowngrade { got, current } => write!(f, "tier announce {} is not a downgrade of {}", got, current),
+            SessionError::PayloadTooLong { got, max } => write!(f, "payload {} exceeds the wire v0 record cap {} B", got, max),
         }
     }
 }
@@ -419,7 +330,7 @@ pub struct Session {
     mac_send: SessionMac,
     mac_recv: SessionMac,
     /// Direction-split OTP allowance: the carve's single `otp_allowance`
-    /// slice is divided POSITIONALLY, first half is the initiator→responder
+    /// slice is divided POSITIONALLY  - first half is the initiator→responder
     /// allowance, second half responder→initiator (both endpoints derive the
     /// split identically from identical bytes; no derivation, just a
     /// positional rule). A shared undivided stream would let interleaved
@@ -433,7 +344,7 @@ pub struct Session {
     /// positional rule as the OTP allowance): one half carries THIS side's
     /// audit emissions (resync requests/acks, destruction certs), the other
     /// half carries the PEER's. The split is what lets both endpoints emit
-    /// audit MACs concurrently without colliding on one cursor, each
+    /// audit MACs concurrently without colliding on one cursor  - each
     /// verifies peer frames from the peer's own half.
     my_audit: PadStream,
     peer_audit: PadStream,
@@ -456,12 +367,8 @@ impl Session {
         let stream_id = carve.stream_id;
         // Slice 1 (tagpad_send) protects initiator→responder; slice 2
         // (tagpad_recv) responder→initiator. The side swaps the roles.
-        let mac_ab = carve
-            .session_mac(Direction::Send)
-            .map_err(|_| SessionError::TagpadExhausted)?;
-        let mac_ba = carve
-            .session_mac(Direction::Recv)
-            .map_err(|_| SessionError::TagpadExhausted)?;
+        let mac_ab = carve.session_mac(Direction::Send).map_err(|_| SessionError::TagpadExhausted)?;
+        let mac_ba = carve.session_mac(Direction::Recv).map_err(|_| SessionError::TagpadExhausted)?;
         let (mac_send, mac_recv) = match side {
             Side::Initiator => (mac_ab, mac_ba),
             Side::Responder => (mac_ba, mac_ab),
@@ -483,10 +390,7 @@ impl Session {
         // sides derive the split from identical bytes.
         let audit_total = carve.audit_pad.remaining() as usize;
         let half = audit_total / 2;
-        let first = carve
-            .audit_pad
-            .take(half)
-            .ok_or(SessionError::TagpadExhausted)?;
+        let first = carve.audit_pad.take(half).ok_or(SessionError::TagpadExhausted)?;
         let first_half = PadStream::new(stream_id, first.bytes);
         let second_half = carve.audit_pad;
         let (my_audit, peer_audit) = match side {
@@ -514,7 +418,7 @@ impl Session {
         &self.my_audit
     }
 
-    /// (my audit cursor, the peer's audit cursor), both move only forward;
+    /// (my audit cursor, the peer's audit cursor)  - both move only forward;
     /// a driver that keeps transcripts can assert the crosswise lockstep.
     pub fn audit_offsets(&self) -> (u64, u64) {
         (self.my_audit.next_offset(), self.peer_audit.next_offset())
@@ -545,7 +449,7 @@ impl Session {
     }
 
     /// The transport's ledger view (spec §5: the counters ARE the ledger
-    /// pointers, `send_total` positions the send tagpad at `send_total·16`
+    /// pointers  - `send_total` positions the send tagpad at `send_total·16`
     /// bytes, and the OTP offsets are the allowance pointers). This is the
     /// exact block a resync frame carries, and the exact state a restarted
     /// endpoint re-derives from its persisted tape.
@@ -560,44 +464,32 @@ impl Session {
 
     /// Send one record. Returns the framed wire bytes ready for the link.
     ///
-    /// Zero-copy framing: ONE wire buffer is built, header written by the
+    /// Zero-copy framing: ONE wire buffer is built  - header written by the
     /// v0 encoder, payload copied exactly once into its final position,
     /// OTP sealed in place, and the tag folded over the buffer's own two
     /// regions (header ‖ payload) via [`SessionMac::sign_message`]. The
     /// wire bytes are bit-identical to the materialized
     /// `encode_frame(&frame, &tag)` path (pinned by the session roundtrip
     /// tests); no `Frame` and no `mac_input` buffer are materialized.
-    pub fn send_record(
-        &mut self,
-        payload: &[u8],
-        protection: Protection,
-    ) -> Result<Vec<u8>, SessionError> {
+    pub fn send_record(&mut self, payload: &[u8], protection: Protection) -> Result<Vec<u8>, SessionError> {
         // Wire v0 record cap: the header's u16 pay_len and the link's 64 KiB
-        // frame must both hold the payload. Enforced BEFORE consume_slot:
+        // frame must both hold the payload. Enforced BEFORE consume_slot  - 
         // the slot, the OTP pad, and the tag pad are consumed together with
         // the seq, and a frame the peer must reject would strand them.
         let max_payload = crate::link::MAX_FRAME - crate::wire::HEADER_LEN - crate::wire::TAG_LEN;
         if payload.len() > max_payload {
-            return Err(SessionError::PayloadTooLong {
-                got: payload.len(),
-                max: max_payload,
-            });
+            return Err(SessionError::PayloadTooLong { got: payload.len(), max: max_payload });
         }
         let seq = self.send.consume_slot()?;
         let flags = protection.flag_bit();
-        let mut out =
-            Vec::with_capacity(crate::wire::HEADER_LEN + payload.len() + crate::wire::TAG_LEN);
+        let mut out = Vec::with_capacity(crate::wire::HEADER_LEN + payload.len() + crate::wire::TAG_LEN);
         out.resize(crate::wire::HEADER_LEN, 0);
         out.extend_from_slice(payload);
         if protection == Protection::Otp {
-            self.otp_send
-                .seal(&mut out[crate::wire::HEADER_LEN..])
-                .ok_or(SessionError::OtpExhausted)?;
+            self.otp_send.seal(&mut out[crate::wire::HEADER_LEN..]).ok_or(SessionError::OtpExhausted)?;
         }
         crate::wire::encode_header_into(
-            (&mut out[..crate::wire::HEADER_LEN])
-                .try_into()
-                .expect("HEADER_LEN slice"),
+            (&mut out[..crate::wire::HEADER_LEN]).try_into().expect("HEADER_LEN slice"),
             FrameType::Data,
             self.tier_byte,
             flags,
@@ -606,13 +498,24 @@ impl Session {
             self.stream_id,
             payload.len(),
         );
-        let tag = self
-            .mac_send
-            .sign_message(&[
-                &out[..crate::wire::HEADER_LEN],
-                &out[crate::wire::HEADER_LEN..],
-            ])
-            .ok_or(SessionError::TagpadExhausted)?;
+        // The tag folds over the buffer's own two regions. Large folds fan
+        // across the fold pool (cross-core chunked evaluation — bit-identical
+        // by the core's equivalence tests; chunk boundaries are public
+        // length metadata); small folds stay serial and allocation-free.
+        let total = crate::wire::HEADER_LEN + payload.len();
+        let tag = if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
+            let a = self.mac_send.key().a;
+            let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
+                t3s_core::mac::message_blocks_of(&[&out[..crate::wire::HEADER_LEN], &out[crate::wire::HEADER_LEN..total]]).into();
+            let fold = crate::foldpool::fold_pool().fold(a, blocks);
+            self.mac_send
+                .sign_message_folded(fold)
+                .ok_or(SessionError::TagpadExhausted)?
+        } else {
+            self.mac_send
+                .sign_message(&[&out[..crate::wire::HEADER_LEN], &out[crate::wire::HEADER_LEN..total]])
+                .ok_or(SessionError::TagpadExhausted)?
+        };
         out.extend_from_slice(&tag.0);
         Ok(out)
     }
@@ -623,15 +526,13 @@ impl Session {
     pub fn recv_record(&mut self, wire_bytes: &[u8]) -> Result<Vec<u8>, SessionError> {
         match self.recv_frame_bytes(wire_bytes)? {
             RecvOutcome::Data(p) => Ok(p),
-            RecvOutcome::TierChanged { .. } => Err(SessionError::NotData {
-                frame_type: FrameType::TierAnnounce,
-            }),
+            RecvOutcome::TierChanged { .. } => Err(SessionError::NotData { frame_type: FrameType::TierAnnounce }),
         }
     }
 
     /// Decode + dispatch, the seam a connection driver routes on. Data and
     /// TierAnnounce are slot-consuming punctual traffic (the strict gate);
-    /// resync frames are refused here, they ride the audit pad, because the
+    /// resync frames are refused here  - they ride the audit pad, because the
     /// strict gate is exactly what a desynced direction cannot pass. Call
     /// [`crate::resync::handle_resync`] for those.
     pub fn recv_frame_bytes(&mut self, wire_bytes: &[u8]) -> Result<RecvOutcome, SessionError> {
@@ -642,27 +543,18 @@ impl Session {
     /// The guarded accept path for an already-decoded frame. Rejects (never
     /// half-applies): wrong stream, non-punctual or stale-epoch frames, MAC
     /// failures, tier announces that are not downgrades.
-    pub fn recv_frame(
-        &mut self,
-        mut frame: Frame,
-        tag: t3s_core::mac::Tag,
-    ) -> Result<RecvOutcome, SessionError> {
+    pub fn recv_frame(&mut self, mut frame: Frame, tag: t3s_core::mac::Tag) -> Result<RecvOutcome, SessionError> {
         if frame.stream_id != self.stream_id {
-            return Err(SessionError::WrongStream {
-                got: frame.stream_id,
-                expected: self.stream_id,
-            });
+            return Err(SessionError::WrongStream { got: frame.stream_id, expected: self.stream_id });
         }
         match frame.frame_type {
             FrameType::ResyncReq | FrameType::ResyncAck => {
-                return Err(SessionError::NotData {
-                    frame_type: frame.frame_type,
-                });
+                return Err(SessionError::NotData { frame_type: frame.frame_type });
             }
             FrameType::TierAnnounce => {
                 // One payload byte: the announced tier. Consumes a punctual
                 // slot exactly like data (uniform gate), then the label is
-                // applied, downgrades loudly, upgrades refused.
+                // applied  - downgrades loudly, upgrades refused.
                 self.recv.accept(frame.epoch, frame.seq)?;
                 let ok = {
                     let mut hdr = [0u8; crate::wire::HEADER_LEN];
@@ -676,14 +568,20 @@ impl Session {
                         frame.stream_id,
                         frame.payload.len(),
                     );
-                    self.mac_recv.verify_message(&[&hdr, &frame.payload], &tag)
+                    let total = crate::wire::HEADER_LEN + frame.payload.len();
+                    if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
+                        let a = self.mac_recv.key().a;
+                        let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
+                            t3s_core::mac::message_blocks_of(&[&hdr, frame.payload.as_slice()]).into();
+                        let fold = crate::foldpool::fold_pool().fold(a, blocks);
+                        self.mac_recv.verify_message_folded(fold, &tag)
+                    } else {
+                        self.mac_recv.verify_message(&[&hdr, &frame.payload], &tag)
+                    }
                 }
                 .ok_or(SessionError::TagpadExhausted)?;
                 if !ok {
-                    return Err(SessionError::BadTag {
-                        epoch: frame.epoch,
-                        seq: frame.seq,
-                    });
+                    return Err(SessionError::BadTag { epoch: frame.epoch, seq: frame.seq });
                 }
                 if frame.payload.len() != 1 {
                     return Err(SessionError::BadResyncPayload);
@@ -701,17 +599,11 @@ impl Session {
                 } else if new_tier == self.tier_byte {
                     // A repeat of the current label is idempotent (a peer may
                     // re-announce after reconnecting); not a state change.
-                    Ok(RecvOutcome::TierChanged {
-                        from: self.tier_byte,
-                        to: self.tier_byte,
-                    })
+                    Ok(RecvOutcome::TierChanged { from: self.tier_byte, to: self.tier_byte })
                 } else {
                     // Up the ladder = a quieter tier: refused. Moving up is
                     // an establishment act, never an in-session announce.
-                    Err(SessionError::TierNotADowngrade {
-                        got: new_tier,
-                        current: self.tier_byte,
-                    })
+                    Err(SessionError::TierNotADowngrade { got: new_tier, current: self.tier_byte })
                 }
             }
             _ => {
@@ -728,19 +620,23 @@ impl Session {
                         frame.stream_id,
                         frame.payload.len(),
                     );
-                    self.mac_recv.verify_message(&[&hdr, &frame.payload], &tag)
+                    let total = crate::wire::HEADER_LEN + frame.payload.len();
+                    if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
+                        let a = self.mac_recv.key().a;
+                        let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
+                            t3s_core::mac::message_blocks_of(&[&hdr, frame.payload.as_slice()]).into();
+                        let fold = crate::foldpool::fold_pool().fold(a, blocks);
+                        self.mac_recv.verify_message_folded(fold, &tag)
+                    } else {
+                        self.mac_recv.verify_message(&[&hdr, &frame.payload], &tag)
+                    }
                 }
                 .ok_or(SessionError::TagpadExhausted)?;
                 if !ok {
-                    return Err(SessionError::BadTag {
-                        epoch: frame.epoch,
-                        seq: frame.seq,
-                    });
+                    return Err(SessionError::BadTag { epoch: frame.epoch, seq: frame.seq });
                 }
                 if Protection::from_flags(frame.flags) == Protection::Otp {
-                    self.otp_recv
-                        .open(&mut frame.payload)
-                        .ok_or(SessionError::OtpExhausted)?;
+                    self.otp_recv.open(&mut frame.payload).ok_or(SessionError::OtpExhausted)?;
                 }
                 Ok(RecvOutcome::Data(frame.payload))
             }
@@ -756,13 +652,9 @@ impl Session {
 
     /// Resync from ledger state (15 §4): the peer's counts ARE its ledger
     /// pointers. Align THIS side forward, burn the gap in both the tagpad
-    /// and the OTP allowance, never rewind, never re-deliver. Returns the
+    /// and the OTP allowance  - never rewind, never re-deliver. Returns the
     /// burned pad bytes for the ledger write-off.
-    pub fn resync_to_peer(
-        &mut self,
-        peer_sent: u32,
-        peer_otp_offset: u64,
-    ) -> Result<(u64, u64), SessionError> {
+    pub fn resync_to_peer(&mut self, peer_sent: u32, peer_otp_offset: u64) -> Result<(u64, u64), SessionError> {
         // Tagpad gap: the receiver's next expected message is
         // `total_accepted`; the peer has sent `peer_sent`. Burn the
         // difference.
@@ -770,9 +662,7 @@ impl Session {
         let gap_msgs = (peer_sent as u64).saturating_sub(expected as u64);
         let mut burned_tag = 0u64;
         for _ in 0..gap_msgs {
-            self.mac_recv
-                .burn(TAG_BYTES_PER_MESSAGE)
-                .ok_or(SessionError::TagpadExhausted)?;
+            self.mac_recv.burn(TAG_BYTES_PER_MESSAGE).ok_or(SessionError::TagpadExhausted)?;
             burned_tag += TAG_BYTES_PER_MESSAGE as u64;
         }
         self.recv.skip_to(peer_sent, self.send.msgs_per_epoch())?;
@@ -781,39 +671,31 @@ impl Session {
         let otp_here = self.otp_recv.next_offset();
         let otp_gap = peer_otp_offset.saturating_sub(otp_here);
         if otp_gap > 0 {
-            self.otp_recv
-                .skip(otp_gap)
-                .ok_or(SessionError::OtpExhausted)?;
+            self.otp_recv.skip(otp_gap).ok_or(SessionError::OtpExhausted)?;
         }
         Ok((burned_tag, otp_gap))
     }
 
     /// The audit pad, for ledger-event MACs (destruction certificates,
     /// reconciliation receipts). Signed under the session's affine key with
-    /// one-time pads from the audit slice, message pads are untouched.
-    pub fn audit_mac(
-        &mut self,
-        blocks: &[t3s_core::field::FieldElem],
-    ) -> Option<t3s_core::mac::Tag> {
+    /// one-time pads from the audit slice  - message pads are untouched.
+    pub fn audit_mac(&mut self, blocks: &[t3s_core::field::FieldElem]) -> Option<t3s_core::mac::Tag> {
         self.audit_sign(blocks)
     }
 
     /// Send a TierAnnounce (15 §6): the ladder downgrades labels loudly,
     /// never silently. Tier bytes RISE down the ladder (0 ring … 4
-    /// plaintext-loud), so a downgrade is `new_tier >= tier_byte`, the
+    /// plaintext-loud), so a downgrade is `new_tier >= tier_byte`  - the
     /// announce moves the label DOWN (louder), and an announce toward a
     /// QUIETER tier is refused: labels move down; moving up is an
     /// establishment act. Consumes a punctual slot on this direction
-    /// (MAC-only payload, the announce is integrity, not secrecy).
+    /// (MAC-only payload  - the announce is integrity, not secrecy).
     pub fn announce_tier(&mut self, new_tier: u8) -> Result<Vec<u8>, SessionError> {
         if new_tier > crate::wire::TIER_PLAINTEXT_LOUD {
             return Err(SessionError::TierOutOfRange { got: new_tier });
         }
         if new_tier < self.tier_byte {
-            return Err(SessionError::TierNotADowngrade {
-                got: new_tier,
-                current: self.tier_byte,
-            });
+            return Err(SessionError::TierNotADowngrade { got: new_tier, current: self.tier_byte });
         }
         let seq = self.send.consume_slot()?;
         let frame = Frame {
@@ -839,7 +721,7 @@ impl Session {
 
     /// The canonical audit key: BOTH endpoints sign and verify audit frames
     /// under the slice-1 tagpad head (the initiator's send key = the
-    /// responder's recv key, the same 32 carve bytes).
+    /// responder's recv key  - the same 32 carve bytes).
     pub(crate) fn audit_key(&self) -> t3s_core::mac::AffineKey {
         match self.side {
             Side::Initiator => self.mac_send.key(),
@@ -849,12 +731,9 @@ impl Session {
 
     /// Sign with the next slice of THIS side's audit half. Both the
     /// carved slice and the stack copy of the pad bytes are erased after
-    /// use (the audit paths initially left the stack copy live, CT
+    /// use (the audit paths initially left the stack copy live  - CT
     /// audit finding CT-3).
-    pub(crate) fn audit_sign(
-        &mut self,
-        blocks: &[t3s_core::field::FieldElem],
-    ) -> Option<t3s_core::mac::Tag> {
+    pub(crate) fn audit_sign(&mut self, blocks: &[t3s_core::field::FieldElem]) -> Option<t3s_core::mac::Tag> {
         let mut pad = self.my_audit.take(TAG_BYTES_PER_MESSAGE)?;
         let mut p = [0u8; 16];
         p.copy_from_slice(&pad.bytes);
@@ -876,9 +755,7 @@ impl Session {
         let mut p = [0u8; 16];
         p.copy_from_slice(&pad.bytes);
         pad.erase();
-        let ok = self
-            .audit_key()
-            .verify_folded(blocks, t3s_core::mac::Tag(p), tag);
+        let ok = self.audit_key().verify_folded(blocks, t3s_core::mac::Tag(p), tag);
         erase_bytes(&mut p);
         Some(ok)
     }

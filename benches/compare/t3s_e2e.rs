@@ -156,6 +156,7 @@ fn main() {
     let mut mode = String::from("bulk");
     let mut size = 1500usize;
     let mut total_mib = 64usize;
+    let mut pump_window = 1usize;
     let warmup_iters = 512usize;
     let mut i = 1;
     while i < args.len() {
@@ -169,6 +170,10 @@ fn main() {
             "--total" => {
                 i += 1;
                 total_mib = args[i].parse().expect("total");
+            }
+            "--window" => {
+                i += 1;
+                pump_window = args[i].parse().expect("window");
             }
             "--bench" => {
                 i += 1; // cargo's harness=false filter arg; value follows
@@ -236,8 +241,24 @@ fn main() {
     }
     let payload_total = measured_iters as u64 * size as u64;
     let t0 = Instant::now();
-    for _ in 0..measured_iters {
-        round(&mut session, &mut sock, size);
+    if pump_window <= 1 {
+        for _ in 0..measured_iters {
+            round(&mut session, &mut sock, size);
+        }
+    } else {
+        // Windowed pump: fill the window, then slide (one echo read + one
+        // send per step), then drain. Measures the record path's pipelined
+        // throughput instead of the RTT-bound strict ping-pong. Same
+        // methodology switch as the Go and OpenSSL harnesses (-window).
+        send_only(&mut session, &mut sock, size, pump_window.min(measured_iters));
+        for _ in pump_window..measured_iters {
+            recv_one(&mut session, &mut sock, size);
+            send_only(&mut session, &mut sock, size, 1);
+        }
+        recv_one(&mut session, &mut sock, size); // window refill step
+        for _ in 1..pump_window.min(measured_iters) {
+            recv_one(&mut session, &mut sock, size);
+        }
     }
     let elapsed = t0.elapsed();
     let rate = payload_total as f64 / elapsed.as_secs_f64();
@@ -264,6 +285,23 @@ fn tcp_pair(
         n: counter.clone(),
         window: window.clone(),
     }
+}
+
+fn send_only(session: &mut Session, sock: &mut CountingTcp, size: usize, n: usize) {
+    let payload = vec![0x5au8; size];
+    for _ in 0..n {
+        let wire = session.send_record(&payload, Protection::Otp).expect("seal");
+        link::send_session_frame(sock, &wire).expect("send");
+    }
+}
+
+fn recv_one(session: &mut Session, sock: &mut CountingTcp, size: usize) {
+    let (frame, tag) = link::recv_session_frame(sock).expect("recv");
+    let got = match session.recv_frame(frame, tag).expect("verify") {
+        t3s_transport::RecvOutcome::Data(p) => p,
+        other => panic!("non-data outcome: {other:?}"),
+    };
+    assert_eq!(got.len(), size, "echo payload length");
 }
 
 fn round(session: &mut Session, sock: &mut CountingTcp, size: usize) {

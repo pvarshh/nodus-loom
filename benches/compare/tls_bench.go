@@ -186,6 +186,7 @@ var (
 	n        = flag.Int("n", 1000, "iterations (handshake/resume)")
 	size     = flag.Int("size", 1500, "payload bytes per write (bulk/wire)")
 	totalMiB = flag.Int("total", 256, "total payload MiB (bulk)")
+	window    = flag.Int("window", 1, "frames sent ahead in bulk (1 = strict ping-pong)")
 	warmup   = flag.Int("warmup", 100, "warmup iterations before timing (handshake/resume)")
 )
 
@@ -424,8 +425,41 @@ func runBulk(cert tls.Certificate) {
 		}
 		return time.Since(t0)
 	}
+	var d time.Duration
 	echo(warmIters) // warm caches, ticket rotation, allocator
-	d := echo(iterations)
+	if *window <= 1 {
+		d = echo(iterations)
+	} else {
+		// Windowed pump (methodology parity with the t3s harness): fill the
+		// window, slide one-for-one, then drain. Reads the record path's
+		// pipelined throughput rather than the strict ping-pong RTT.
+		t0 := time.Now()
+		for i := 0; i < *window && i < iterations; i++ {
+			if _, err := c.Write(buf); err != nil {
+				panic(err)
+			}
+		}
+		for i := *window; i < iterations; i++ {
+			if _, err := io.ReadFull(c, back); err != nil {
+				panic(err)
+			}
+			if string(back) != string(buf) {
+				panic("echo mismatch")
+			}
+			if _, err := c.Write(buf); err != nil {
+				panic(err)
+			}
+		}
+		for i := 0; i < *window && i < iterations; i++ {
+			if _, err := io.ReadFull(c, back); err != nil {
+				panic(err)
+			}
+			if string(back) != string(buf) {
+				panic("echo mismatch")
+			}
+		}
+		d = time.Since(t0)
+	}
 	payload := int64(iterations) * int64(*size)
 	rate := float64(payload) / (float64(d) / 1e9) // payload bytes/sec, echoed once
 	fmt.Printf("TLS1.3 bulk size=%dB iters=%d elapsed=%s payload-echo-rate=%.3g B/s (%.3g MiB/s per direction-equivalent payload, 2×%d MiB on wire)\n",

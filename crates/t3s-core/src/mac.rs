@@ -244,6 +244,38 @@ impl SessionMac {
         Some(tag)
     }
 
+    /// Sign with a PRECOMPUTED fold value: the caller evaluated the message
+    /// encoding's fold (possibly fanned across cores with [`fold_range`] +
+    /// [`fold_combine`] over [`message_blocks_of`] blocks) and hands the
+    /// value here. Consumes the next one-time pad slice exactly as
+    /// [`Self::sign_message`] does; the tag is bit-identical for the same
+    /// fold value. `None` = tagpad exhausted.
+    pub fn sign_message_folded(&mut self, fold: FieldElem) -> Option<Tag> {
+        let mut pad_bytes = self.tagpad.take(16)?;
+        let mut pad = [0u8; 16];
+        pad.copy_from_slice(&pad_bytes.bytes);
+        let masked = fold.xor(self.key.b);
+        let tag = Tag(masked.xor(FieldElem::from_be_bytes(&pad)).to_be_bytes());
+        erase_bytes(&mut pad);
+        pad_bytes.erase();
+        Some(tag)
+    }
+
+    /// Verify against a PRECOMPUTED fold value — the cross-core twin of
+    /// [`Self::verify_message`]. Same consumption discipline: a failed tag
+    /// burns the slice exactly as a successful one does.
+    pub fn verify_message_folded(&mut self, fold: FieldElem, tag: &Tag) -> Option<bool> {
+        let mut pad_bytes = self.tagpad.take(16)?;
+        let mut pad = [0u8; 16];
+        pad.copy_from_slice(&pad_bytes.bytes);
+        let masked = fold.xor(self.key.b);
+        let expected = Tag(masked.xor(FieldElem::from_be_bytes(&pad)).to_be_bytes());
+        let ok = ct_eq(&expected.0, &tag.0);
+        erase_bytes(&mut pad);
+        pad_bytes.erase();
+        Some(ok)
+    }
+
     /// Verify the message encoding of `parts` against `tag` with the next
     /// one-time pad slice, the zero-copy twin of [`Self::verify`]. Same
     /// consumption discipline: on `Some(false)` the pad is still consumed
@@ -336,9 +368,12 @@ fn poly_at_key(key: FieldElem, blocks: &[FieldElem]) -> FieldElem {
     fold_chunks(key, blocks.len(), &|i| blocks[i])
 }
 
-/// Horner fold over an index range with a virtual block source: exactly
-/// `∑_{i∈[start,end)} block(i)·k^{end−i}`.
-fn fold_range_virt(
+/// Horner fold over a contiguous block range: exactly
+/// `∑_{i∈[start,end)} block(i)·k^{end−i}` (multiply-after-add semantics,
+/// the range's last block carrying k¹). The building block of the chunked
+/// evaluation and of a cross-core fan: each worker folds one range, the
+/// caller recombines with [`fold_combine`].
+pub fn fold_range_virt(
     key: FieldElem,
     start: usize,
     end: usize,
@@ -347,6 +382,26 @@ fn fold_range_virt(
     let mut acc = FieldElem::ZERO;
     for i in start..end {
         acc = acc.xor(block(i)).mul(key);
+    }
+    acc
+}
+
+/// Horner fold over a contiguous range of a MATERIALIZED block slice: the
+/// same `∑_{i∈[start,end)} m_i·k^{end−i}`, the form a cross-core fan hands
+/// to workers on shared blocks.
+pub fn fold_range(key: FieldElem, blocks: &[FieldElem], start: usize, end: usize) -> FieldElem {
+    fold_range_virt(key, start, end, &|i| blocks[i])
+}
+
+/// Combine ordered chunk partials into the whole-fold value: each entry is
+/// `(partial_c, end_c)` for a contiguous chunk that ended at block index
+/// `end_c` over an n-block message; the result is exactly
+/// `∑_c partial_c·k^{n−end_c} = ∑_i m_i·k^{n−i}` — the same tag value the
+/// sequential fold produces (pinned by `fold_combine_equals_sequential`).
+pub fn fold_combine(key: FieldElem, partials: &[(FieldElem, usize)], n: usize) -> FieldElem {
+    let mut acc = FieldElem::ZERO;
+    for &(p, end) in partials {
+        acc = acc.xor(p.mul(poly_pow(key, n - end)));
     }
     acc
 }
@@ -374,6 +429,57 @@ fn fold_chunks(key: FieldElem, n: usize, block: &impl Fn(usize) -> FieldElem) ->
         .xor(p1.mul(poly_pow(key, starts[4] - starts[2])))
         .xor(p2.mul(poly_pow(key, starts[4] - starts[3])))
         .xor(p3)
+}
+
+/// The MATERIALIZED block vector of the parts encoding — exactly the
+/// blocks [`fold_message`] walks (length block first, then zero-padded
+/// 16-byte windows of the concatenated parts, no concatenation buffer).
+/// This is what a cross-core fold fans on: build the shared block vector
+/// once, hand each worker a contiguous range with [`fold_range`], combine
+/// with [`fold_combine`]. Bit-identical to `message_blocks(&concat(parts))`
+/// (same equivalence tests as [`fold_message`]).
+pub fn message_blocks_of(parts: &[&[u8]]) -> alloc::vec::Vec<FieldElem> {
+    assert!(parts.len() <= 8, "message_blocks_of supports at most 8 parts");
+    let total: usize = parts.iter().map(|p| p.len()).sum();
+    let n = 1 + total.div_ceil(16);
+    let mut ends = [0usize; 9];
+    for (i, p) in parts.iter().enumerate() {
+        ends[i + 1] = ends[i] + p.len();
+    }
+    let mut out = alloc::vec::Vec::with_capacity(n);
+    for i in 0..n {
+        if i == 0 {
+            let mut len_block = [0u8; 16];
+            len_block[8..].copy_from_slice(&(total as u64).to_be_bytes());
+            out.push(FieldElem::from_be_bytes(&len_block));
+            continue;
+        }
+        let lo = (i - 1) * 16;
+        let hi = (lo + 16).min(total);
+        let mut pi = 1;
+        while pi < parts.len() && ends[pi] <= lo {
+            pi += 1;
+        }
+        let part = parts[pi - 1];
+        let start = lo - ends[pi - 1];
+        if hi <= ends[pi] && hi - lo == 16 {
+            out.push(FieldElem::from_be_bytes(part[start..start + 16].try_into().expect("full 16-byte window")));
+        } else {
+            let mut blk = [0u8; 16];
+            let mut written = 0;
+            let mut p = pi - 1;
+            let mut off = start;
+            while written < hi - lo {
+                let take = (parts[p].len() - off).min(16 - written);
+                blk[written..written + take].copy_from_slice(&parts[p][off..off + take]);
+                written += take;
+                p += 1;
+                off = 0;
+            }
+            out.push(FieldElem::from_be_bytes(&blk));
+        }
+    }
+    out
 }
 
 /// `key^exp` by square-and-multiply. `exp` is derived from the message

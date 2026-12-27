@@ -163,6 +163,7 @@ static void server_loop(int port, SSL_CTX *ctx, int mode) {
 int main(int argc, char **argv) {
 	const char *cert = NULL, *key = NULL, *group = "X25519MLKEM768", *suite = "TLS_AES_128_GCM_SHA256", *portfile = "/tmp/obench.port";
 	int mode = 1, n = 500, warmup = 50, size = 1500, total = 32; /* MiB */
+	int window = 1;
 	for (int i = 1; i < argc; i++) {
 		if (!strcmp(argv[i], "-mode")) {
 			const char *m = argv[++i];
@@ -177,6 +178,7 @@ int main(int argc, char **argv) {
 		else if (!strcmp(argv[i], "-warmup")) warmup = atoi(argv[++i]);
 		else if (!strcmp(argv[i], "-size")) size = atoi(argv[++i]);
 		else if (!strcmp(argv[i], "-total")) total = atoi(argv[++i]);
+		else if (!strcmp(argv[i], "-window")) window = atoi(argv[++i]);
 	}
 	if (!cert || !key) die("need -cert and -key");
 	setenv("PORT_FILE", portfile, 1);
@@ -305,13 +307,39 @@ int main(int argc, char **argv) {
 		long iters_bulk = (long)total * 1024 * 1024 / size;
 		char *back = malloc(size);
 		double t0 = now_ns();
-		for (long i = 0; i < iters_bulk; i++) {
-			if (SSL_write(ssl, payload, size) != size) die("bulk write");
-			int got = 0;
-			while (got < size) {
-				int r = SSL_read(ssl, back + got, size - got);
-				if (r <= 0) die("bulk read");
-				got += r;
+		if (window <= 1) {
+			for (long i = 0; i < iters_bulk; i++) {
+				if (SSL_write(ssl, payload, size) != size) die("bulk write");
+				int got = 0;
+				while (got < size) {
+					int r = SSL_read(ssl, back + got, size - got);
+					if (r <= 0) die("bulk read");
+					got += r;
+				}
+			}
+		} else {
+			/* Windowed pump (methodology parity with the t3s and Go
+			   harnesses): fill the window, slide one-for-one, drain. */
+			long fill = window < iters_bulk ? window : iters_bulk;
+			for (long i = 0; i < fill; i++) {
+				if (SSL_write(ssl, payload, size) != size) die("bulk write");
+			}
+			for (long i = fill; i < iters_bulk; i++) {
+				int got = 0;
+				while (got < size) {
+					int r = SSL_read(ssl, back + got, size - got);
+					if (r <= 0) die("bulk read");
+					got += r;
+				}
+				if (SSL_write(ssl, payload, size) != size) die("bulk write");
+			}
+			for (long i = 0; i < fill; i++) {
+				int got = 0;
+				while (got < size) {
+					int r = SSL_read(ssl, back + got, size - got);
+					if (r <= 0) die("bulk read");
+					got += r;
+				}
 			}
 		}
 		double el = now_ns() - t0;

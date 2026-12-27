@@ -201,12 +201,21 @@ and raw logs: [docs/benchmark-comparison.md](docs/benchmark-comparison.md),
 
 **Bulk throughput (64 KiB-class frames, one core):**
 
-| Stack | Throughput |
+| Stack | Throughput (windowed pump, direction-equivalent payload; 1500 B t3s default-serial) |
 |---|---|
-| Go TLS 1.3 AES-128-GCM | 833 MiB/s |
-| t3s wire v0 (OTP + WC-MAC, real record path over TCP) | **19-22 MB/s** at 1500 B; **89-118 MB/s** at 64 KiB-class, after the hardware-multiply pass (12-16x over the pre-pass 16.7 / 31.2-36.9 MB/s) |
-| t3s WC-MAC alone (the authenticator) | **1.0-1.4 GiB/s** after the pass (was 133-149 MiB/s): above the Go TLS bulk row |
+| Go TLS 1.3 AES-128-GCM | 1710 MiB/s at 64 KiB (W=4); 327 MiB/s at 1500 B (W=8) |
+| OpenSSL 4.1.1 TLS 1.3 AES-128-GCM | 1060 MiB/s at 64 KiB (W=4); 86 MiB/s at 1500 B (W=8) |
+| t3s wire v0 (OTP + WC-MAC, real record path over TCP) | **726 MiB/s** at 64 KiB (W=8, opt-in 2-worker fold; default serial 694); **200 MiB/s** at 1500 B (W=4-8) |
+| t3s WC-MAC alone (the authenticator) | **1.0-1.4 GiB/s** after the hardware-multiply pass (was 133-149 MiB/s): above the Go TLS bulk row |
 | t3s pad-XOR alone (`OtpCryptor`) | **15.7-24.3 GiB/s**, at parity or faster than hardware AES-GCM |
+
+Pump mode: each harness fills, slides, and drains a W-record window, so
+throughput measures the record path's pipeline instead of a strict
+ping-pong's round-trip time (which starved both stacks' record paths; Go
+itself moves 579 to 884 MiB/s as W goes 1 to 4). One interleaved
+quiet-window pass per cell, identical methodology across stacks. Full
+matrix and the pre-pass ping-pong numbers:
+[benches/compare/RESULTS.md](benches/compare/RESULTS.md) §7-8.
 
 **Group fan-out (1000 members, in-process protocol cost):**
 
@@ -219,16 +228,17 @@ and raw logs: [docs/benchmark-comparison.md](docs/benchmark-comparison.md),
 65 486 B) vs +22 B/record/direction (TLS 1.3). TLS wins below ~33 KiB
 payloads. t3s wins above.
 
-The honest headline: **t3s is now competitive on bulk, not yet at TLS parity.**
-The hardware-multiply pass took the authenticator from 133-149 MiB/s to
-**1.0-1.4 GiB/s** (above the Go TLS bulk row) and the end-to-end echo to
-**89-118 MB/s** at 64 KiB-class. The remaining ~1.5-4× to TLS sits in the
-record pipeline (serial sign-then-verify per frame, one core), not in the MAC;
-the next measured lever is a cross-core chunked fold whose algebra and
-equivalence tests already exist
-([benches/compare/RESULTS.md](benches/compare/RESULTS.md) §6-7). What t3s
-removes is the assumption stack: no KDF, no key agreement, no PKI, no
-hardness assumptions on the record path.
+The honest bar: at 1500 B, t3s is **within 1.5× of Go** (200 vs 327 MiB/s)
+and ~2.3× faster than OpenSSL's tiny-record path. At 64 KiB, t3s **meets the
+bar against OpenSSL** (726 vs 1060 MiB/s) and sits ~2.4× from Go's best
+window. The hardware-multiply pass took the authenticator to
+**1.0-1.4 GiB/s**, so the MAC is no longer the wall; the remaining 64 KiB
+residual is labeled CONJECTURED in
+[benches/compare/RESULTS.md](benches/compare/RESULTS.md) §8 (the pad XOR's
+copy chain, profile before believing), with the next levers named and the
+fold fan already landed as opt-in. What t3s removes is the assumption stack:
+no KDF, no key agreement, no PKI, no hardness assumptions on the record
+path.
 
 ## Verification
 
@@ -280,11 +290,11 @@ the authenticated path is the FINISH exchange.
 
 - **Supply.** 1:1 pad-to-payload. 1 GiB of traffic consumes 1 GiB of pad.
   Tape logistics is an operational problem no benchmark can price.
-- **Speed.** Bulk is pipeline-bound at ~89-118 MB/s per core for 64
-  KiB-class frames (the serial sign-then-verify record pipeline; the MAC
-  itself is no longer the wall). Quantified in
-  [docs/benchmark-comparison.md](docs/benchmark-comparison.md) and
-  [benches/compare/RESULTS.md](benches/compare/RESULTS.md) §7.
+- **Speed.** Bulk is pipeline-bound: ~726 MiB/s at 64 KiB-class (2.4× from
+  Go's best window, at the bar vs OpenSSL), ~200 MiB/s at 1500 B (within
+  1.5× of Go). The MAC itself is no longer the wall; the residual is
+  labeled CONJECTURED in
+  [benches/compare/RESULTS.md](benches/compare/RESULTS.md) §8.
 - **Measurements.** Numbers are loopback on one machine, ±tens of percent
   between sessions. Quote bands.
 - **What we left out.** No KDF, no bignum arithmetic, no ASN.1/X.509 parser,

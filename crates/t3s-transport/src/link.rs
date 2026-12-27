@@ -1,5 +1,5 @@
 //! TCP framing for the localhost demo: 4-byte LE length prefix, then one
-//! wire-format frame. Blocking IO, std only, the demo's transport is
+//! wire-format frame. Blocking IO, std only  - the demo's transport is
 //! deliberately dumb; the crypto and the discipline live in the session.
 use std::io::{IoSlice, Read, Write};
 
@@ -14,10 +14,7 @@ pub enum LinkError {
     Closed,
     /// A frame larger than the negotiated maximum (DoS guard; the demo
     /// cap is small on purpose).
-    FrameTooLarge {
-        got: usize,
-        max: usize,
-    },
+    FrameTooLarge { got: usize, max: usize },
     Wire(crate::wire::WireError),
 }
 
@@ -40,7 +37,7 @@ impl core::fmt::Display for LinkError {
 
 impl std::error::Error for LinkError {}
 
-/// Demo frame cap: 64 KiB, plenty for carve-sized payloads, small enough
+/// Demo frame cap: 64 KiB  - plenty for carve-sized payloads, small enough
 /// that a hostile length prefix cannot command memory.
 pub const MAX_FRAME: usize = 64 * 1024;
 
@@ -49,13 +46,10 @@ pub const MAX_FRAME: usize = 64 * 1024;
 /// One syscall in the common case: the 4-byte prefix and the frame body go
 /// out in a single vectored write (the kernel gathers them; a platform
 /// without vectored IO falls back to sequential partial writes, which the
-/// loop absorbs, the bytes on the stream are identical either way).
+/// loop absorbs  - the bytes on the stream are identical either way).
 pub fn write_frame(stream: &mut impl ReadWrite, bytes: &[u8]) -> Result<(), LinkError> {
     if bytes.len() > MAX_FRAME {
-        return Err(LinkError::FrameTooLarge {
-            got: bytes.len(),
-            max: MAX_FRAME,
-        });
+        return Err(LinkError::FrameTooLarge { got: bytes.len(), max: MAX_FRAME });
     }
     let prefix = (bytes.len() as u32).to_le_bytes();
     let mut bufs = [IoSlice::new(&prefix), IoSlice::new(bytes)];
@@ -66,12 +60,9 @@ pub fn write_frame(stream: &mut impl ReadWrite, bytes: &[u8]) -> Result<(), Link
 
 /// Drain every byte of `bufs` through vectored writes, advancing the
 /// slices as they are consumed (write_vectored may write less or, on
-/// platforms without gather support, only the first buffer, the loop is
+/// platforms without gather support, only the first buffer  - the loop is
 /// the correctness guarantee; the single-syscall shape is the fast path).
-fn write_all_vectored<'a>(
-    stream: &mut impl ReadWrite,
-    bufs: &'a mut &'a mut [IoSlice<'a>],
-) -> std::io::Result<()> {
+fn write_all_vectored<'a>(stream: &mut impl ReadWrite, bufs: &'a mut &'a mut [IoSlice<'a>]) -> std::io::Result<()> {
     while !bufs.is_empty() {
         match stream.write_vectored(bufs) {
             Ok(0) => {
@@ -100,19 +91,49 @@ fn write_all_vectored<'a>(
 }
 
 /// Read one length-prefixed frame.
+///
+/// One syscall in the common case: a single read into a stack buffer of the
+/// maximum frame shape (4-byte prefix + body) catches frames that arrived
+/// as one segment (the vectored write's normal case on loopback); the
+/// prefix is parsed from the head, the body copied out, and any shortfall
+/// (a frame split across segments) is drained with read_exact as before.
+/// Bytes and blocking semantics are identical to the two-read form; the
+/// second syscall only disappears when the whole frame is already there.
 pub fn read_frame(stream: &mut impl ReadWrite) -> Result<Vec<u8>, LinkError> {
-    let mut len_buf = [0u8; 4];
-    stream.read_exact(&mut len_buf)?;
-    let len = u32::from_le_bytes(len_buf) as usize;
-    if len > MAX_FRAME {
-        return Err(LinkError::FrameTooLarge {
-            got: len,
-            max: MAX_FRAME,
-        });
+    let mut head = [0u8; 4 + MAX_FRAME];
+    let got = loop {
+        match stream.read(&mut head) {
+            Ok(0) => return Err(LinkError::Closed),
+            Ok(n) => break n,
+            Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+            Err(e) => return Err(e.into()),
+        }
+    };
+    if got < 4 {
+        // Short first read: fall back to the two-read form for the prefix.
+        let mut len_buf = [0u8; 4];
+        len_buf[..got].copy_from_slice(&head[..got]);
+        stream.read_exact(&mut len_buf[got..])?;
+        let len = u32::from_le_bytes(len_buf) as usize;
+        if len > MAX_FRAME {
+            return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
+        }
+        let mut buf = vec![0u8; len];
+        stream.read_exact(&mut buf)?;
+        Ok(buf)
+    } else {
+        let len = u32::from_le_bytes(head[..4].try_into().expect("4-byte prefix")) as usize;
+        if len > MAX_FRAME {
+            return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
+        }
+        if got >= 4 + len {
+            return Ok(head[4..4 + len].to_vec());
+        }
+        let mut buf = head[4..got].to_vec();
+        buf.resize(len, 0);
+        stream.read_exact(&mut buf[got - 4..])?;
+        Ok(buf)
     }
-    let mut buf = vec![0u8; len];
-    stream.read_exact(&mut buf)?;
-    Ok(buf)
 }
 
 /// The read+write capability the framing needs (TcpStream implements both).
@@ -125,7 +146,7 @@ pub fn send_session_frame(stream: &mut impl ReadWrite, wire_bytes: &[u8]) -> Res
 }
 
 /// Receive and decode one session frame (returns the frame and its tag for
-/// the session's guarded verify, the SESSION decides acceptance, never the
+/// the session's guarded verify  - the SESSION decides acceptance, never the
 /// link).
 pub fn recv_session_frame(stream: &mut impl ReadWrite) -> Result<(Frame, Tag), LinkError> {
     let buf = read_frame(stream)?;
