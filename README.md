@@ -1,4 +1,4 @@
-# Nodus t3s — the tape-trust transport suite
+# Nodus Loom — the tape-trust transport suite
 
 Reference implementation of **t3s** — the
 predistribution-native transport of `04-protocol-proposal.md`: every secret is
