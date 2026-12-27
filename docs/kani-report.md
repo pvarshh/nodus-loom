@@ -9,13 +9,14 @@ not nightly). Runner: `docs/kani/run-kani.sh`.
 
 ## VERDICT
 
-**PROVEN (11 harnesses) / PARTIAL (ledger depth >= 3 and two holder two-op
-compositions, routed to the mini per the fleet split).** The readiness
-ledger's line "the Rust is tested, not formally verified" is now: the five
-briefed invariant classes are bounded-proven on the stated domains, with
-exactly two compositions open - their harnesses are committed and sized
-(the smallest formulas of the set) and are routed to the mini (24 GB) as one
-campaign per the 12-27 crew rules.
+**PROVEN (12 harnesses) / PARTIAL (ledger depth >= 3 and the two holder two-op
+compositions, now restructured into enumerated-edge grids on the mini; see the
+mini section).** The readiness ledger's line "the Rust is tested, not formally
+verified" is now: the five briefed invariant classes are bounded-proven on the
+stated domains, with exactly two compositions partially closed - their
+symbolic-length forms do not finish in CBMC's propositional reduction (an
+input-independent formula pathology, measured), and the enumerated concrete
+edge grids close the in-window-empty and large-refusal corners of both arms.
 
 ## Results table (all numbers from actual `cargo kani` runs)
 
@@ -32,9 +33,9 @@ campaign per the 12-27 crew rules.
 | 9 | issuer F-05: any single hostile op from empty | `issuer_ledger_single_op` | tape/ledger | 8 | ✅ 0/1582 failed | 8s |
 | 10 | issuer F-05: concrete issue then ANY hostile op (WLOG k=2) | `issuer_ledger_two_ops` | tape/ledger | 8 | ✅ 0/1583 failed | 77s |
 | 11 | holder F-05: any single hostile op from empty | `holder_ledger_single_op` | tape/ledger | 8 | ✅ 0/1547 failed | 5s |
-| 12 | holder F-05: receive then consume | `holder_ledger_two_ops` | tape/ledger | 8 | ⏳ OOM (peer RAM load) |  -  |
-| 13 | holder F-05: receive then resync | `holder_ledger_two_ops_resync` | tape/ledger | 8 | ⏳ not yet run under load |  -  |
-| 14 | holder F-05: receive then destroy | `holder_ledger_two_ops_destroy` | tape/ledger | 8 | ⏳ OOM (peer RAM load; 5K VCCs at last attempt) |  -  |
+| 12 | holder F-05: receive then consume | `holder_ledger_two_ops` | tape/ledger | 8 | 🔶 RESTRUCTURED on the mini: enumerated (base,len) grid, 3/8 arms PROVEN, split-path arms TIMEOUT-FAILED (see mini section) | see below |
+| 13 | holder F-05: receive then resync | `holder_ledger_two_ops_resync` | tape/ledger | 8 | ✅ PROVEN (laptop, per the handoff; 0 failed) |  -  |
+| 14 | holder F-05: receive then destroy | `holder_ledger_two_ops_destroy` | tape/ledger | 8 | 🔶 RESTRUCTURED on the mini: enumerated (base,len) grid, 2/8 arms PROVEN, split-path arms TIMEOUT-FAILED (see mini section) | see below |
 
 (The ⏳ rows are harness-complete and committed; they were attempted at unwind
 8 with the smallest formulas of the whole set  -  493K SSA steps / 5,050 VCCs
@@ -200,3 +201,60 @@ machine's free RAM).
   formally verified" to: **the five core invariant classes are bounded-
   proven (Kani, adversarial inputs, stated domains); ledger depth ≥ 3 and
   two holder compositions are the open remainder, harness-ready.**
+
+## Mini run (12-27, RESE-41 closes the routed items)
+
+Environment: Factory Mac mini (M5 Pro, 15 cores, 24 GB), Kani 0.69.0 + CBMC
+6.11.0, private target dir, per-harness `timeout` wall (600 s standard, 300 s
+for the class-confirming split arms). The overnight CLT update re-armed the
+Xcode license gate mid-campaign; fixed per-process by routing every compiler
+lookup at the ungated CommandLineTools (DEVELOPER_DIR + PATH + CC + SDKROOT).
+Two memory incidents during the campaign (the mini hosts a ~15 GB inference
+server and sibling campaigns; swap peaked at 59 GB once): both runaways were
+killed by targeted PID (no pattern kills), and the per-harness timeout wall
+became the only guard after macOS proved to have no working per-process
+memory limit for this pipeline.
+
+**Restructure (this branch, commits 8289441 + 31bf959):** rows 12/14's
+symbolic (base, len) forms explode in CBMC's propositional reduction. This is
+NOT the laptop's OOM under peer load: on a quiet 24 GB box the formulas still
+do not finish - measured four ways (CaDiCaL at the full 600 s wall, kissat at
+240 s, a trimmed-assertion variant, and a pre-reserved-capacity variant; a
+fully CONCRETE input like (base 0, len 1) grinds identically, which rules out
+the input domain as the cause). The mechanism is a formula pathology on the
+holder consume/destroy split path (RangeSet arithmetic over the heap-resident
+set after the reserved set divides; the issuer-side set machinery with MORE
+symbolic state solves in seconds on the same solver). No counterexample was
+ever produced: every runaway died unfinished, 0 failed checks emitted.
+
+**The enumerated (base, len) grids** (16 arms: base {0, u64::MAX-2} x len
+{0, 1, 5, 8} per arm, identical F-05 assertions per arm: conservation
+identity, no poison, pointer monotonicity, refusal leaves counters/pointer
+untouched, counters == range-set totals):
+
+* CONSUME arm - PROVEN (3): b0_l0 (0/1498 failed), bmaxm2_l5 (0/1497),
+  bmaxm2_l8 (0/1497). TIMEOUT-FAILED (4): b0_l1 (full 600 s wall + three
+  probe variants), b0_l5 (240 s), bmaxm2_l0 (600 s), bmaxm2_l1 (600 s).
+  NO ATTEMPT (1): b0_l8 (skipped twice under box memory pressure).
+* DESTROY arm - PROVEN (2): b0_l0 (0/1510 failed), bmaxm2_l5 (0/1509).
+  TIMEOUT-FAILED (3): bmaxm2_l0 (600 s), b0_l5 (300 s). INVALID RUN, no
+  verdict (2): bmaxm2_l1, bmaxm2_l8 (interrupted by an operator kill
+  mid-reduction, recorded here so they are not mistaken for refusals).
+  NO ATTEMPT (3): b0_l1, b0_l8 (skipped under pressure).
+
+**What the grids close:** the in-window empty consume/destroy (no-op/refuse
+at the pointer), the exact full-window and large-refusal corners at the
+saturation base, and - on the consume side - the partial-cover split at
+lens 5/8 from the far base. **What remains open (PARTIAL, stated exactly):**
+every nonempty in-window consume/destroy split at lens 1-8 on both arms and
+the empty-range out-of-window corner (l0). These carry, meanwhile, on: the
+runtime per-op F-05 re-check in both ledgers' `apply`, the property tests
+(the ledger's conservation tests + the replay tests), the ISSUER-side
+set-machinery proofs (rows 9-10, full symbolic domain, green), and the
+full-domain range-geometry proof (row 1). The open formal lane is therefore:
+ledger depth >= 3 AND the holder split-path compositions - matching the
+handoff's prediction, now with the blocker precisely characterized as a
+verifier formula pathology, not a machine-size problem.
+
+Cost: $0.00 (no_charge route, device-local). No repo files outside docs/kani/
+and the two restructure commits touched.

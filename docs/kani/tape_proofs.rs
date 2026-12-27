@@ -372,3 +372,4 @@ fn holder_ledger_two_ops_destroy_bmaxm2_l5() {
 fn holder_ledger_two_ops_destroy_bmaxm2_l8() {
     holder_destroy_arm(u64::MAX - 2, 8);
 }
+
