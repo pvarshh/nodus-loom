@@ -325,8 +325,10 @@ mod tests {
     #[test]
     fn fold_chunked_equals_sequential_over_shapes() {
         let mut rng = Xs(0xfeed_c0de_2026_0002);
-        let mut shapes: alloc::vec::Vec<usize> =
-            alloc::vec![0, 1, 2, 3, 4, 5, 7, 15, 16, 17, 63, 64, 65, 95, 96, 512, 513, 1024, 4097];
+        let mut shapes: alloc::vec::Vec<usize> = alloc::vec![
+            0, 1, 2, 3, 4, 5, 7, 15, 16, 17, 63, 64, 65, 95, 96, 512, 513, 1024, 1025, 2048, 4096,
+            4097, 16385, 65537
+        ];
         for _ in 0..10 {
             shapes.push((rng.next() % 600) as usize);
         }

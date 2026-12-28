@@ -634,6 +634,102 @@ fn fold_combine_equals_sequential_over_random_splits() {
     }
 }
 
+/// Regression review: a chunk end BEYOND the message's block count made
+/// `fold_combine` compute `n - end` with plain subtraction, a debug panic
+/// (subtract with overflow) and a release wrap into a garbage weight
+/// exponent. The saturating contract pins a defined, profile independent
+/// result instead: an out-of-range end clamps to weight k^0, so the
+/// partial contributes raw, deterministically in both profiles.
+#[test]
+fn fold_combine_chunk_end_beyond_n_is_defined_not_a_panic() {
+    let mut rng = Xs(0x5eed_fa01_2026_0006);
+    for _ in 0..20 {
+        let n = 1 + rng.below(64) as usize;
+        let key = rng.elem();
+        let p = rng.elem();
+        let end = n + 1 + rng.below(64) as usize;
+        let got = t3s_core::mac::fold_combine(key, &[(p, end)], n);
+        assert_eq!(
+            got, p,
+            "end {} beyond n {} must clamp to weight k^0 (raw partial), got {:?}",
+            end, n, got
+        );
+    }
+}
+
+/// An empty chunk contributes nothing under ANY weight, the fan may hand
+/// back zero-width ranges and the combine must stay exact: appending
+/// (ZERO, e) partials at arbitrary ends never moves the fold value.
+#[test]
+fn fold_combine_ignores_empty_partials_at_any_end() {
+    let mut rng = Xs(0x5eed_fa02_2026_0007);
+    for _ in 0..50 {
+        let n = 1 + rng.below(300) as usize;
+        let key = rng.elem();
+        let blocks: Vec<FieldElem> = (0..n).map(|_| rng.elem()).collect();
+        let mac = PolyMac { k: key };
+        let expect = mac.sign(&blocks, Tag([0u8; 16]));
+        let mut partials = vec![(t3s_core::mac::fold_range(key, &blocks, 0, n), n)];
+        for _ in 0..4 {
+            let e = rng.below(n as u64 + 1) as usize;
+            partials.push((FieldElem::ZERO, e));
+        }
+        let got = t3s_core::mac::fold_combine(key, &partials, n);
+        assert_eq!(
+            got.to_be_bytes(),
+            expect.0,
+            "empty partial moved the fold at n={n}"
+        );
+    }
+}
+
+/// The equivalence pin must reach beyond the 4097-block shapes the first
+/// pass pinned: the fan threshold sits at 1024 blocks and the wire's bulk
+/// records run far past it, so large shapes are part of the algebra's
+/// contract (no size-dependent hazard is expected, this test would catch
+/// one if a future rewrite introduced it).
+#[test]
+fn chunked_and_combine_folds_hold_at_fan_and_bulk_shapes() {
+    let mut rng = Xs(0x5eed_fa03_2026_0008);
+    for &n in &[1025usize, 2048, 16385, 65537] {
+        let key = rng.elem();
+        let mac = PolyMac { k: key };
+        let blocks: Vec<FieldElem> = (0..n).map(|_| rng.elem()).collect();
+        // Zero pad: the tag IS the fold value (the same probe the shapes
+        // test below the fan threshold uses).
+        let mut acc = FieldElem::ZERO;
+        for &m in &blocks {
+            acc = acc.xor(m).mul(key);
+        }
+        assert_eq!(
+            mac.sign(&blocks, Tag([0u8; 16])).0,
+            acc.to_be_bytes(),
+            "chunked fold diverged at n={n}"
+        );
+        let expect = mac.sign(&blocks, Tag([0u8; 16]));
+        // The fan-shaped combine: 4 contiguous chunks over the same bounds
+        // fold_chunks uses (n/4 sizing), plus empty partials interleaved.
+        let q = n / 4;
+        let r = n % 4;
+        let mut bounds = vec![0usize];
+        for c in 0..4 {
+            bounds.push(bounds[c] + q + if c < r { 1 } else { 0 });
+        }
+        let mut partials = Vec::new();
+        for w in bounds.windows(2) {
+            let (s, e) = (w[0], w[1]);
+            if s == e {
+                partials.push((FieldElem::ZERO, e));
+            } else {
+                partials.push((t3s_core::mac::fold_range(key, &blocks, s, e), e));
+            }
+        }
+        partials.insert(2, (FieldElem::ZERO, bounds[2]));
+        let got = t3s_core::mac::fold_combine(key, &partials, n);
+        assert_eq!(got.to_be_bytes(), expect.0, "combine diverged at n={n}");
+    }
+}
+
 /// `SessionMac::sign_message`/`verify_message` must produce and accept the
 /// same tags as `sign`/`verify` over the materialized blocks, consuming pad
 /// in lockstep: four MACs over identical tagpads, a sign pair and a verify

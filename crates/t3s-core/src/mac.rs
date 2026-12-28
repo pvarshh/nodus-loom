@@ -398,10 +398,16 @@ pub fn fold_range(key: FieldElem, blocks: &[FieldElem], start: usize, end: usize
 /// `end_c` over an n-block message; the result is exactly
 /// `∑_c partial_c·k^{n−end_c} = ∑_i m_i·k^{n−i}`, the same tag value the
 /// sequential fold produces (pinned by `fold_combine_equals_sequential`).
+///
+/// An `end_c` beyond `n` violates the contract; the weight saturates to
+/// `k^0` (the partial passes through raw) instead of wrapping the exponent
+/// into garbage or panicking on the subtraction, the same total-geometry
+/// stance `ByteRange::end` takes. Pinned by
+/// `fold_combine_chunk_end_beyond_n_is_defined_not_a_panic`.
 pub fn fold_combine(key: FieldElem, partials: &[(FieldElem, usize)], n: usize) -> FieldElem {
     let mut acc = FieldElem::ZERO;
     for &(p, end) in partials {
-        acc = acc.xor(p.mul(poly_pow(key, n - end)));
+        acc = acc.xor(p.mul(poly_pow(key, n.saturating_sub(end))));
     }
     acc
 }
