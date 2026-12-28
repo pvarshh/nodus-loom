@@ -282,10 +282,29 @@ impl KdcNode {
         self.source
             .fill(&mut bytes)
             .map_err(|e| crate::span::SpanError::Entropy(e))?;
+        // A commission mints its OWN stream id: the head is this node's id
+        // (traceability, and the demo's replay routing reads the head), the
+        // tail is fresh entropy from the node's source. Two commissions to
+        // the same endpoint are therefore two distinct tapes. The former
+        // pair-derived id made every re-commission re-issue the same
+        // identity, and that same-stream-id re-issue had three concrete
+        // consequences on the endpoint side: the persisted re-delivery check
+        // fired on a legitimate re-commission (a fresh envelope under a held
+        // id was treated as a conflicting rewrite), a coordinator retry
+        // after a failed attempt drove fresh deliveries into the previous
+        // attempt's tape positions and killed the endpoints it was
+        // recovering, and a recorded delivery from the previous commission
+        // was indistinguishable from the current commission's recovery
+        // replay. Minting per-commission identities closes the class at the
+        // root (the open register item's "fresh id per commission" rule).
         let stream_id = StreamId({
             let mut id = [0u8; 16];
             id[..8].copy_from_slice(&self.id.0);
-            id[8..].copy_from_slice(&endpoint.0);
+            let mut fresh = [0u8; 8];
+            self.source
+                .fill(&mut fresh)
+                .map_err(|e| crate::span::SpanError::Entropy(e))?;
+            id[8..].copy_from_slice(&fresh);
             id
         });
         let tag_key = tape_head_key(&bytes);

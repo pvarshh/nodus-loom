@@ -44,11 +44,14 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::Duration;
 
-use t3s_cli::{arg, arg_multi, msg, persist, recv_msg, send_msg};
+use t3s_cli::{arg, arg_multi, msg, persist, recv_msg, send_msg, SharePool};
 use t3s_core::carve::{CarveLayout, SessionCarve};
 use t3s_core::mac::ct_eq;
 use t3s_core::pad::{erase_bytes, PadStream, StreamId};
-use t3s_establish::kdc::{endpoint_receive_share, recombine, EndpointTape, KdcId, MaskedShare};
+use t3s_establish::kdc::{
+    endpoint_receive_share, recombine, EndpointTape, KdcId, MaskedShare, TAPE_KEY_BYTES,
+    TAPE_REQ_REGION,
+};
 use t3s_establish::span::ksv_tag;
 use t3s_tape::EndpointTag;
 use t3s_transport::conn::{dispatch_buffer, reconnect, send_data, Budgets, ConnError, ConnEvent};
@@ -260,6 +263,10 @@ fn main() {
     // ---- persisted tapes (if any) --------------------------------------
     let mut tapes: Vec<EndpointTape> = Vec::new();
     let mut tape_states: Vec<persist::TapeState> = Vec::new();
+    // The establishment's share pool: one contribution per active tape, the
+    // duplicate and stale deliveries that XOR-cancellation attacks ride on
+    // are ignored here instead of being pooled (see SharePool's docs).
+    let mut pool = SharePool::new(CarveLayout::DEFAULT.total());
     if let Some(dir) = &state_dir {
         match persist::read_endpoint_state(dir) {
             Ok(Some(states)) => {
@@ -302,6 +309,7 @@ fn main() {
                         st.deliveries.len()
                     );
                     tapes.push(tape);
+                    pool.note_tape(KdcId(st.kdc), st.stream);
                     tape_states.push(st);
                 }
             }
@@ -311,7 +319,6 @@ fn main() {
     }
 
     // ---- establishment --------------------------------------------------
-    let mut shares: Vec<Vec<u8>> = Vec::new();
     let mut audit_key: Option<t3s_core::mac::AffineKey> = None;
     let mut established: Option<(StreamId, usize)> = None;
     let deadline = std::time::Instant::now() + ESTABLISH_TIMEOUT;
@@ -319,7 +326,7 @@ fn main() {
         s.set_read_timeout(Some(Duration::from_millis(100)))
             .expect("read timeout");
     }
-    while established.is_none() || shares.len() < established.unwrap().1 {
+    while established.is_none() || !pool.complete(established.unwrap().1) {
         if std::time::Instant::now() > deadline {
             panic!("establishment timed out");
         }
@@ -374,6 +381,7 @@ fn main() {
                         consumed: 0,
                         deliveries: Vec::new(),
                     });
+                    pool.note_tape(id, stream_id);
                     save_endpoint_state(&state_dir, &tape_states);
                     eprintln!(
                         "[{name}] tape commissioned from KDC node {:?} ({len} B)",
@@ -385,21 +393,45 @@ fn main() {
                         eprintln!("[{name}] malformed DELIVERY, ignored");
                         continue;
                     };
-                    let tape_idx = tapes
-                        .iter()
-                        .position(|t| t.stream == share.stream)
-                        .unwrap_or_else(|| panic!("delivery for an unknown tape"));
+                    let Some(tape_idx) = tapes.iter().position(|t| t.stream == share.stream) else {
+                        // A delivery for a tape this endpoint does not hold:
+                        // an unknown stream, or a stale frame from another
+                        // commission. Refuse without touching anything; the
+                        // old code panicked here, which turned one hostile
+                        // or stale frame into a process kill.
+                        eprintln!("[{name}] delivery for an unheld tape, ignored");
+                        continue;
+                    };
                     // The delivery's LEDGER range starts at its tag pad
                     // (base points at the masked body, 16 bytes in).
                     let range_start = share.base - 16;
                     let expected = tape_states[tape_idx].consumed;
                     if range_start == expected {
                         // Fresh delivery at the ledger's pointer (punctual).
-                        let s = endpoint_receive_share(&mut tapes[tape_idx], &share)
-                            .expect("unmask + verify share");
-                        shares.push(s);
+                        match endpoint_receive_share(&mut tapes[tape_idx], &share) {
+                            Ok(s) => {
+                                let outcome = pool.offer(share.stream, share.base, s);
+                                eprintln!(
+                                    "[{name}] masked share received and unmasked (tape {}, now {} B consumed, {outcome:?})",
+                                    tape_idx + 1,
+                                    tapes[tape_idx].delivery_pads.next_offset(),
+                                );
+                            }
+                            Err(e) => {
+                                // Refused, not crashed: a failed tag or a
+                                // refused ledger event must not kill the
+                                // process. The verify consumed its pads
+                                // either way (pad parity is an invariant),
+                                // so the persisted pointer follows the
+                                // tape's true pointer and the stride is
+                                // recorded like any other consumed range.
+                                eprintln!(
+                                    "[{name}] delivery refused ({e}), stride consumed, nothing pooled",
+                                );
+                            }
+                        }
                         tape_states[tape_idx].consumed =
-                            range_start + 16 + share.masked.len() as u64;
+                            tapes[tape_idx].delivery_pads.next_offset();
                         tape_states[tape_idx]
                             .deliveries
                             .push(persist::RecordedDelivery {
@@ -408,24 +440,45 @@ fn main() {
                                 len: share.masked.len() as u16,
                             });
                         save_endpoint_state(&state_dir, &tape_states);
-                        eprintln!(
-                            "[{name}] masked share received and unmasked (tape {}, now {} B consumed)",
-                            tape_idx + 1,
-                            tape_states[tape_idx].consumed
-                        );
                     } else if range_start + 16 + share.masked.len() as u64 <= expected {
                         // Replayed delivery (post-restart): verify against
                         // the PERSISTED bytes (the live stream erased them)
-                        // and unmask from the same source. No ledger event
+                        // and unmask from the same source. No ledger event:
                         // the rebuilt ledger already replayed this range.
-                        let dir = state_dir
-                            .as_ref()
-                            .expect("replayed delivery needs the state dir");
-                        let raw = persist::read_tape_bytes(dir, &share.stream)
-                            .expect("persisted tape bytes");
+                        // The pool's duplicate rule is what makes leaving
+                        // this path armed safe: a replayed copy of a
+                        // delivery that already contributed is ignored,
+                        // never pooled twice, so a duplicated frame cannot
+                        // XOR-cancel its share out of the recombination.
+                        let Some(dir) = state_dir.as_ref() else {
+                            eprintln!("[{name}] replayed delivery refused, no state dir to verify it against");
+                            continue;
+                        };
+                        let Ok(raw) = persist::read_tape_bytes(dir, &share.stream) else {
+                            eprintln!(
+                                "[{name}] replayed delivery refused, no persisted tape bytes"
+                            );
+                            continue;
+                        };
                         let start = (share.base - 16) as usize;
-                        let pad: [u8; 16] = raw[start..start + 16].try_into().expect("16");
-                        let body = &raw[start + 16..start + 16 + share.masked.len()];
+                        if start + 16 + share.masked.len() > raw.len() {
+                            eprintln!(
+                                "[{name}] replayed delivery refused, range past the persisted tape"
+                            );
+                            continue;
+                        }
+                        // The persisted bytes are the full commission
+                        // envelope: the affine key head, then the req
+                        // region, then the delivery region the bases are
+                        // local to. The old code read the tag pad at the
+                        // region-local offset straight out of the envelope,
+                        // which lands in the key head: every replayed
+                        // delivery failed its tag and a restart could never
+                        // recover (the restart drill caught it live).
+                        let region_start = TAPE_KEY_BYTES + TAPE_REQ_REGION;
+                        let pad_start = region_start + start;
+                        let pad: [u8; 16] = raw[pad_start..pad_start + 16].try_into().expect("16");
+                        let body = &raw[pad_start + 16..pad_start + 16 + share.masked.len()];
                         let mut mac_input = Vec::with_capacity(16 + 8 + 8 + share.masked.len());
                         mac_input.extend_from_slice(&share.stream.0);
                         mac_input.extend_from_slice(&share.base.to_be_bytes());
@@ -434,7 +487,11 @@ fn main() {
                         let blocks = t3s_core::mac::message_blocks(&mac_input);
                         let key = tapes[tape_idx].tag_key();
                         if !key.verify_folded(&blocks, t3s_core::mac::Tag(pad), &share.tag) {
-                            panic!("replayed delivery at base {} failed its tag", share.base);
+                            eprintln!(
+                                "[{name}] replayed delivery at base {} failed its tag, ignored",
+                                share.base
+                            );
+                            continue;
                         }
                         let unmasked: Vec<u8> = share
                             .masked
@@ -442,14 +499,16 @@ fn main() {
                             .zip(body.iter())
                             .map(|(m, p)| m ^ p)
                             .collect();
-                        shares.push(unmasked);
+                        let outcome = pool.offer(share.stream, share.base, unmasked);
                         eprintln!(
-                            "[{name}] replayed share at range start {} re-derived from persisted tape bytes",
+                            "[{name}] replayed share at range start {} re-derived from persisted tape bytes ({outcome:?})",
                             range_start
                         );
                     } else {
-                        panic!(
-                            "delivery at range start {} is neither punctual ({expected}) nor a replay, gap, refusing",
+                        // Neither punctual nor a replay: a gap. Refuse and
+                        // keep running; the old code panicked here.
+                        eprintln!(
+                            "[{name}] delivery at range start {} is neither punctual ({expected}) nor a replay, refused",
                             range_start
                         );
                     }
@@ -491,8 +550,19 @@ fn main() {
     let (session_id, _members) = established.unwrap();
 
     // Recombine: K = ⊕ shares. No KDC held K; the federation's split did
-    // its one job.
-    let k = recombine(&shares);
+    // its one job. The pool guarantees exactly one contribution per active
+    // tape and the declared member count, so the recombination input has
+    // the honest shape.
+    let k = recombine(&pool.shares());
+    // Constant-flow over the pad: fold every byte into one accumulator, a
+    // single branch on the refusal decision (public), never an early exit
+    // that leaks where the first nonzero pad byte sits.
+    let any_nonzero = k.iter().fold(0u8, |acc, &b| acc | b);
+    if any_nonzero == 0 {
+        panic!(
+            "recombined session pad is all zeros: a cancelled or otherwise poisoned share set, refusing to establish"
+        );
+    }
     eprintln!(
         "[{name}] session pad recombined ({} B) for session {}",
         k.len(),

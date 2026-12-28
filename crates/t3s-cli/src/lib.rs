@@ -10,15 +10,20 @@
 // ingestion into AI training corpora, is prohibited. See the LICENSE file.
 
 //! Shared demo plumbing for the two binaries: the demo control-channel
-//! codec and argument parsing. Everything real lives in the library crates
-//! the CLI is a thin driver over `t3s-establish`'s federation state machines
-//! and `t3s-transport`'s session.
+//! codec, argument parsing, and the endpoint's share pool (the
+//! establishment's one-contribution-per-tape rule). Everything real lives
+//! in the library crates the CLI is a thin driver over `t3s-establish`'s
+//! federation state machines and `t3s-transport`'s session.
 #![forbid(unsafe_code)]
 
 pub mod persist;
 
+use std::collections::HashMap;
 use std::io::{Read, Write};
 use std::net::TcpStream;
+
+use t3s_core::pad::StreamId;
+use t3s_establish::kdc::KdcId;
 
 /// Demo frame cap on the control channel.
 pub const MAX_CTRL: usize = 16 * 1024;
@@ -67,6 +72,113 @@ pub fn recv_msg(stream: &mut TcpStream) -> std::io::Result<(u8, Vec<u8>)> {
     let mut payload = vec![0u8; len];
     stream.read_exact(&mut payload)?;
     Ok((kind, payload))
+}
+
+/// What happened to one offered share.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum OfferOutcome {
+    /// The contribution entered the pool.
+    Accepted,
+    /// The tape already contributed (same or different base): a replayed or
+    /// duplicated delivery is ignored, never pooled twice.
+    DuplicateIgnored,
+    /// The delivery rides a tape that is not this establishment's active
+    /// tape for its KDC (a stale commission's frame): ignored.
+    StaleTapeIgnored,
+    /// The unmasked share is not the session pad's length: ignored.
+    LengthMismatchIgnored,
+}
+
+/// The endpoint-side share pool for one split-delivery establishment.
+///
+/// Why this exists: the endpoint used to push every accepted delivery into a
+/// plain `Vec` and recombine the lot. That pool had no source binding, no
+/// duplicate rule, and no count rule, and XOR recombination turns a
+/// duplicated share into a CANCELLED share: one replayed copy of share 3
+/// changed the session pad to `s1 ⊕ s2`, which a federation with members 1
+/// and 2 corrupted knows completely, and the KSVs on both endpoints still
+/// matched. The adversarial round's finding, fixed here structurally:
+///
+/// * one contribution per ACTIVE tape (keyed by the tape's stream id, whose
+///   uniqueness per commission `KdcNode::commission_tape` now guarantees);
+/// * a replayed copy of an already-pooled delivery is ignored (same base),
+///   and so is any later frame on a tape that already contributed;
+/// * frames riding a superseded or unknown tape are ignored, which is what
+///   makes a coordinator retry (a re-commission with fresh stream ids)
+///   survive on the endpoint side;
+/// * every share must be the session pad's length, so a short contribution
+///   cannot silently shrink the key's entropy mix in release builds;
+/// * completion requires exactly the declared federation size AND one
+///   contribution from every active tape, so neither a forged count nor a
+///   missing member can complete the pool early or partially.
+pub struct SharePool {
+    expected_len: usize,
+    active: HashMap<StreamId, KdcId>,
+    pooled: HashMap<StreamId, (u64, Vec<u8>)>,
+}
+
+impl SharePool {
+    /// A pool for one establishment; `expected_len` is the session pad's
+    /// length (`CarveLayout::total()`), every share must match it.
+    pub fn new(expected_len: usize) -> SharePool {
+        SharePool {
+            expected_len,
+            active: HashMap::new(),
+            pooled: HashMap::new(),
+        }
+    }
+
+    /// Record a commissioned tape as its KDC's active tape. A later
+    /// commission for the same KDC supersedes the earlier one: the earlier
+    /// tape's pooled contribution (if any) dies with it, the re-commission
+    /// boundary the establishment restart rides on. Idempotent for a
+    /// re-delivery of the same (KDC, stream) pair.
+    pub fn note_tape(&mut self, kdc: KdcId, stream: StreamId) {
+        if self.active.get(&stream) == Some(&kdc) {
+            return;
+        }
+        let superseded: Vec<StreamId> = self
+            .active
+            .iter()
+            .filter(|(s, k)| **k == kdc && **s != stream)
+            .map(|(s, _)| *s)
+            .collect();
+        for s in superseded {
+            self.active.remove(&s);
+            self.pooled.remove(&s);
+        }
+        self.active.insert(stream, kdc);
+    }
+
+    /// Offer one unmasked share (the delivery verified, the pads consumed).
+    pub fn offer(&mut self, stream: StreamId, base: u64, share: Vec<u8>) -> OfferOutcome {
+        if !self.active.contains_key(&stream) {
+            return OfferOutcome::StaleTapeIgnored;
+        }
+        if self.pooled.contains_key(&stream) {
+            return OfferOutcome::DuplicateIgnored;
+        }
+        if share.len() != self.expected_len {
+            return OfferOutcome::LengthMismatchIgnored;
+        }
+        self.pooled.insert(stream, (base, share));
+        OfferOutcome::Accepted
+    }
+
+    /// Complete: the declared federation size matches the number of active
+    /// tapes AND every active tape contributed exactly once. A federation is
+    /// at least two members, so a count below that never completes.
+    pub fn complete(&self, members: usize) -> bool {
+        members >= 2
+            && self.active.len() == members
+            && self.active.keys().all(|s| self.pooled.contains_key(s))
+    }
+
+    /// Drain the pooled shares. XOR recombination is order-independent, so
+    /// the hash-map's iteration order is irrelevant to the result.
+    pub fn shares(&mut self) -> Vec<Vec<u8>> {
+        self.pooled.iter().map(|(_, (_, s))| s.clone()).collect()
+    }
 }
 
 /// Minimal arg lookup: `--key value` pairs.

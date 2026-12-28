@@ -34,8 +34,15 @@
 //!   erasure) and could hand-craft tags under them; but every current
 //!   member erases those epochs at the next open, so such messages die at
 //!   the receiver's `held` gate. Their last USABLE material is the boundary
-//!   epoch, reading history up to the boundary, nothing after; composing
-//!   new content is closed by the floor. Per-sender attribution narrows the
+//!   epoch, reading history up to the boundary, nothing after. The
+//!   composition floor closes the HONEST compose path, and it is a
+//!   sender-side gate only: a byzantine removed member holding the
+//!   boundary epoch's material can still hand-craft VALID wire messages
+//!   under it (their own slice, correct counters) and current members
+//!   accept them, because the receive path's gates are possession,
+//!   punctuality and the tag, none of which binds the composer's current
+//!   membership. The send-stop for a removed member is therefore bounded by
+//!   the epoch boundary, not eliminated. Per-sender attribution narrows the
 //!   window to the same epoch boundary; committee attestation excludes
 //!   post-removal statements outright (the committee simply does not attest
 //!   a non-member), that is DD-13's governance tier doing the work

@@ -89,6 +89,15 @@ fixes, and the rulings. Read §1 before touching the data path.
 17. **Verification record.** The workspace builds zero-warnings
     (`cargo build --workspace --all-targets`); current test totals live in
     the README and `docs/benchmarks.md`.
+18. **A commission mints its own stream id.** `KdcNode::commission_tape`
+    derives each tape's stream id from the node's own entropy (the head
+    stays the node's id), so two commissions to the same endpoint are two
+    distinct tapes. The former pair-derived identity re-issued the same id
+    on every re-commission, which wedged the persisted re-delivery check on
+    any second establishment for a pair and let a coordinator retry drive
+    fresh deliveries into the previous attempt's tape positions. Freshness
+    of identity is the delivery-layer counterpart of freshness of material;
+    determinism under a seeded source is preserved.
 
 ## 2. Build and verify
 
@@ -110,6 +119,114 @@ cargo bench --package t3s-benches --bench pad_throughput   # etc.
   path).
 
 ## 3. Findings (append-only)
+
+### The establishment and federation adversarial round (round 2, post-release)
+
+A second, deeper review ran against establishment, federation, group epochs
+and dispersal with the model-vs-code seam as its target: the symbolic models
+prove what the MODELED endpoint refuses, and this round drove the shipped
+binaries through the paths the models do not see (recovery, restart,
+re-commission, hostile frames). Claims are classified; the two HIGH findings
+are PROVEN with regression tests and fixed.
+
+- **E-1 (HIGH, PROVEN, fixed): the endpoint's share pool accepted
+  duplicates, and XOR recombination turns a duplicate into a cancellation.**
+  Every accepted delivery was pushed into a plain `Vec` and recombined as
+  `K = s1 ⊕ s2 ⊕ s3`; a replayed copy of one delivery XOR-cancelled that
+  share, and the pool's completion rule (`shares.len() >= member count`)
+  could not notice. With two of three KDCs corrupted plus one injected
+  replay of the honest KDC's delivery per endpoint, both endpoints
+  recombined to exactly the corrupted pair's shares' XOR: a session pad the
+  adversary knows, running under matching KSVs, no loud failure anywhere.
+  The replay-acceptance path (the restart recovery) is what made the
+  duplicate ACCEPTABLE; the symbolic model's "no replay of DELIVERY" query
+  does not transfer, because the modeled endpoint refuses what the shipped
+  endpoint accepts. Fixed with `SharePool` (`t3s-cli`): one contribution per
+  active tape keyed by the tape's stream id, duplicates and stale-tape
+  frames ignored, every share length-checked against the session pad, and
+  completion requiring exactly the declared member count with one
+  contribution from every active tape. Regression:
+  `crates/t3s-cli/tests/share_pool.rs` (the cancellation math is asserted
+  in the open, then the pool is shown to stop it).
+- **E-2 (HIGH, PROVEN, fixed): the restart recovery could never verify a
+  replayed delivery.** The replay branch read the delivery's tag pad at the
+  delivery-region-local offset of the PERSISTED envelope, but the persisted
+  bytes are the full commission envelope (affine key head, then the req
+  region, then the delivery region): the read landed in the key head, every
+  replayed delivery failed its tag, and the old code PANICKED on that
+  failure. A restart under the documented persistence mode crashed the
+  endpoint at the first replayed frame; the runbook's recovery promise never
+  held. Found by driving the real binaries through a kill-and-restart drill.
+  Fixed: the tag pad and body are read at the envelope offset
+  (`TAPE_KEY_BYTES + TAPE_REQ_REGION` added), the drill now re-derives the
+  identical session pad across a restart (matching KSVs, three accepted
+  replays).
+- **E-3 (MEDIUM, PROVEN, fixed): the same-stream-id re-commission class.**
+  A commission's stream id was derived from the (KDC, endpoint) pair, so
+  every re-commission re-issued the same identity: a second establishment
+  for a persisted pair was refused as a conflicting ceremony rewrite
+  (`write_tape_bytes`), a coordinator retry after a failed attempt drove
+  fresh deliveries into the previous attempt's tape positions and killed the
+  endpoints it was recovering, and a recorded delivery from a previous
+  commission was indistinguishable from the current commission's recovery
+  replay. Fixed at the root (decision 18: per-commission identities) plus
+  the pool's stale-tape rule; regression:
+  `crates/t3s-establish/tests/commission_identity.rs`.
+- **E-4 (MEDIUM, fixed): hostile frames crashed the endpoint.** The
+  establishment loop panicked on an unknown-tape delivery, on a replayed
+  delivery without a state dir, on a replayed delivery with a bad tag, and
+  on any failed unmask at the punctual position. Every one of these is
+  reachable by an on-path adversary on the demo link (the frames are
+  unMAC'd at the control-channel layer), so one frame meant one process
+  kill. All four paths now log and continue; the tape's true pointer is
+  persisted after any outcome so the reload stays aligned.
+- **E-5 (MEDIUM, documented, code-comment fix): the group channel's
+  removed-member send-stop is bounded by the epoch boundary, not
+  absolute.** The module doc claimed composing new content "is closed by
+  the floor"; the floor is a sender-side gate, so a byzantine removed
+  member holding the boundary epoch's material can still hand-craft VALID
+  wire messages under it (their own slice, correct counters), and current
+  members accept them until the next open erases the boundary epoch (the
+  receive gates are possession, punctuality and the tag, none binds the
+  composer's current membership). `channel.rs`'s doc now states the
+  residual precisely; the governance-grade mitigation stays the committee
+  attestation tier (DD-13).
+- **E-6 (LOW, fixed at the assembly layer): release-build shape guards.**
+  `recombine`'s length equality is a debug assertion only, and a release
+  zip truncation would silently XOR to the shortest share; the pool now
+  refuses any share that is not the session pad's length before
+  recombination, and the endpoint refuses an all-zero session pad (the
+  fully-cancelled shape) loudly instead of establishing under it.
+- **E-7 (LOW, honest negative): the ConsumeWatermark break attempts
+  failed.** The guard-order the bounded proofs pin holds against concrete
+  attempts: replay/skip/epoch-regression are refused with no state
+  movement, and the u64::MAX edge stays unreachable-by-construction. Two
+  caller-owned, fail-closed edges are recorded: the guard accepts a forward
+  epoch JUMP at the punctual sequence (the watermark's epoch component can
+  leap, locking out the real epoch's remaining slots until resync), and a
+  first record anchors the watermark wherever the caller starts it. Both
+  require a misbehaving CALLER, not a wire adversary; neither reuses a pad.
+- **E-8 (INFO, verified negatives):** share-size uniformity holds (every
+  honest delivery is exactly |K| masked bytes, no padding scheme, nothing
+  to leak); the recombination and unmask loops are constant-flow over
+  public-length data; the dispersal IDA codec is honestly labelled
+  availability-only, the ramp's grace-window equivocation is measured
+  against its closed form, and the re-sharing period tags make cross-period
+  mixing a loud rejection; the masked-repair construction's pad-cancellation
+  algebra checks out (every pairwise pad byte lands in exactly two pads).
+  The availability-vs-secrecy tension stays where the menu puts it: between
+  the privacy threshold (4 of 10) and the recovery threshold (8 of 10) a
+  partial leak exists BY DESIGN and is quantified, not claimed away.
+- **Model-transfer note (the round's frame):** the symbolic models assume
+  the endpoint refuses everything but the exactly-punctual delivery; the
+  implementation deliberately arms a recovery path that accepts more. That
+  delta is now a stated boundary: the recovery acceptance is safe only
+  under the pool's one-contribution-per-tape rule plus per-commission tape
+  identities, and the general fix for cross-establishment binding on
+  long-lived tapes remains the v1 delivery-tag binding of the establishment
+  identity (the same binding the wire-v1 proposal already carries for
+  `req_id`).
+
 
 ### t3s-core audit findings
 
