@@ -317,6 +317,18 @@ rule. **Status 2026-12-25: IN FLIGHT** (the independent adversarial
 Entries here are ACCEPTED risks or deferred design decisions, each with its
 source and its disposition. Nothing in this register is silently dropped.
 
+* **Candidate project (registered 2026-12-28): batch-coded IT-PIR
+  implementation.** The parameter-space study is done (model study, 2026-12-27):
+  at n = 10^6 objects, b = 10^3 batches of s = 10^3 symbols, one object-start
+  costs a server 20 us of scan (~45k object-starts/s per server before skew,
+  ~135k/s across the k = 3 fleet); static hot-packing saturates the hottest
+  batch at 10^5 queries/s (peak-batch utilization 4.1), cleared by spreading
+  hot objects at re-partition time with 10x hot replication (peak 0.001) at
+  ~2.4x storage. OQ-22's real closure is a genuine project: build and bench a
+  real batch-coded IT-PIR stack against that envelope; the C5 gate opens only
+  when a real implementation meets or beats it under measured query rates.
+  **Disposition: registered as a candidate project; owner: on the Captain's
+  slot grant; offered to Pranav as an optional follow-up at goal close.**
 * **R-11 (the systems review; LOW, ACCEPTED as inherent):** the resync
   exchange trusts the peer's MAC-valid claimed counters, one ResyncReq can
   burn the receiver's remaining pad forward and kill the link

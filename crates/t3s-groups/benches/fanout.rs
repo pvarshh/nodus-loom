@@ -132,6 +132,31 @@ fn report(name: &str, rows: &[(String, f64)]) {
 }
 
 #[test]
+fn bench_delivery_tree_topology_10k_100k() {
+    // OQ-26 extension (2026-12-28): the plan bookkeeping at the 10^4-10^5
+    // member scale, fanout 4-64, where the topology question actually lives.
+    let mut trees = Vec::new();
+    for n in [10_000u64, 100_000] {
+        for f in [4usize, 8, 16, 32, 64] {
+            let iters = if n >= 100_000 { 10 } else { 20 };
+            let us = best_of_us(iters, || {
+                let ms = members(n);
+                let tree = DeliveryTree::plan(&ms, f).expect("plan");
+                let edges = tree.edges();
+                std::hint::black_box(edges.len());
+                for (src, to) in &edges {
+                    let _ = tree.depth_of(*to);
+                    let _ = tree.mask_index(*to);
+                    std::hint::black_box(src);
+                }
+            });
+            trees.push((format!("delivery-tree-plan-{n}-fanout-{f}"), us));
+        }
+    }
+    report("delivery trees at scale (OQ-26 topology extension)", &trees);
+}
+
+#[test]
 fn bench_fanout_100_and_1000() {
     // Interactive-group ceiling check (16 §5): 100 and 1000 members.
     let mut delivery = Vec::new();
