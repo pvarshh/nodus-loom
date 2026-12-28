@@ -22,7 +22,8 @@ double-entry ledgers with a runtime conservation identity, the
 TLC-mirrored session guards, Yamamoto/direct ramp + IDA, and the
 GroupEpochs state machine with an exhaustive model-check mirror, plus
 two demos and a criterion bench suite. **266 `#[test]` functions in source,
-264 run** (the bench target's two tests are excluded from `cargo test
+268 run** (the timing harness's two detector
+unit tests run in each of the three harness binaries) (the bench target's two tests are excluded from `cargo test
 --workspace`); counted from source and verified
 in a clean private-target-dir run; shared-target-dir run counts are unreliable
 while other clones build concurrently: libtest binary names collide across
