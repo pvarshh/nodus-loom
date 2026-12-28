@@ -1,4 +1,4 @@
-//! Fuzz target: the establishment layer (t3s-establish) — the three span
+//! Fuzz target: the establishment layer (t3s-establish) - the three span
 //! state machines driven with adversarial message schedules at randomized
 //! depth (the DD-23 harness style: replay action sequences, assert the
 //! invariant set after every step), plus the wire message layer
@@ -8,18 +8,18 @@
 //! 1. Any successful establishment: both endpoints hold the same stream
 //!    id, epoch label, tier, and KSV (mutual FINISH is the in-library
 //!    check that the material agrees; these checks pin the metadata).
-//! 2. Prep (15 §5): one-time-open — the second open of a half is
+//! 2. Prep (15 §5): one-time-open - the second open of a half is
 //!    refused; a delivered label matches its carve; both halves of one
 //!    slot ride the same stream id; revoke burns every sealed half.
 //! 3. Wire REQ/BRIDGE: a freshly encoded message decodes byte-exactly,
 //!    verifies against the entry KDC exactly once (positional pad), and a
-//!    replayed or corrupted message is refused — clean errors, never a
+//!    replayed or corrupted message is refused - clean errors, never a
 //!    panic.
 //! 4. Wire DELIVERY: encode/decode round-trips byte-exactly; a corrupted
 //!    share is refused with BadDeliveryTag; pad parity holds through a
 //!    failed receive (the tag pad is consumed whether the verify passes
 //!    or fails); the endpoint ledger stays conservant.
-//! 5. Wire FINISH (RESE-28 F-2): the tag covers the epoch label — a
+//! 5. Wire FINISH (RESE-28 F-2): the tag covers the epoch label - a
 //!    rewritten epoch0 / stream id / msgs_per_epoch fails the check.
 //! 6. Supersession / exhaustion / threshold-edge schedules: clean errors,
 //!    never a panic.
@@ -453,7 +453,7 @@ impl Ctx {
                 .expect("finish check"),
             "a corrupted tag must fail the FINISH check"
         );
-        // D-8's identity half: each misbound context must fail — and every
+        // D-8's identity half: each misbound context must fail - and every
         // check (pass or fail) consumes its verifier's slice, so each gets
         // a fresh carve of the same bytes.
         let wrong_peer =
@@ -539,7 +539,7 @@ impl Ctx {
         if let Some(window) = &mut self.window {
             // revoke returns the burned-HALF count (each sealed half is
             // one revocation unit); sealed_count counts slots. They agree
-            // only on a fully-fresh window — count halves exactly.
+            // only on a fully-fresh window - count halves exactly.
             let halves: usize = (0..window.depth)
                 .map(|i| {
                     window.is_sealed(PrepSide::A, i) as usize

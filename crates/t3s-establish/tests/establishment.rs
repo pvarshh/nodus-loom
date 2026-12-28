@@ -72,14 +72,15 @@ fn short_tape_commission_is_a_clean_error() {
     }
     // The minimum commissionable tape (key + req region + one delivery
     // stride) succeeds.
-    span.commission(ep(1), 304).expect("the commissionable minimum succeeds");
+    span.commission(ep(1), 304)
+        .expect("the commissionable minimum succeeds");
 }
 
 /// Re-commission on exhaustion is the designed tape lifecycle (IMPL-NOTES
 /// row 184: 16 REQ slots per tape, then re-commission). The commission
 /// replaces the endpoint's tape vec (`FederatedSpan::commission` inserts
 /// fresh tapes), so the KDC's ACTIVE tape must be the newest commission
-/// too — the stale tape's key and pads no longer pair with anything, and
+/// too - the stale tape's key and pads no longer pair with anything, and
 /// the whole positional-MAC discipline rides newest-to-newest. (RESE-31
 /// fuzz finding: the KDC kept using the stale tape after a
 /// re-commission, so every later REQ/delivery failed while both sides
@@ -102,7 +103,8 @@ fn recommissioned_endpoint_stays_in_lockstep() {
             caps: t3s_establish::wire::ReqCaps(t3s_establish::wire::ReqCaps::PREP),
             epoch_count: 0,
         };
-        msg.encode(&mut tapes[0]).expect("sign under the fresh tape")
+        msg.encode(&mut tapes[0])
+            .expect("sign under the fresh tape")
     };
     let verified = t3s_establish::wire::ReqMessage::decode_verify(&wire, &mut span.kcds[0])
         .expect("the KDC verifies against its fresh tape copy");
@@ -111,18 +113,28 @@ fn recommissioned_endpoint_stays_in_lockstep() {
     // And a delivery round-trip unmasks correctly across the
     // re-commission boundary.
     let payload: Vec<u8> = (0..64).map(|i| (i as u8) * 3 + 11).collect();
-    let share = span.kcds[0].deliver_share(ep(1), &payload).expect("deliver");
+    let share = span.kcds[0]
+        .deliver_share(ep(1), &payload)
+        .expect("deliver");
     let unmasked = {
         let tapes = span.endpoint_tapes.get_mut(&ep(1)).expect("endpoint tapes");
         endpoint_receive_share(&mut tapes[0], &share).expect("receive")
     };
-    assert_eq!(unmasked, payload, "the re-commissioned tape unmasks in lockstep");
-    span.kcds[0].ack_delivery(ep(1), &share).expect("ack completes custody");
+    assert_eq!(
+        unmasked, payload,
+        "the re-commissioned tape unmasks in lockstep"
+    );
+    span.kcds[0]
+        .ack_delivery(ep(1), &share)
+        .expect("ack completes custody");
 
     // The stale first-commission tape is retired, not consulted: its
     // audit counters no longer move after the re-commission.
     let audit = span.kcds[0].tape_audit(ep(1)).expect("audit");
-    assert_eq!(audit.delivery_bytes_erased, (16 + share.masked.len()) as u64);
+    assert_eq!(
+        audit.delivery_bytes_erased,
+        (16 + share.masked.len()) as u64
+    );
 }
 
 // ---------------------------------------------------------------------------

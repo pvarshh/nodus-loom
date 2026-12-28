@@ -211,7 +211,7 @@ fn pad_to_tag(bytes: &[u8]) -> Tag {
 }
 
 /// The node's ACTIVE tape toward `endpoint`: the newest commission
-/// (re-commission on exhaustion is the designed flow — IMPL-NOTES row
+/// (re-commission on exhaustion is the designed flow - IMPL-NOTES row
 /// 184: 16 REQ slots per tape, then re-commission). An older tape stays
 /// in the list with its ledger for the audit trail, but it is retired:
 /// the endpoint's side replaced its copy at the same commission
@@ -220,7 +220,6 @@ fn pad_to_tag(bytes: &[u8]) -> Tag {
 /// diverge and every later exchange fails. Found by the RESE-31
 /// semantic fuzz gate (re-commissioned endpoint: the KDC kept using the
 /// stale tape's key and pads while the endpoint used the new ones).
-
 
 /// One federation member.
 pub struct KdcNode {
@@ -232,7 +231,7 @@ pub struct KdcNode {
 
 impl KdcNode {
     /// The node's ACTIVE tape toward `endpoint`: the newest commission
-    /// (re-commission on exhaustion is the designed flow — IMPL-NOTES row
+    /// (re-commission on exhaustion is the designed flow - IMPL-NOTES row
     /// 184: 16 REQ slots per tape, then re-commission). An older tape
     /// stays in the list with its ledger for the audit trail, but it is
     /// retired: the endpoint's side replaced its copy at the same
@@ -242,7 +241,10 @@ impl KdcNode {
     /// the RESE-31 semantic fuzz gate (re-commissioned endpoint: the
     /// KDC kept using the stale tape's key and pads while the endpoint
     /// used the new ones).
-    fn active_tape(&mut self, endpoint: EndpointTag) -> Result<&mut KdcTape, crate::span::SpanError> {
+    fn active_tape(
+        &mut self,
+        endpoint: EndpointTag,
+    ) -> Result<&mut KdcTape, crate::span::SpanError> {
         let id = self.id;
         self.tapes
             .iter_mut()
@@ -389,14 +391,30 @@ impl KdcNode {
         );
         let seq = tape.next_seq;
         tape.next_seq += 1;
-        tape.ledger.dispatch(range, endpoint, seq, 0).map_err(crate::span::SpanError::Ledger)?;
-        Ok(MaskedShare { from: node_id, to: endpoint, stream: tape.stream, base, masked, tag })
+        tape.ledger
+            .dispatch(range, endpoint, seq, 0)
+            .map_err(crate::span::SpanError::Ledger)?;
+        Ok(MaskedShare {
+            from: node_id,
+            to: endpoint,
+            stream: tape.stream,
+            base,
+            masked,
+            tag,
+        })
     }
 
     /// The issuer-side ACK: custody of the delivery range moves.
-    pub fn ack_delivery(&mut self, endpoint: EndpointTag, share: &MaskedShare) -> Result<(), crate::span::SpanError> {
+    pub fn ack_delivery(
+        &mut self,
+        endpoint: EndpointTag,
+        share: &MaskedShare,
+    ) -> Result<(), crate::span::SpanError> {
         let tape = self.active_tape(endpoint)?;
-        let range = ByteRange::new(share.base - TAPE_REQ_TAG_BYTES as u64, TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64);
+        let range = ByteRange::new(
+            share.base - TAPE_REQ_TAG_BYTES as u64,
+            TAPE_REQ_TAG_BYTES as u64 + share.masked.len() as u64,
+        );
         let seq = tape.next_ack_seq;
         tape.next_ack_seq += 1;
         tape.ledger
@@ -463,7 +481,7 @@ impl KdcNode {
 
     fn bridge_with(&mut self, peer: KdcId) -> Result<&mut BridgeTape, crate::span::SpanError> {
         // Newest commission is the active bridge (re-commission on
-        // exhaustion — IMPL-NOTES row 184): an older bridge stays in the
+        // exhaustion - IMPL-NOTES row 184): an older bridge stays in the
         // list with its ledger, but the peer's installed copy is the
         // newest one, so the lockstep pairing is newest-to-newest.
         self.bridges

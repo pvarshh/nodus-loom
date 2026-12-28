@@ -1,4 +1,4 @@
-//! Fuzz target: pad-stream lifecycle — consume / erase / resync
+//! Fuzz target: pad-stream lifecycle - consume / erase / resync
 //! interleavings over one delivered pad, with the NO-REUSE invariant
 //! (F-04 ii; TLC `NoPadReuse`, `NoCarveOverlap`) asserted after every
 //! operation.
@@ -7,12 +7,12 @@
 //! stream erases its own storage as it carves, the reference survives) and
 //! drives one stream id through its whole lifecycle:
 //!
-//! * `take` / `xor_into` — the consume path (prefix walk,
+//! * `take` / `xor_into` - the consume path (prefix walk,
 //!   erase-after-consume);
-//! * `resync` — 15 §4's halt-and-resync: the stream is rebuilt from the
+//! * `resync` - 15 §4's halt-and-resync: the stream is rebuilt from the
 //!   aligned offset of the SAME delivered pad and the gap is burned
 //!   (assume-lost, never re-served);
-//! * `drop` / `new` — supersede/destroy and a fresh delivery (fresh stream
+//! * `drop` / `new` - supersede/destroy and a fresh delivery (fresh stream
 //!   id, fresh no-reuse epoch).
 //!
 //! Oracles after every op:
@@ -191,7 +191,7 @@ fuzz_target!(|data: &[u8]| {
                 match s.xor_into(&mut data) {
                     Some(()) => {
                         // The stream XORed the delivered pad in; un-XORing
-                        // the REFERENCE copy must restore the pattern —
+                        // the REFERENCE copy must restore the pattern -
                         // otherwise the pad served is not the original
                         // material (a repeat, shift, or substitution).
                         for (d, o) in data.iter_mut().zip(st.orig[g as usize..(g as usize) + len].iter()) {
@@ -235,7 +235,7 @@ fuzz_target!(|data: &[u8]| {
                     *s = PadStream::new(current_id(st.generation, 0xE1), rebuild.into_boxed_slice());
                     assert_eq!(s.next_offset(), 0, "rebuilt stream starts at the aligned offset");
                 } else {
-                    // Rewind: AlreadyInSync — no state change at all.
+                    // Rewind: AlreadyInSync - no state change at all.
                 }
             }
             4 => {

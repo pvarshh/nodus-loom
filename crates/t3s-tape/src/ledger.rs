@@ -228,7 +228,7 @@ pub enum DestructionError {
     /// A destruction chain refuses to certify an overlapping range: each
     /// burned byte closes exactly once (the ledger's `AlreadyDestroyed`
     /// guard, mirrored at the chain so the chain's own documented
-    /// invariant — the certified ranges are pairwise disjoint — holds by
+    /// invariant - the certified ranges are pairwise disjoint - holds by
     /// construction and `verify_chain` can never be broken by the public
     /// API). Found by the RESE-31 semantic fuzz gate.
     RangeAlreadyCertified(ByteRange),

@@ -1,4 +1,4 @@
-//! Fuzz target: the SEMANTIC ledger layer (t3s-tape) — arbitrary T3SL
+//! Fuzz target: the SEMANTIC ledger layer (t3s-tape) - arbitrary T3SL
 //! operation sequences (apply, replay, resync, supersede in random orders)
 //! driven through BOTH ledgers' public operations, with the runtime
 //! invariants asserted between every step:
@@ -6,7 +6,7 @@
 //! 1. Conservation (F-05): `check_conservation()` holds on both ledgers
 //!    after every step, and neither ledger ever poisons (a runtime
 //!    conservation failure reachable through the public API is a bug by
-//!    definition — the ledger validates everything before mutating).
+//!    definition - the ledger validates everything before mutating).
 //! 2. No-double-custody: every range set (issued/acked/outstanding/
 //!    written_off/destroyed/received/consumed) stays internally disjoint,
 //!    acked ∩ outstanding = ∅ on the issuer, received ∩ consumed = ∅ on
@@ -15,7 +15,7 @@
 //!    refused record leaves it exactly where it was.
 //! 4. Fork-freedom: replaying the log the ledger itself recorded
 //!    reconstructs the exact live counters (checked explicitly and every
-//!    32nd op — replay is a pure function of the append-only log, so any
+//!    32nd op - replay is a pure function of the append-only log, so any
 //!    divergence persists to the end).
 //! 5. Compromise enumeration: the sum of consumption-record lengths equals
 //!    `counters.consumed` (09 §1.1's countable-compromise accounting).
@@ -24,7 +24,7 @@
 //! Input: op program, 9 bytes per op: `[op u8][a u16][b u16][c u16][d u16]`
 //! (LE). Ranges are structure-aware: an "address book" of bases the ledgers
 //! have already seen (plus fixed hostile anchors) lets the fuzzer re-target
-//! previously issued ranges — the double-custody shapes — instead of
+//! previously issued ranges - the double-custody shapes - instead of
 //! sampling sparse u64 space, and pointer-aimed canonical ranges build deep
 //! valid state. Refused operations are expected (hostile schedules hit the
 //! guards by design); what may never happen is state moving without its
@@ -100,7 +100,7 @@ impl Ctx {
         ByteRange::new(base, len)
     }
 
-    /// A range starting exactly at the ledgers' pointers — the canonical
+    /// A range starting exactly at the ledgers' pointers - the canonical
     /// deep-state builder (issue at the issuer's high-water mark, receive
     /// at the holder's expected offset).
     fn pointer_range(&self, b: u16) -> ByteRange {
@@ -139,7 +139,7 @@ impl Ctx {
     }
 
     /// One full double-entry round: issue → dispatch → receive → ack (→
-    /// consume). Each step is attempted even if the previous failed —
+    /// consume). Each step is attempted even if the previous failed -
     /// partial mirrors are the interesting accounting states.
     fn roundtrip(&mut self, r: ByteRange, ep: usize, canon: bool) {
         let seq = if canon { self.ep_seq[ep] } else { (r.base & 0xff) as u64 + 1 };
@@ -253,7 +253,7 @@ impl Ctx {
                 self.roundtrip(r, ep, c % 2 == 0);
             }
             19 => {
-                // Consume exactly at the pointer — the frame-send shape.
+                // Consume exactly at the pointer - the frame-send shape.
                 let r = self.pointer_range(b);
                 let _ = self.holder.consume(r);
                 self.note(r);

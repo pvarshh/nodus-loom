@@ -555,8 +555,15 @@ fn cert_chain_is_tamper_evident() {
         chain.append(ByteRange::new(16, 48), WitnessId([7; 8]), WitnessId([8; 8])),
         Err(t3s_tape::DestructionError::RangeAlreadyCertified(_))
     ));
-    assert_eq!(chain.len(), 3, "a refused append leaves no certificate behind");
-    assert!(chain.verify_chain(), "the chain still verifies after refused appends");
+    assert_eq!(
+        chain.len(),
+        3,
+        "a refused append leaves no certificate behind"
+    );
+    assert!(
+        chain.verify_chain(),
+        "the chain still verifies after refused appends"
+    );
 
     // Tamper 1: a spliced-in re-sealed certificate (different range) breaks
     // the link walk, its predecessor's tag is not what its MAC covers.
@@ -596,11 +603,11 @@ fn cert_chain_is_tamper_evident() {
 
 /// The chain's pairwise-disjoint-ranges invariant is enforced at the
 /// entry point: `append` refuses an overlapping certification (each
-/// burned byte closes exactly once — the ledger's `AlreadyDestroyed`
+/// burned byte closes exactly once - the ledger's `AlreadyDestroyed`
 /// guard, mirrored at the chain), so `verify_chain` can never be broken
 /// through the public API. Found by the RESE-31 semantic fuzz gate:
 /// `CertChain::append` accepted overlapping ranges, and a chain built
-/// through it then failed `verify_chain` permanently — the audit
+/// through it then failed `verify_chain` permanently - the audit
 /// chain's tamper-evidence destroyed without any tampering.
 #[test]
 fn cert_chain_refuses_overlapping_certification() {
@@ -612,12 +619,19 @@ fn cert_chain_refuses_overlapping_certification() {
         PadStream::new(stream(), audit_pad_bytes.into_boxed_slice()),
         100,
     );
-    chain.append(ByteRange::new(0, 16), WitnessId([1; 8]), WitnessId([2; 8])).expect("cert 0");
+    chain
+        .append(ByteRange::new(0, 16), WitnessId([1; 8]), WitnessId([2; 8]))
+        .expect("cert 0");
     assert!(chain.verify_chain(), "one cert verifies");
 
-    // Exact repeat, subset, overlap extending above, tail overlap — the
+    // Exact repeat, subset, overlap extending above, tail overlap - the
     // double-certification shapes the fuzzer explores.
-    for hostile in [ByteRange::new(0, 16), ByteRange::new(0, 1), ByteRange::new(8, 32), ByteRange::new(15, 1)] {
+    for hostile in [
+        ByteRange::new(0, 16),
+        ByteRange::new(0, 1),
+        ByteRange::new(8, 32),
+        ByteRange::new(15, 1),
+    ] {
         assert!(
             matches!(
                 chain.append(hostile, WitnessId([7; 8]), WitnessId([8; 8])),
@@ -627,12 +641,24 @@ fn cert_chain_refuses_overlapping_certification() {
             hostile
         );
     }
-    assert_eq!(chain.len(), 1, "a refused append leaves no certificate behind");
-    assert!(chain.verify_chain(), "the chain still verifies after refused appends");
+    assert_eq!(
+        chain.len(),
+        1,
+        "a refused append leaves no certificate behind"
+    );
+    assert!(
+        chain.verify_chain(),
+        "the chain still verifies after refused appends"
+    );
 
     // A disjoint range still appends and the chain still verifies.
-    chain.append(ByteRange::new(16, 16), WitnessId([7; 8]), WitnessId([8; 8])).expect("cert 1");
-    assert!(chain.verify_chain(), "disjoint appends keep the chain verifiable");
+    chain
+        .append(ByteRange::new(16, 16), WitnessId([7; 8]), WitnessId([8; 8]))
+        .expect("cert 1");
+    assert!(
+        chain.verify_chain(),
+        "disjoint appends keep the chain verifiable"
+    );
 }
 
 /// Verify the same link semantics `CertChain::verify_chain` enforces, over a
