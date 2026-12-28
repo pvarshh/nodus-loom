@@ -25,7 +25,7 @@ sharing. Nothing computational, by construction.
 > (declarative crawler guidance; the binding instrument is the LICENSE).
 
 [![CI](https://img.shields.io/github/check-runs/pvarshh/nodus-loom/main?style=flat-square&label=CI&color=111111)](https://github.com/pvarshh/nodus-loom/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-262%20passing-111111?style=flat-square)](docs/benchmarks.md)
+[![tests](https://img.shields.io/badge/tests-264%20passing-111111?style=flat-square)](docs/benchmarks.md)
 [![license](https://img.shields.io/badge/license-Apache--2.0%20%2B%20AI%20rider-111111?style=flat-square)](LICENSE)
 [![no AI use or training](https://img.shields.io/badge/AI%20use%20%26%20training-prohibited-111111?style=flat-square)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-111111?style=flat-square)](.github/workflows/ci.yml)
@@ -113,7 +113,7 @@ measured comparison against the deployed TLS baseline.
   conservation identity after **every** mutation and poison on violation;
   destruction certificates chain custody; the supersession lifecycle burns
   rather than spends. Supply cost stated: **1:1 pad-to-payload**.
-- **Verified layer by layer, and each layer names what it does not verify.** 262 tests green;
+- **Verified layer by layer, and each layer names what it does not verify.** 264 tests green;
   Lean-proved WC-MAC bounds; **six TLC-verified machines** (worst case
   **1.22 M states**); ProVerif Dolev-Yao models **all-true** plus two
   expected-violation diagnostics; a **1.07 B-execution** fuzz leg on the
@@ -125,7 +125,7 @@ measured comparison against the deployed TLS baseline.
 git clone https://github.com/pvarshh/nodus-loom
 cd nodus-loom
 cargo build --workspace
-cargo test --workspace            # 262 tests, all crates
+cargo test --workspace            # 264 tests, all crates
 
 cargo bench -p t3s-benches --bench pad_throughput   # + mac_rate, handshake,
                                                     #   dispersal, groups, compare_e2e, mls_fanout
@@ -254,7 +254,7 @@ path.
 
 | Layer | Artifact | Status |
 |---|---|---|
-| Unit, property, and invariant tests | `cargo test --workspace` (CI runs it on macOS + Linux) | **262/262** |
+| Unit, property, and invariant tests | `cargo test --workspace` (CI runs it on macOS + Linux) | **264/264** |
 | WC-MAC bounds (forgery ≤ 2⁻¹²⁸, one-time) | Lean, `proofs/it-primitives` (companion research corpus, not yet published; available from the maintainer); pinned by regression tests in `crates/t3s-core` | proved |
 | State machines: guards, epochs, resync | TLA+, `proofs/tla-protocol` (companion research corpus): 6 machines, incl. `PadTapeRatchet` TLC-verified at 1.22 M states and `ResyncConverges` liveness; the invariants are mirrored by exhaustive model-check tests in this repo | verified |
 | Message-level adversary (Dolev-Yao) | ProVerif 2.05, [docs/symbolic](docs/symbolic): 5 models (ring, federated split delivery, resync, 1/3 + 2/3 corruption), **all queries true**, plus 2 expected-violation diagnostics confirmed | run |
@@ -312,7 +312,7 @@ the authenticated path is the FINISH exchange.
 - **What we left out.** No KDF, no bignum arithmetic, no ASN.1/X.509 parser,
   no signatures, no key-agreement code. Deleted by design, not pending. If
   your threat model needs them, this is not your transport.
-- **Maturity.** A tested reference implementation: 262 tests; the math and
+- **Maturity.** A tested reference implementation: 264 tests; the math and
   models formally verified outside the repo; one fuzz campaign; no external
   audit yet; no deployment tooling. Read
   [docs/deployment-readiness.md](docs/deployment-readiness.md) before
