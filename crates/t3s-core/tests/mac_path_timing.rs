@@ -18,7 +18,7 @@ use t3s_core::field::FieldElem;
 use t3s_core::mac::{message_blocks, AffineKey, Direction, PolyMac, SessionMac, Tag};
 use t3s_core::pad::{PadStream, StreamId};
 
-use dudect::{dudect_median, Xs, T_FLAT};
+use dudect::{dudect_median_of_medians, Xs, T_FLAT};
 
 const N_BLOCKS: usize = 4;
 
@@ -64,7 +64,8 @@ fn session_mac_sign_is_content_flat() {
     // The timed op is the FULL sign path: Horner fold at the secret key,
     // one-time pad carve, tag XOR, and (post-fix) caller-side erasure.
     // Each sample gets its own SessionMac (untimed setup).
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         2000,
         0.70,
@@ -90,7 +91,8 @@ fn session_mac_verify_is_content_flat() {
     // an identical clone of the pad stream), so only the CONTENT of the
     // fold differs. The timed op includes the pad carve, the fold, ct_eq,
     // and the burn-the-slice bookkeeping on the accept path.
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         2000,
         0.70,
@@ -123,7 +125,8 @@ fn session_mac_verify_is_content_flat() {
 fn poly_mac_sign_is_content_flat() {
     // Pure compute path (no pad consumption): Horner at the secret key,
     // pad XOR, encode. The deployed multi-block workhorse.
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         2000,
         0.70,
@@ -151,7 +154,8 @@ fn message_blocks_encoding_is_length_only_flat() {
     // The block builder must be flat in CONTENT at a fixed payload length
     // (it reads every byte; the length block is public).
     let payload_fixed: Vec<u8> = vec![0xa5; 64];
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         2000,
         0.70,

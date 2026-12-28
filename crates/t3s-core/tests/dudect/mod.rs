@@ -14,9 +14,19 @@
 //! and random classes even on branch-free code. A single large-n round
 //! amplifies that sub-1 % shift past the threshold; the null assertion
 //! therefore takes the MEDIAN |t| of several small independent rounds
-//! (fresh seed each). Keep new flat assertions on `dudect_median`, and keep
+//! (fresh seed each). Keep new flat assertions on `dudect_median_of_medians`,
+//! and keep
 //! class pairs value-structure-matched (see the ct_eq test in
 //! `access_flatness.rs` for the exact construction).
+//!
+//! Hardening (2026-12-28): after three scheduling-noise flakes of the flat
+//! canaries (one ubuntu CI release run, two loaded local build windows)
+//! against an always-green quiet record, the flat assertions combine five
+//! independent median-of-5 estimates by the median of medians
+//! ([`dudect_median_of_medians`]), and the CI and acceptance drivers run each
+//! canary binary once discarded before the measured run (cold-start warmup).
+//! Threshold, per-assertion n calibration, and the power checks are
+//! unchanged; the hardening buys flake resistance, never tolerance.
 //!
 //! Reuse from a sibling crate's integration tests:
 //! ```text
@@ -134,11 +144,20 @@ where
     welch_t(&cropped[0], &cropped[1])
 }
 
-/// `rounds` INDEPENDENT dudect comparisons (fresh rng seed per round); the
-/// return is the median |t|. See the calibration note in the module header:
-/// the dudect discipline for a null assertion is many SMALL rounds with
-/// fresh randomization, combined by the median.
-pub fn dudect_median<P, S, R>(
+/// The audited hardening for the flat canaries: `outer` independent
+/// median-of-`rounds` estimates, combined by the median of the outer
+/// medians. A transient scheduling spike (a loaded build window, a cold
+/// target dir) can push a minority of the outer medians past the threshold;
+/// the median of medians absorbs that without touching [`T_FLAT`], so the
+/// detection semantics stay uniform across platforms. A real gross leak
+/// trips every round at any nesting (and the power check keeps the harness
+/// honest), so this buys flake resistance and nothing else.
+///
+/// Seeds are distinct for every (outer, round) pair: the pair index is
+/// packed into disjoint bit fields under the base XOR, so no two rounds
+/// across the whole estimate ever share a stream.
+pub fn dudect_median_of_medians<P, S, R>(
+    outer: usize,
     rounds: usize,
     n: usize,
     keep_pct: f64,
@@ -150,22 +169,28 @@ where
     S: FnMut(&mut Xs, usize) -> P,
     R: FnMut(&mut P),
 {
-    let mut ts: Vec<f64> = Vec::with_capacity(rounds);
-    for r in 0..rounds {
-        ts.push(dudect_round(
-            n,
-            keep_pct,
-            batch,
-            0xd00d_cafe_0001 ^ (r as u64).wrapping_mul(0x9e37_79b9_7f4a_7c15),
-            &mut *setup,
-            &mut *run,
-        ));
+    let mut medians: Vec<f64> = Vec::with_capacity(outer);
+    for o in 0..outer {
+        let mut ts: Vec<f64> = Vec::with_capacity(rounds);
+        for r in 0..rounds {
+            let seed = 0xd00d_cafe_0001 ^ (((o as u64) << 40) | r as u64);
+            ts.push(dudect_round(
+                n,
+                keep_pct,
+                batch,
+                seed,
+                &mut *setup,
+                &mut *run,
+            ));
+        }
+        for t in ts.iter_mut() {
+            *t = t.abs();
+        }
+        ts.sort_by(|a, b| a.partial_cmp(b).unwrap());
+        medians.push(ts[rounds / 2]);
     }
-    for t in ts.iter_mut() {
-        *t = t.abs();
-    }
-    ts.sort_by(|a, b| a.partial_cmp(b).unwrap());
-    ts[rounds / 2]
+    medians.sort_by(|a, b| a.partial_cmp(b).unwrap());
+    medians[outer / 2]
 }
 
 /// The flat-assertion threshold. Deliberately generous relative to dudect's

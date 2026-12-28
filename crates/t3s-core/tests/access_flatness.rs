@@ -18,8 +18,9 @@
 //! Calibration record (integration, 2026-12-24): on this device the flat
 //! assertions flaked 4 runs in 6 with one-round n=9000, Apple Silicon
 //! shows a persistent ≤0.8 % value-dependent operand shift (see the
-//! `dudect_median` note). The flat assertions now take the median |t| of
-//! five independent n=2000 rounds (fresh seed each); the null-pair and
+//! dudect module note). The flat assertions take the median |t| of
+//! independent fresh-seeded rounds, now nested as the median of five
+//! median-of-5 estimates (see the 2026-12-28 addendum); the null-pair and
 //! power checks keep the single large round. Same threshold, same
 //! detection target; the power check confirms the teeth.
 //!
@@ -29,6 +30,17 @@
 //! content) and a COLD machine (fresh target dir, post-rebuild) pushed its
 //! n=2000 median past the threshold once (t=13.9); at n=500 the same shift
 //! lands ~7. All other assertions keep n=2000.
+//!
+//! Calibration addendum (2026-12-28): the flat canaries flaked three times
+//! under hostile scheduling, always green on quiet reruns: once in the
+//! ubuntu CI release job (field_mul_is_access_flat_fixed_zero_vs_random,
+//! t=12.58, the fresh-target cold condition above) and twice in loaded
+//! local build windows. The granted hardening lands: the CI and acceptance
+//! drivers run each canary binary once discarded before the measured run
+//! (cold-start warmup), and every flat assertion takes the median of five
+//! independent median-of-5 estimates (`dudect_median_of_medians(5, 5, ...)`).
+//! T_FLAT stays 10, the per-assertion n calibration stays, and the power
+//! and null-pair checks keep their single large rounds.
 
 use std::hint::black_box;
 
@@ -39,7 +51,7 @@ use t3s_core::field8::Gf8;
 use t3s_core::mac::ct_eq;
 use t3s_core::pad::{PadStream, StreamId};
 
-use dudect::{dudect_median, dudect_round, Xs, T_FLAT};
+use dudect::{dudect_median_of_medians, dudect_round, Xs, T_FLAT};
 
 /// A deliberately timing-variable reference: the loop count is popcount(a)
 /// a content-dependent branch/exit count, exactly the shape DD-22 forbids.
@@ -56,7 +68,8 @@ fn leaky_mul(a: u128, b: u128) -> u128 {
 #[test]
 fn field_mul_is_access_flat_fixed_zero_vs_random() {
     let fixed_a: u128 = 0x0123_4567_89ab_cdef_0123_4567_89ab_cdef;
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         2000,
         0.70,
@@ -83,7 +96,8 @@ fn field_mul_is_access_flat_fixed_zero_vs_random() {
 fn field_mul_is_access_flat_fixed_middle_vs_random() {
     let fixed_a: u128 = 0xdead_beef_cafe_f00d_1234_5678_9abc_def0;
     let fixed_b: u128 = 0xaaaa_aaaa_aaaa_aaaa_5555_5555_5555_5555;
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         2000,
         0.70,
@@ -110,7 +124,8 @@ fn field_mul_is_access_flat_fixed_middle_vs_random() {
 
 #[test]
 fn gf8_mul_is_access_flat_zero_vs_random() {
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         2000,
         0.70,
@@ -169,7 +184,8 @@ fn ct_eq_is_access_flat_first_differ_position() {
     // (Whether the buffers are equal at all is not a secret here: the MAC
     // verdict is wire-visible.)
     let fixed: [u8; 16] = [0x42; 16];
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         2000,
         0.70,
@@ -210,7 +226,8 @@ fn pad_xor_is_content_flat() {
         .map(|i| (i as u8).wrapping_mul(31).wrapping_add(17))
         .collect();
     let id = StreamId([7; 16]);
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         500,
         0.70,

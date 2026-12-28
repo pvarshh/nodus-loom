@@ -15,7 +15,7 @@ mod dudect;
 
 use t3s_establish::split::threshold_recombine;
 
-use dudect::{dudect_median, Xs, T_FLAT};
+use dudect::{dudect_median_of_medians, Xs, T_FLAT};
 
 const K_LEN: usize = 128;
 const T: usize = 2;
@@ -45,7 +45,8 @@ fn threshold_recombine_is_share_value_flat() {
     // control flow here is a function of public counts and lengths; the
     // secret bytes ride only XOR/mul. This test holds the construction to
     // that claim statistically.
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         2000,
         0.70,
@@ -68,7 +69,8 @@ fn threshold_recombine_is_share_value_flat() {
 #[test]
 fn xor_recombine_is_share_value_flat() {
     // The XorAll style: pure XOR over full-size shares.
-    let t = dudect_median(
+    let t = dudect_median_of_medians(
+        5,
         5,
         2000,
         0.70,
