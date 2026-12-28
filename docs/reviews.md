@@ -76,3 +76,67 @@ research corpus. Every fix above is in this repository with its regression
 test; the claim ledger in
 [docs/deployment-readiness.md](deployment-readiness.md) tracks what each
 review covered and what remains institutional (see that document's §9).
+
+## Round 2: the independent re-audit (six lanes, consolidated)
+
+A second adversarial round ran six independent lanes against the public
+tree after the performance waves: a crypto-construction lane, a
+transport/framing lane, an establishment/federation lane, a supply-chain
+lane, a public-surface lane, and a measurement-verification lane that
+re-derived the benchmark numbers from a fresh clone. Consolidated verdict:
+**every t3s cell reproduced; every load-bearing construction held; the
+failures the round found were a false baseline-comparator row set, two
+proven endpoint recovery attacks, four state-ordering bugs in the
+transport session machinery, and supply/wording drift.** All are fixed,
+ruled, or routed with an owner.
+
+What the round fixed, by family:
+
+- **Baseline comparator (HIGH, the round's headline defect):** the OpenSSL
+  comparator cells failed four-run reproduction; the chain of causes was
+  traced to a stale comparator binary (a non-pipelined record-path
+  configuration), the comparator was rebuilt inside the measurement
+  window, and every verdict sentence that relied on the false cells was
+  corrected. The "not faster than TLS" honesty line stands.
+- **Endpoint recovery attacks (2 HIGH, PROVEN, fixed):** the endpoint
+  share pool accepted a replayed delivery copy that XOR-cancels an honest
+  KDC's share (the ProVerif secrecy premise was assumed, not enforced at
+  the shipped endpoint), and restart recovery read the replayed delivery's
+  tag pad from the wrong envelope region, so the documented recovery never
+  worked. Both fixed with attack-math regression tests; the share pool
+  now enforces one contribution per active tape with duplicate/stale
+  refusal, and the restart re-derives the identical session pad
+  (drill-proven).
+- **Transport state-ordering (5 MED, fixed):** the send path consumed the
+  message slot before the OTP seal (an unmaskable payload burned a slot
+  and forced a self-inflicted resync at end-of-pad); resync trusted ledger
+  claims with no internal consistency check (the tagpad side failed
+  loudly, the OTP side delivered garbage with valid tags); resync
+  application is now atomic behind feasibility pre-checks; wrong-stream
+  strikes hit the data arm at DoS-budget parity; reconnect survives
+  injected garbage resync frames. The family's lesson is recorded: a
+  trust boundary has two failure flavors and they are not symmetric (the
+  tagpad direction fails loudly, the OTP direction failed silently), so
+  every blast-radius claim is stated per direction.
+- **Constructions held (crypto lane):** the WC-MAC fold algebra stayed
+  exact against the Lean bound for every size, the pad lifecycle binary
+  re-audit is clean and extended to the new performance-wave code paths,
+  ledger conservation held everywhere attacked, and KDF discipline is
+  clean including the additive APIs. One LOW chunk-weight saturation bug
+  fixed with a failing-test proof.
+- **Supply chain (clean bill + policy):** 275 external crates swept with
+  zero yanked and zero version-affecting advisories, the runtime data
+  path still carries exactly one external dependency, and all fuzz
+  targets replay the committed corpus clean. Rulings landed: tagged-source
+  distribution (crates.io not a goal for v0.1), single-source NOTICE
+  propagation with a drift check, CI actions pinned by full commit SHA,
+  and the release-profile CI job widened to the full workspace.
+- **Public surfaces:** the measured numbers reconcile across README,
+  the claim ledger, and the bench reports after the comparator
+  correction; the stale span rows were re-measured on the merged tree
+  and every quoting surface refreshed.
+
+The round's two structural catches were both transfer failures: a
+model-level guarantee the shipped code did not enforce, and baseline
+numbers quoted across a comparator change. The standing claim-classification
+discipline caught both the moment they were re-derived independently.

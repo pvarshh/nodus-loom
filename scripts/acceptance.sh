@@ -25,8 +25,8 @@ if grep -q "test result: FAILED" /tmp/acceptance-test.log; then
   echo "FAIL: debug suite has failures (see /tmp/acceptance-test.log)"; exit 1
 fi
 
-echo "== test --release (arithmetic-bearing crates) =="
-cargo test --release --no-fail-fast -p t3s-core -p t3s-tape -p t3s-dispersal 2>&1 | tee /tmp/acceptance-release.log | grep -E "test result" | \
+echo "== test --release (full workspace) =="
+cargo test --release --workspace 2>&1 | tee /tmp/acceptance-release.log | grep -E "test result" | \
   awk -F'[.;]' '{gsub(/ /,"",$2); s+=$2; if ($3!=0) f+=$3} END {print "release passed:", s, "failed:", f+0}'
 if grep -q "test result: FAILED" /tmp/acceptance-release.log; then
   echo "FAIL: release suite has failures (see /tmp/acceptance-release.log)"; exit 1
