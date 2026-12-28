@@ -94,6 +94,10 @@ fuzz_target!(|data: &[u8]| {
     }
 
     // The oracle: a valid contiguous split must equal the sequential fold.
+    // Valid means the chunks tile [0, n) EXACTLY: starting at 0, each chunk
+    // starting where the last ended, every end within n, and the last end
+    // AT n. A split that stops short (cursor < n) leaves blocks uncovered
+    // and legitimately folds to a different value, that is not a defect.
     let mut valid = chunks[0].0 == 0;
     let mut cursor = 0usize;
     for &(s, e) in &chunks {
@@ -103,7 +107,7 @@ fuzz_target!(|data: &[u8]| {
         }
         cursor = e;
     }
-    valid = valid && cursor <= n;
+    valid = valid && cursor == n;
     let sequential = {
         let mac = PolyMac { k: key };
         mac.sign(&blocks, Tag([0u8; 16]))
