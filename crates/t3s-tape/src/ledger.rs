@@ -624,6 +624,21 @@ impl IssuerLedger {
         self.outstanding.0.clone()
     }
 
+    /// Every range this issuer ever dispatched, derived from the log of
+    /// record (a pure projection, no state of its own). This is what makes
+    /// the cross-ledger theft check live: the holder may only consume bytes
+    /// the issuer's ledger can show a dispatch for, regardless of how far
+    /// the ack or write-off bookkeeping has since moved.
+    pub fn dispatched_ranges(&self) -> Vec<ByteRange> {
+        self.events
+            .iter()
+            .filter_map(|ev| match &ev.kind {
+                EventKind::Dispatched { range, .. } => Some(*range),
+                _ => None,
+            })
+            .collect()
+    }
+
     /// True once a post-mutation conservation check failed: the ledger
     /// quarantined itself and refuses further mutations.
     pub fn is_poisoned(&self) -> bool {
@@ -1755,5 +1770,29 @@ mod review_systems_tests {
             wm.record_frame(&mut holder, ByteRange::new(16, 16), None, 0, 0),
             Err(ConservationError::ConsumptionBehindWatermark { .. })
         ));
+    }
+
+    /// adv2 round 2: the dispatch history is a pure projection of the log
+    /// of record, the surface the cross-ledger theft check reads. Acked and
+    /// written-off dispatches stay in the history (dispatch is recorded
+    /// before the delivery moves and is never un-recorded).
+    #[test]
+    fn dispatched_ranges_derive_from_the_log() {
+        let mut lg = IssuerLedger::new(StreamId([9; 16]));
+        assert!(lg.dispatched_ranges().is_empty());
+        lg.issue(ByteRange::new(0, 100)).expect("issue");
+        lg.dispatch(ByteRange::new(0, 32), EndpointTag([1; 8]), 1, 0)
+            .expect("dispatch");
+        lg.dispatch(ByteRange::new(32, 32), EndpointTag([1; 8]), 2, 0)
+            .expect("dispatch");
+        assert_eq!(
+            lg.dispatched_ranges(),
+            vec![ByteRange::new(0, 32), ByteRange::new(32, 32)]
+        );
+        lg.ack(ByteRange::new(0, 32), EndpointTag([1; 8]), 1)
+            .expect("ack");
+        lg.write_off(ByteRange::new(32, 32), WriteOffReason::LostInFlight)
+            .expect("write off");
+        assert_eq!(lg.dispatched_ranges().len(), 2);
     }
 }

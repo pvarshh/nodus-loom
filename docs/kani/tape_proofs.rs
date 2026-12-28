@@ -669,3 +669,65 @@ fn watermark_advance_is_punctual_and_exact() {
     }
     assert!(holder.counters.conservation_holds() && holder.check_conservation().is_ok());
 }
+
+// ---------------------------------------------------------------------------
+// The corrected cross-ledger theft check (reconcile), round-2 review wave
+// ---------------------------------------------------------------------------
+
+/// The corrected theft-check semantics, fully concrete (the shape the
+/// decomposition blesses: no symbolic ranges, set sizes <= 3). The check
+/// compares the holder's consumption against the ISSUER's dispatch history:
+/// consumption with no dispatch behind it fires the signal; the same
+/// consumption covered by a real dispatch (its ack lagging or not) stays
+/// clean. The ledger-local covers guard and this cross-ledger semantics are
+/// different layers: HolderLedger::apply refuses consumption without a
+/// covering receive, this harness pins what the reconciliation audit adds
+/// on top.
+#[kani::proof]
+#[kani::unwind(8)]
+fn reconcile_theft_check_semantics() {
+    // Theft arm: the holder's ledger shows a receive and a consumption the
+    // issuer's ledger has no dispatch for (mislabeled media, or a corrupt
+    // holder log). The double-entry audit's other lenses also see the gap
+    // here; the theft signal is the specific addition.
+    let issuer = IssuerLedger::new(StreamId([3u8; 16]));
+    let mut holder = HolderLedger::new(StreamId([3u8; 16]));
+    assert!(
+        holder
+            .receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1)
+            .is_ok(),
+        "the opening receive is punctual"
+    );
+    assert!(holder.consume(ByteRange::new(0, 8)).is_ok());
+    let rep = crate::reconcile::reconcile(&issuer, &holder);
+    assert!(
+        rep.discrepancies.iter().any(|d| matches!(
+            d,
+            crate::reconcile::Discrepancy::UnauthorizedConsumption { range }
+                if *range == ByteRange::new(0, 8)
+        )),
+        "the theft signal fires for consumption with no dispatch behind it"
+    );
+
+    // Honest arm: the same consumption covered by a real dispatch, the ack
+    // not yet processed. No theft signal (dispatch is recorded before the
+    // delivery moves, so the dispatch history covers the ack lag).
+    let mut issuer2 = IssuerLedger::new(StreamId([4u8; 16]));
+    assert!(issuer2.issue(ByteRange::new(0, 8)).is_ok());
+    assert!(issuer2
+        .dispatch(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1, 0)
+        .is_ok());
+    let mut holder2 = HolderLedger::new(StreamId([4u8; 16]));
+    assert!(holder2
+        .receive(ByteRange::new(0, 8), EndpointTag([0u8; 8]), 1)
+        .is_ok());
+    assert!(holder2.consume(ByteRange::new(0, 8)).is_ok());
+    let rep2 = crate::reconcile::reconcile(&issuer2, &holder2);
+    assert!(
+        !rep2.discrepancies.iter().any(|d| matches!(
+            d,
+            crate::reconcile::Discrepancy::UnauthorizedConsumption { .. }
+        )),
+        "a dispatched delivery covers consumption, ack lag or not"
+    );
+}

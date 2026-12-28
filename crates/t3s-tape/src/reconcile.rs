@@ -96,6 +96,22 @@ fn difference(a: &[ByteRange], b: &[ByteRange]) -> Vec<ByteRange> {
     out
 }
 
+/// Flag genuine overlaps in a RAW range list: sort a copy by base, then any
+/// successor starting strictly before its predecessor ends is an overlap
+/// (adjacency is not). Unlike the normalized view this sees duplicates and
+/// inclusions, which is the point: normalize would merge the evidence away.
+fn find_overlaps(ranges: &[ByteRange]) -> Vec<ByteRange> {
+    let mut sorted = ranges.to_vec();
+    sorted.sort_by_key(|r| (r.base, r.end()));
+    let mut out = Vec::new();
+    for w in sorted.windows(2) {
+        if w[1].base < w[0].end() {
+            out.push(w[0]);
+        }
+    }
+    out
+}
+
 /// Reconcile the two ledgers of one stream (09 §3's audit).
 ///
 /// The double-entry comparison is against the holder's EVER-received
@@ -103,15 +119,26 @@ fn difference(a: &[ByteRange], b: &[ByteRange]) -> Vec<ByteRange> {
 /// reserved set: the holder spending material is normal operation, not a
 /// discrepancy, what the audit must catch is an issuer delivery the
 /// holder's ledger denies (or vice versa), consumption without a covering
-/// delivery (theft), and overlaps (reuse).
+/// dispatch (theft), and overlaps (reuse).
+///
+/// Theft is checked CROSS-ledger against the issuer's dispatch history: the
+/// holder consuming bytes the issuer's ledger cannot show a dispatch for is
+/// the mislabeled-media or corrupt-holder-ledger case, whether or not the
+/// holder's own ledger covered the consumption with a receive (that
+/// ledger-local guard is HolderLedger::apply's ConsumeWithoutDelivery, and
+/// it cannot see a fabricated receive). Dispatch history rather than acked
+/// ranges is what keeps the check live without false positives: a delivery
+/// in flight (dispatched, its ack not yet processed) still covers
+/// consumption, because dispatch is recorded before the delivery moves.
 pub fn reconcile(issuer: &IssuerLedger, holder: &HolderLedger) -> Reconciliation {
     let mut d: Vec<Discrepancy> = Vec::new();
     let issuer_acked = normalize(issuer.acked_ranges());
+    let issuer_dispatched = normalize(issuer.dispatched_ranges());
     let mut ever = holder.received_ranges();
     ever.extend(holder.consumed_ranges());
     ever.extend(holder.destroyed_ranges());
-    let holder_ever_received = normalize(ever);
     let holder_consumed = normalize(holder.consumed_ranges());
+    let holder_ever_received = normalize(ever.clone());
 
     for r in difference(&issuer_acked, &holder_ever_received) {
         d.push(Discrepancy::IssuerAhead { range: r });
@@ -119,23 +146,20 @@ pub fn reconcile(issuer: &IssuerLedger, holder: &HolderLedger) -> Reconciliation
     for r in difference(&holder_ever_received, &issuer_acked) {
         d.push(Discrepancy::HolderAhead { range: r });
     }
-    for r in difference(&holder_consumed, &holder_ever_received) {
+    for r in difference(&holder_consumed, &issuer_dispatched) {
         d.push(Discrepancy::UnauthorizedConsumption { range: r });
     }
-    // Defense in depth: overlapping ranges must be structurally impossible
-    // (inserts refuse them); an audit that finds one means the ledger's own
-    // invariants are suspect.
-    for (where_, set) in [
-        ("issuer.acked", issuer_acked.as_slice()),
-        ("holder.ever-received", holder_ever_received.as_slice()),
+    // Defense in depth: the live sets are disjoint by construction (inserts
+    // refuse overlaps), so an overlap found here means the ledger's own
+    // invariants are suspect. Checked on the RAW ranges, BEFORE normalize
+    // merges them away: a normalized view structurally cannot see an
+    // overlap, a merged one is exactly the shape that hides it.
+    for (where_, raw) in [
+        ("issuer.acked", issuer.acked_ranges()),
+        ("holder.ever-received", ever),
     ] {
-        for w in set.windows(2) {
-            if w[0].end() > w[1].base {
-                d.push(Discrepancy::OverlapDetected {
-                    where_,
-                    range: w[0],
-                });
-            }
+        for r in find_overlaps(&raw) {
+            d.push(Discrepancy::OverlapDetected { where_, range: r });
         }
     }
     Reconciliation {
@@ -395,5 +419,65 @@ mod tests {
         .expect("write off");
         iss.destroy(ByteRange::new(0, 32), &cert).expect("destroy");
         assert!(iss.check_conservation().is_ok());
+    }
+
+    /// adv2 round 2: the theft check is LIVE against the issuer's dispatch
+    /// history. A holder ledger that consumed bytes the issuer never
+    /// dispatched is the mislabeled-media case: the signal fires even though
+    /// the holder's own ledger covered the consumption with a receive.
+    #[test]
+    fn theft_is_flagged_when_consumption_has_no_issuer_dispatch() {
+        let mut iss = IssuerLedger::new(stream());
+        let mut hold = HolderLedger::new(stream());
+        hold.receive(ByteRange::new(0, 32), endpoint(), 1)
+            .expect("receive");
+        hold.consume(ByteRange::new(0, 32)).expect("consume");
+        assert!(hold.check_conservation().is_ok());
+        let rep = reconcile(&iss, &hold);
+        assert!(
+            rep.discrepancies.iter().any(|d| matches!(
+                d,
+                Discrepancy::UnauthorizedConsumption { range }
+                    if *range == ByteRange::new(0, 32)
+            )),
+            "the theft signal must fire, got {:?}",
+            rep.discrepancies
+        );
+    }
+
+    /// The false-positive pin: consumption covered by a REAL dispatch is
+    /// not theft, even with the ack still unprocessed (dispatch is recorded
+    /// before the delivery moves, so dispatch history covers the lag).
+    #[test]
+    fn consumption_of_a_dispatched_delivery_is_not_theft_while_the_ack_lags() {
+        let mut iss = IssuerLedger::new(stream());
+        let mut hold = HolderLedger::new(stream());
+        iss.issue(ByteRange::new(0, 32)).expect("issue");
+        iss.dispatch(ByteRange::new(0, 32), endpoint(), 1, 0)
+            .expect("dispatch");
+        hold.receive(ByteRange::new(0, 32), endpoint(), 1)
+            .expect("receive");
+        hold.consume(ByteRange::new(0, 32)).expect("consume");
+        let rep = reconcile(&iss, &hold);
+        assert!(
+            !rep.discrepancies
+                .iter()
+                .any(|d| matches!(d, Discrepancy::UnauthorizedConsumption { .. })),
+            "a dispatched delivery covers consumption, got {:?}",
+            rep.discrepancies
+        );
+    }
+
+    /// adv2 round 2: the overlap defense sees the RAW sets. Detector unit
+    /// pin: a genuine inclusion is flagged, adjacency is not, input order
+    /// does not matter.
+    #[test]
+    fn find_overlaps_flags_real_overlap_not_adjacency() {
+        assert_eq!(
+            find_overlaps(&[ByteRange::new(0, 16), ByteRange::new(8, 16)]),
+            vec![ByteRange::new(0, 16)]
+        );
+        assert!(find_overlaps(&[ByteRange::new(0, 16), ByteRange::new(16, 16)]).is_empty());
+        assert!(find_overlaps(&[ByteRange::new(16, 16), ByteRange::new(0, 16)]).is_empty());
     }
 }
