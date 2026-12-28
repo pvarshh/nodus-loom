@@ -34,8 +34,8 @@
 //! 500/541 ns plateaus on Apple silicon; flip-rounds read t up to 19 on a
 //! swap-pressured mini). The flat assertions therefore return a
 //! [`FlatVerdict`]: a stable host yields `Flat` and asserts as always; a
-//! bimodal round-median distribution yields `HostStateUnstable`, a printed
-//! rerun-class inconclusive marker instead of a failure. A real leak on a
+//! round-median spread beyond the stable-host jitter floor yields
+//! `HostStateUnstable`, a printed
 //! stable host always separates and asserts; the power and null-pair checks
 //! keep their hard failures and prove the teeth.
 //!
@@ -169,8 +169,8 @@ pub enum FlatVerdict {
     /// |t| across the outer medians and speaks on its own.
     Flat(f64),
     /// The host flipped performance states mid-estimate: the per-round
-    /// class medians are bimodal (two timing plateaus with a relative step
-    /// larger than any stable-host jitter), so a minority of rounds carry a
+    /// class medians spread beyond the stable-host jitter floor (discrete
+    /// plateaus or a drift continuum), so some rounds carry a manufactured
     /// manufactured class gap of the plateau step's size. The estimate is
     /// confounded and rerun-class: rerun on a quiet machine, where a real
     /// leak always separates and comes back `Flat`. This verdict never
