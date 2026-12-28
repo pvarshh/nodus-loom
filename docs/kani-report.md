@@ -1,16 +1,16 @@
-# Kani bounded proofs - t3s core invariants (RESE-30 + RESE-41)
+# Kani bounded proofs - t3s core invariants
 
 Status: **FINAL for this wave** (both lanes merged onto the current main spine;
 this file is the authoritative record of the Kani gate).
 
 Two lanes produced these results:
 
-- **Gate lane** (`impl/kani`): the full first campaign on Pranav's MacBook Pro
-  (16 GB, device-local, shared LIVE with the fuzz campaign and sibling
-  threads), harnesses written from scratch against the fuzz-wave spine base.
-- **Extension lane** (`impl/kani-mini`): RESE-30's harnesses ported to the
-  current code shape and re-proven on the Factory Mac mini (M5 Pro, 15 cores,
-  24 GB, private target dir), plus new current-shape harnesses.
+- **Gate lane**: the full first campaign on the 16 GB device
+  (device-local, shared LIVE with the fuzz campaign and sibling threads),
+  harnesses written from scratch against the fuzz-wave state of main.
+- **Extension lane**: the first campaign's harnesses ported to the
+  current code shape and re-proven on the dedicated 24 GB campaign device
+  (15 cores, private target dir), plus new current-shape harnesses.
 
 Tool: Kani 0.69.0 (CBMC 6.11.0). Runner: `docs/kani/run-kani.sh`. Harness
 sources live in `docs/kani/` and are wired into the three crates by one-line
@@ -43,7 +43,7 @@ carve harnesses stub-free. PARTIAL: the holder consume/destroy split path.**
   and the issuer-side full-symbolic-domain proofs plus the full-domain
   range-geometry proof (both green).
 - The extension lane's queued harnesses (the four-block full-tuple FINISH
-  proofs per RESE-34 D-8, the two ConsumeWatermark harnesses, the k=3 ledger
+  proofs in the full-identity D-8 form, the two ConsumeWatermark harnesses, the k=3 ledger
   pair) are documented as **not-run-at-current-shape**: committed in
   `docs/kani/`, harness-ready against the current spine, awaiting a proof
   slot. The gate lane's FINISH rows remain PROVEN at the superseded
@@ -97,7 +97,7 @@ every nonempty in-window consume/destroy split at lens 1-8 on both arms and
 the empty-range out-of-window corner (l0). The named carriers above carry
 these in the meantime.
 
-## Results table - extension lane (9 proven, current shape, mini)
+## Results table - extension lane (9 proven, current shape, campaign device)
 
 | # | Harness | Crate/module | Unwind | Result |
 |---|---|---|---|---|
@@ -114,7 +114,7 @@ these in the meantime.
 **Not-run-at-current-shape (committed, queued):** the establish trio
 (`finish_encoding_is_injective_and_byte_exact` and
 `finish_sign_then_verify_roundtrips` in their current four-block full-tuple
-form per RESE-34 D-8, plus `finish_wire_roundtrip_and_strict_decode` on the
+form per the spec wave's D-8 shape, plus `finish_wire_roundtrip_and_strict_decode` on the
 strict 72 B wire form), the two `watermark_*` harnesses, and the k=3 ledger
 pair (`issuer_ledger_three_ops`, `holder_ledger_three_ops`). All compile
 against the current spine; they await a proof slot. The k=3 harnesses widen
@@ -129,7 +129,7 @@ honest domain restriction in the source.
    overflows u64 and never wraps below its base; `overlaps`/`intersect`/
    `covers` are panic-free with their documented semantics (the intersection,
    when it exists, is covered by both inputs and no larger than either).
-   **The fuzz bug class (RESE-26's u64 wrap) is proven absent**, no bounds.
+   **The parser campaign's u64-wrap bug class is proven absent**, no bounds.
 2. **Pad monotonicity + NO-REUSE (brief item 1)** - over ANY sequence of up
    to 3 carves with adversarial lengths into a 16-byte nondeterministic pad:
    the pointer never decreases, never exceeds the delivered bound, advances
@@ -203,8 +203,8 @@ free RAM).
   bug; the code is correct.**
 - **No real bugs found in the five proof targets.** Every failure trace
   across ~60 harness runs triaged to harness modeling or resource limits,
-  not the implementation. The saturation fixes (RESE-26) and the F-2 fix
-  (RESE-28) are now PROVEN, not just tested.
+  not the implementation. The saturation fixes and the F-2 fix
+  are now PROVEN, not just tested.
 - Observation (LOW, no action): `HolderLedger::resync_forward` does not go
   through `apply`/`finish_mutation`, so a poisoned or superseded ledger can
   still resync (it cannot break conservation - no counter is touched, and
@@ -241,7 +241,7 @@ free RAM).
 
 ## Environment and cost
 
-- Gate lane: MacBook Pro 16 GB, shared LIVE with the fuzz campaign (4
+- Gate lane: the 16 GB device, shared LIVE with the fuzz campaign (4
   workers, ~2.5 GB + 4 cores) and a sibling Kani thread through most of the
   run. The two-op holder harnesses OOM'ed only under that load (measured:
   the destroy arm needs 493K SSA steps / 5,050 VCCs - trivial when the
@@ -249,18 +249,18 @@ free RAM).
   The device went offline twice mid-run (macOS sleep); per-harness logs made
   every resume cheap (the harness-per-runner pattern is the lesson for
   future proof campaigns on this device).
-- Extension lane: Factory Mac mini (M5 Pro, 15 cores, 24 GB), private target
+- Extension lane: the dedicated 24 GB campaign device (15 cores), private target
   dir, per-harness `timeout` wall (600 s standard, 300 s for the
   class-confirming split arms) - macOS has no working per-process memory
   limit for this pipeline, so the timeout wall is the only guard. Two memory
-  incidents during the campaign (the mini hosts a ~15 GB inference server
+  incidents during the campaign (the device hosts a ~15 GB inference server
   and sibling campaigns; swap peaked at 59 GB once): both runaways were
   killed by targeted PID (no pattern kills), peers untouched. The overnight
   CLT update re-armed the Xcode license gate mid-campaign; fixed per-process
   by routing every compiler lookup at the ungated CommandLineTools
   (DEVELOPER_DIR + PATH + CC + SDKROOT).
 - Disk gates passed on both machines (install-time 15 GiB free on the
-  laptop; 215 Gi free on the mini). cargo-kani + bundled toolchain footprint
+  16 GB device; 215 Gi free on the campaign device). cargo-kani + bundled toolchain footprint
   ~1.5-2 GB. Cost: $0.00 (device-local compute throughout).
 
 ## Regression check on the merged spine

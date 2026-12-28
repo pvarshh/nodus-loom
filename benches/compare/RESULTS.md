@@ -12,7 +12,8 @@ file documents the `final-runs.log` session; raw log at
 - OpenSSL: `OpenSSL 4.1.1 1 Dec 2026` (homebrew `/opt/homebrew/opt/openssl@4`,
   darwin64-arm64, `clang -arch arm64 -O3`)
 - Rust: `cargo 1.99.0` / `rustc 1.99.0` (bench profile = release, opt-level 3),
-  repo commit `51963d6f` (main), shared `CARGO_TARGET_DIR=<shared-target-dir>`
+  repo commit: the publication main at measurement time (public history;
+  reproducible end-to-end via `benches/compare/run-all.sh`), private target dir
 - criterion 0.5 defaults: 100 samples, 3 s warm-up; criterion reports median CI
 
 ## Group-negotiation proofs (measured, not asserted)
@@ -186,11 +187,12 @@ t3s-groups' epoch-delivery-open).
    carried over from other sessions except where explicitly marked
    "(prior wave …)" for comparison context.
 
-## 7. Mini re-measure: the hardware-multiply MAC pass (impl/perf, 2026-12-27)
+## 7. Device re-measure: the hardware-multiply MAC pass (2026-12-27)
 
-Measured on the Mac mini (M5 Pro 15c/24GB, macOS, rustc/nightly aarch64,
-private target dir), branch impl/perf, base = publication main 0fd9cf4.
-NOT the spine laptop: absolute numbers are NOT comparable to sections 1-6
+Measured on the dedicated 24 GB campaign device (15 cores, macOS,
+rustc/nightly aarch64, private target dir), the perf branch, base = the
+publication main at measurement time. NOT the earlier 16 GB device:
+absolute numbers are NOT comparable to sections 1-6
 across devices; every delta below is same-machine before/after.
 
 **What changed (code, measured bit-identical):**
@@ -233,7 +235,7 @@ published laptop MAC rate and ABOVE the Go TLS 833 MiB/s bulk row.
 
 **End-to-end bulk echo (same windows, same command, all stacks sequential):**
 
-| row | t3s main (before, loaded window) | t3s impl/perf (quiet window) | Go TLS (same window) | OpenSSL 4.1.1 (same window) |
+| row | t3s main (before, loaded window) | t3s perf pass (quiet window) | Go TLS (same window) | OpenSSL 4.1.1 (same window) |
 |---|---|---|---|---|
 | 1500 B | 4.2 MB/s | 19-22 MB/s (3 passes) | 30.7 MiB/s | 26.5 MiB/s |
 | 64 KiB | 7.3-7.5 MB/s | 89-118 MB/s (3 passes, best 118) | 475 MiB/s | 340 MiB/s |
@@ -257,7 +259,7 @@ profiles; disassembly CT audit clean (no branches on data, no secret-indexed
 memory); fuzz: frame_decode 101.3M runs / session_records 5.9M runs /
 group_manifest 69.7M runs, zero crashes, 30+ min total.
 
-## 8. Stage 2: fold fan, pump windows, and the framing revert (impl/perf2, 2026-12-27)
+## 8. Stage 2: fold fan, pump windows, and the framing revert (2026-12-27)
 
 Stage 2 attacks the record-pipeline residual stage 7 named. What landed
 (additive only; no wire, math, or CT-behavior changes):

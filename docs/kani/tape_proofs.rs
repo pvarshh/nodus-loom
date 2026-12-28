@@ -306,7 +306,7 @@ fn holder_ledger_two_ops_resync() {
 /// Proof 2d: a CONCRETE punctual receive, then a hostile CONSUME - the F-05
 /// accounting move reserved->consumed (success) plus every refusal shape
 /// (partial covers, hostile-MAX geometry, double consume). RESTRUCTURED on
-/// the mini (two measured runaway incidents): a symbolic consume LENGTH
+/// the 24 GB device (two measured runaway incidents): a symbolic consume LENGTH
 /// against the populated reserved set is the propositional-reduction
 /// explosion (its range-split arithmetic bit-blasts into a formula cadical
 /// cannot finish; measured 3.2 GB RSS and 1.4 GB wedged at 0% CPU). The
@@ -466,8 +466,8 @@ fn holder_ledger_two_ops_destroy_bmaxm2_l8() {
 
 /// Proof 2e (k=3): a CONCRETE opening issue, then TWO hostile ops
 /// (straight-line - no harness loop, so every loop head here has the same
-/// per-invocation discipline as RESE-30's k=2 harnesses). Widens the closed
-/// k=2 decomposition by one op on the mini's larger memory budget. Honest
+/// per-invocation discipline as the first campaign's k=2 harnesses). Widens the closed
+/// k=2 decomposition by one op on the larger memory budget. Honest
 /// coverage: every 3-op sequence whose first op is an opening issue and
 /// whose remaining ops use the extreme-representative geometry (the same
 /// WLOG as 2b - a non-opening first op is refused on empty state -

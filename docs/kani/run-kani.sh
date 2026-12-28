@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
-# Run every Kani proof harness in this repository (RESE-30).
+# Run every Kani proof harness in this repository.
 #
 # Usage:
-#   export CARGO_TARGET_DIR=$HOME/.capy/work/t3s/target   # shared target dir (RESE-7 rule)
+#   CARGO_TARGET_DIR=<a private target directory>   # authoritative counts need a private dir
 #   ./docs/kani/run-kani.sh                # all harnesses
 #   ./docs/kani/run-kani.sh -p t3s-core    # one crate's harnesses
 #

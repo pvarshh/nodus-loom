@@ -1,5 +1,5 @@
 //! Kani bounded proofs - t3s-establish: the FINISH full-tuple wiring
-//! (`finish_blocks`, RESE-28's F-2 label half + RESE-34's D-8 full identity
+//! (`finish_blocks`, the wave's F-2 label half + the wave's D-8 full identity
 //! tuple: requester ‖ peer ‖ direction ‖ nonce ‖ stream ‖ epoch0 ‖ msgs/epoch).
 //!
 //! Wiring: declared from `crates/t3s-establish/src/kdc.rs` as

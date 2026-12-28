@@ -42,7 +42,7 @@ campaign on a dedicated device, at full width.
   time budget; corpora merge automatically between fork rounds. One
   target at a time; batches of ~6 h chained to ~24 h wall across targets
   (8 of 15 cores, headroom for the sibling). Runner:
-  `.runs/run_batch_mini.sh` (kept uncommitted, mirroring the semantic-target wave's
+  `the local batch runner script` (kept uncommitted, mirroring the semantic-target wave's
   runner convention).
 - Corpus at continuation start: ledger_replay 2,152 units ·
   pad_lifecycle 5,653 · establish_schedule 4,298 (the semantic-target wave's uncommitted
@@ -204,7 +204,7 @@ batch.
 | `pad_lifecycle` | t3s-core PadStream - take/xor/erase/resync-rebuild/drop lifecycle | op program, 5 B/op | NO-REUSE interval set after every op (consumed intervals pairwise disjoint, never overlapping burned gaps); every successful carve byte-identical to the reference pad at that offset; prefix discipline (failed carve moves nothing, touches no data); `erased_so_far == next_offset`; erased slices read all-zero |
 | `establish_schedule` | t3s-establish - three span state machines + REQ/BRIDGE/DELIVERY/FINISH wire | op program, 13 B/op | both endpoints agree on stream id/label/tier/KSV on establish; prep one-time-open + label-rides-carve + both-halves-same-stream-id + revoke burns all; fresh REQ/BRIDGE decode byte-exactly and verify exactly once (replay refused, corruption refused); delivery encode/decode round-trips, corrupted shares refused with pad parity preserved; FINISH tag covers the epoch label (F-2) - rewritten label fails |
 
-Seeds: `fuzz/seedgen_rese31.py` (deterministic op programs - canonical
+Seeds: `fuzz/seedgen_semantic.py` (deterministic op programs - canonical
 roundtrips, mixed hostile schedules, overflow shapes, double-custody
 shapes, tiny pads, resync chains, re-commission flows), committed as
 corpus alongside the semantic-target wave's 4.8 MB parser corpus.
