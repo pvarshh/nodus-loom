@@ -12,6 +12,12 @@ The six vector figures of the paper's evaluation and design sections are
 also included in [`figures/`](figures/) (worlds, keygraph, sequence,
 ratchet, ladder, benchmarks).
 
+Both PDFs are dated research snapshots: their test chronicles and
+cross-references reflect the tree at their compile date, not the current
+tip; the repository's claim ledger ([../deployment-readiness.md](../deployment-readiness.md))
+carries the live counts and claim classes. Known drift is queued in the
+companion corpus's errata file for the next render pass.
+
 LaTeX sources are not published in this repository. The full sources and
 the machine artifacts behind every theorem are available from the
 maintainer, and the paper is being prepared for arXiv. The license rider

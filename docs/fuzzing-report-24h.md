@@ -1,21 +1,21 @@
-# t3s fuzzing - the 24 h semantic gate (RESE-31, live)
+# t3s fuzzing - the 24 h semantic gate (the semantic-target wave, live)
 
 The §10 deployment-readiness gate's fuzzing pass, weighted to the SEMANTIC
-layers per the RESE-26 lesson (replay accounting, ledger state machines,
+layers per the parser-wave lesson (replay accounting, ledger state machines,
 establishment guards) rather than only framing parsers. This report
 accumulates live results as batches land.
 
 ---
 
-## RESE-40 continuation - the gate at full width (Mac mini, 2026-12-27)
+## Continuation: the gate at full width (the 24 GB campaign device, 2026-12-27)
 
-RESE-31 handed the gate to the mini at batch-07/09 (batch-09 was killed at
-its start line when the laptop stood down). RESE-40 continues the same
+The semantic-target wave handed the gate to the campaign device at batch-07/09 (batch-09 was killed at
+its start line when the earlier device stood down). The continuation runs the same
 campaign on a dedicated device, at full width.
 
-- Branch `impl/fuzz24-mini` = the RESE-31 semantic-target chain (targets,
+- Branch: the semantic-target chain (targets,
   corpus, and the three harness fixes) merged with the then-current main
-  spine (the review wave: review-crypto, review-systems, review-spec,
+  merged main tree (the review wave: review-crypto, review-systems, review-spec,
   compare, publish + integration), then the harness port to D-8's
   full-tuple FINISH. Workspace build + full test suite green post-merge
   (counts below).
@@ -27,25 +27,25 @@ campaign on a dedicated device, at full width.
   under a wrong peer, a wrong requester, and direction confusion
   (Send-signed / Recv-verified), each on a fresh verifier carve. The
   ledger and pad targets needed no changes (their APIs were untouched).
-- Device: Mac mini (M5 Pro, 15 cores, 24 GB), dedicated to this gate plus
-  the Kani sibling (RESE-41). Toolchain: cargo-fuzz 0.13.2 + nightly
-  rustc 1.103.0-nightly (installed fresh on the mini, ~1 GB). PRIVATE
+- Device: a dedicated 24 GB campaign device (15 cores), dedicated to this gate plus
+  the Kani sibling lane. Toolchain: cargo-fuzz 0.13.2 + nightly
+  rustc 1.103.0-nightly (installed fresh on the device, ~1 GB). PRIVATE
   a private target directory (the shared-dir
-  contamination rule from RESE-34's lesson - the Kani sibling builds in
+  contamination rule from the semantic-target wave's lesson - the Kani sibling builds in
   parallel on this machine).
 - **Batch shape (full-width change, stated honestly):** libFuzzer FORK
   mode - `-fork=8 -ignore_crashes=1 -ignore_timeouts=1 -ignore_ooms=1
   -timeout=60 -rss_limit_mb=2048 -detect_leaks=0 -max_len=2048/4096`
   (per target as before), debug-assertions ON via cargo-fuzz, LSan off
-  (macOS pairing, unchanged). Fork mode instead of RESE-31's `-jobs`
+  (macOS pairing, unchanged). Fork mode instead of the semantic-target wave's `-jobs`
   shape so a crash records its artifact and the gate keeps running to its
   time budget; corpora merge automatically between fork rounds. One
   target at a time; batches of ~6 h chained to ~24 h wall across targets
   (8 of 15 cores, headroom for the sibling). Runner:
-  `.runs/run_batch_mini.sh` (kept uncommitted, mirroring RESE-31's
+  `.runs/run_batch_mini.sh` (kept uncommitted, mirroring the semantic-target wave's
   runner convention).
 - Corpus at continuation start: ledger_replay 2,152 units ·
-  pad_lifecycle 5,653 · establish_schedule 4,298 (RESE-31's uncommitted
+  pad_lifecycle 5,653 · establish_schedule 4,298 (the semantic-target wave's uncommitted
   batch-08/09 output folded in: +237 establish, +563 pad - committed with
   the port.
 - Disk: mini data volume 231 GiB free at start; df at every batch
@@ -53,38 +53,38 @@ campaign on a dedicated device, at full width.
 - Smoke runs before the first batch: ledger_replay 60 s clean (fork=2,
   ~1.0 K exec/s, cov 1,502 - the corpus kept every edge), pad_lifecycle
   60 s clean (~2.0 K exec/s), establish_schedule 75 s clean after the
-  port (~200 exec/s - the deep schedule machine, as on the laptop).
+  port (~200 exec/s - the deep schedule machine, as on the earlier device).
 
 ## Batch log (mini continuation)
 
 | Batch | Target | Wall | Result |
 |---|---|---|---|
-| 10-mini | ledger_replay | 2.65 h (clean stop) | 14 min at fork=8, restarted at fork=10 per the speed directive; 14.4 M runs, cov 1,502 (all edges), corpus 2,146 → 2,181, crashes 0. Mini swap thrash (concurrent campaigns) collapsed exec/s 10× (800→~50); 22 slow-unit artifacts = load noise under thrash (same pattern as RESE-31's batch-01; warm replay fast there). Clean-stopped 04:25Z per the one-campaign/serialize rule after the fleet memory incident. |
+| 10-mini | ledger_replay | 2.65 h (clean stop) | 14 min at fork=8, restarted at fork=10 per the speed directive; 14.4 M runs, cov 1,502 (all edges), corpus 2,146 → 2,181, crashes 0. Swap thrash (concurrent campaigns) collapsed exec/s 10× (800→~50); 22 slow-unit artifacts = load noise under thrash (same pattern as the semantic-target wave's batch-01; warm replay fast there). Clean-stopped 04:25Z per the one-campaign/serialize rule after the fleet memory incident. |
 
-### Incident + laptop chain continuation (2026-12-27 04:25Z)
+### Incident + earlier-chain continuation (2026-12-27 04:25Z)
 
-- RESE-31's batch chain was still alive on the laptop after the stand-down:
+- the semantic-target wave's batch chain was still alive on the earlier device after the stand-down:
   batch-09 (establish, ended 01:02Z), 10 (establish, 01:47Z), 11 (pad,
   02:34Z), 12 (ledger, 03:20Z), 13 (establish, 04:08Z) all completed clean
   (exit 0, no artifacts) at jobs=8 workers=4. batch-14/14b (ledger,
   jobs=4 workers=2, started 04:08Z and 04:22Z) were killed by a peer
   Captain at ~04:24Z during the memory incident; their leftover
   fuzz-0/1.log are archived under `.runs/batch-14-ledger/`. No crash
-  artifacts anywhere in the laptop chain.
+  artifacts anywhere in the earlier chain.
 - The incident (the 16 GB MacBook thrashed into 32 GB swap with concurrent
   campaigns) produced the fleet policy: NO campaign on the MacBook, ever;
-  the mini hosts all campaigns, ONE at a time, `vm.swapusage` + free
+  the campaign device hosts all campaigns, ONE at a time, `vm.swapusage` + free
   memory checked before each launch, workers capped at ~6, drop lower
   under swap pressure.
-- Honest code-state note: the laptop chain (batches 09-14b) fuzzed
-  the fuzz-wave tree plus RESE-31's fixes; the mini batches fuzz
-  the merged main (the review wave: RESE-32/33/34, compare, publish).
+- Honest code-state note: the earlier chain (batches 09-14b) fuzzed
+  the fuzz-wave tree plus the semantic-target wave's fixes; the campaign-device batches fuzz
+  the merged main (the review wave: the semantic-target wave, compare, publish).
   Both bank toward the campaign's wall hours; the code-state split is
-  recorded here and the mini's batches are the ones that carry the
+  recorded here and the campaign-device batches are the ones that carry the
   post-fix surfaces.
-- Corpus sync (04:30Z): the laptop's curated corpus state (their
+- Corpus sync (04:30Z): the earlier device's curated corpus state (their
   minimization after batch-11 removed the stand-down fold; batches 10-13
-  added ledger/establish units) merged with the mini batch-10 uniques →
+  added ledger/establish units) merged with the campaign-device batch-10 uniques →
   ledger_replay 3,469 · pad_lifecycle 5,653 · establish_schedule 4,304
   units.
 
@@ -113,10 +113,10 @@ batch.
 
 ## Revised banked hours (wall across targets, 2026-12-27 04:30Z)
 
-- RESE-31 / laptop chain: ledger_replay 4.05 h (batches 01, 02, 07, 12,
+- the semantic-target wave / earlier chain: ledger_replay 4.05 h (batches 01, 02, 07, 12,
   14+14b partials) · pad_lifecycle 3.00 h (03, 06, 08, 11) ·
   establish_schedule 3.78 h (04*, 05, 09, 10, 13) = **10.83 h**
-- RESE-40 / mini: batch-10-mini-ledger = **2.65 h** (fork=10, clean stop)
+- the semantic-target wave / mini: batch-10-mini-ledger = **2.65 h** (fork=10, clean stop)
 - **TOTAL: 13.48 h wall across targets. Remaining to ~24 h: ~10.5 h.**
 - Plan under the one-campaign rule (fork=6, memory-checked per launch):
   batch-11-mini-establish ~6 h (→ 19.5 h), batch-12-mini-pad ~4.5 h
@@ -136,7 +136,7 @@ batch.
   ±30-100 MB per window on third-party load, so ±30 MB flat never held.
   Swap USED grew 7,390 → 14,215 MB over the run (third-party
   accumulation; the 47.4 GB excursion earlier decayed to 7.4 GB within
-  15 min of RESE-41's cbmc peak exiting, but this 4.5 h run grew it
+  15 min of the semantic-target wave's cbmc peak exiting, but this 4.5 h run grew it
   again - the system is accumulating, not reclaiming).
   **Campaign total: 22.89 h wall across targets; ~1.1 h remain.**
 - **Update 00:58Z (Dec 28) - batch-11b-mini-tail complete, the gate's last
@@ -162,29 +162,29 @@ batch.
 
 | Source | ledger_replay | pad_lifecycle | establish_schedule | Wall h |
 |---|---|---|---|---|
-| RESE-31 (laptop chain, batches 01-14b) | 4.05 | 3.00 | 3.78 | 10.83 |
+| the semantic-target wave (earlier chain, batches 01-14b) | 4.05 | 3.00 | 3.78 | 10.83 |
 | batch-10-mini (ledger, fork=8→10, 14.4 M runs) | 2.65 | - | - | 2.65 |
 | batch-11-mini (establish, 3 attempts, ladder) | - | - | 4.91 | 4.91 |
 | batch-12-mini (pad, 32.1 M runs, +2 edges) | - | 4.53 | - | 4.53 |
 | batch-11b tail (establish, fork=6, 471 k runs) | - | - | 0.99 | 0.99 |
-| **Total (RESE-40 final)** | **6.70** | **7.53** | **9.68** | **23.91** |
+| **Total (the semantic-target wave final)** | **6.70** | **7.53** | **9.68** | **23.91** |
 
-- Crashes on the mini campaign (post-fix merged tree, the review wave
-  incl. RESE-32/33/34 + RESE-31's three fixes): **ZERO across ~4.9 M+
+- Crashes on the campaign-device batches (post-fix merged tree, the review wave
+  incl. the semantic-target wave + the semantic-target wave's three fixes): **ZERO across ~4.9 M+
   execs of ledger (14.4 M runs), pad (32.1 M runs) and establish (~1.1 M
-  runs) - the fix wave holds at full width.** RESE-31's three laptop-era
+  runs) - the fix wave holds at full width.** the semantic-target wave's three earlier-device
   crashes were triaged and fixed before handoff (cert-chain overlap
   LOW-MED, short-tape debug assert LOW, re-commission stale-tape MED -
   all with regression tests on this branch).
-- Remaining honest scope (unchanged from RESE-31's letter): the §10 gate
+- Remaining honest scope (unchanged from the semantic-target wave's letter): the §10 gate
   reads "≥ 24 h clean continuous fuzzing per parser" - this campaign
   banks ~24 h wall ACROSS targets (per-target: ledger 6.7 h, pad 7.5 h,
-  establish 9.7 h, at up to 10 workers vs the laptop's 2-4); LSan stays
+  establish 9.7 h, at up to 10 workers vs the earlier device's 2-4); LSan stays
   off (macOS pairing); MAC forgery is out of scope by construction;
   coverage = libFuzzer edge counters.
 
 
-- Branch `impl/fuzz24`, from the fuzz-wave main spine.
+- Branch: the campaign chain, from the fuzz-wave state of main.
 - Toolchain: cargo-fuzz 0.13.2, nightly rustc 1.103.0-nightly
   (aarch64-apple-darwin), AddressSanitizer, debug-assertions ON.
   A private target directory per the private-count rule.
@@ -207,7 +207,7 @@ batch.
 Seeds: `fuzz/seedgen_rese31.py` (deterministic op programs - canonical
 roundtrips, mixed hostile schedules, overflow shapes, double-custody
 shapes, tiny pads, resync chains, re-commission flows), committed as
-corpus alongside RESE-26's 4.8 MB parser corpus.
+corpus alongside the semantic-target wave's 4.8 MB parser corpus.
 
 ## Crashes so far (each triaged → root cause → fix → regression test)
 
@@ -308,7 +308,7 @@ accounting below in banked job-hours (each job = one real fuzzer process).
 
 Banked after batch 07: ledger_replay ≈ 6.0 job-h, pad_lifecycle ≈ 3.0
 job-h, establish_schedule ≈ 3.0 job-h - 12 job-h ≈ 6 h wall at 2 workers.
-Device-gated: the laptop was offline 21:10Z → 10:14Z (13 h, overnight).
+Device-gated: the earlier device was offline 21:10Z → 10:14Z (13 h, overnight).
 
 ## Honest scope
 
@@ -317,7 +317,7 @@ Device-gated: the laptop was offline 21:10Z → 10:14Z (13 h, overnight).
   semantic-weighted - it does NOT bring every parser to 24 h. Per-target
   hours-banked are listed in the batch log; targets under 24 h stay
   first-pass-only.
-- LSan remains off (macOS pairing, per RESE-26) - leak findings need the
+- LSan remains off (macOS pairing, per the semantic-target wave) - leak findings need the
   Linux pass.
 - MAC forgery is out of scope by construction (the WC-MAC ≤ 2⁻¹²⁸ bound
   is the Lean-verified claim, not a fuzz target).

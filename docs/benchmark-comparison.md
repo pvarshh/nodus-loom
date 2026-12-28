@@ -5,7 +5,8 @@ Raw numbers, proofs, and run provenance: [`benches/compare/RESULTS.md`](../bench
 Reproduce: [`benches/compare/run-all.sh`](../benches/compare/run-all.sh).
 **Labels follow the corpus discipline.** Numbered section references (04 §5,
 09 §2, 28 §5, ...) are to the companion research corpus, which is not in this
-repository (see [paper/README.md](paper/README.md)). Every figure is PROVEN (measured, command
+repository and not yet published (available from the maintainer; see
+[paper/README.md](paper/README.md)). Every figure is PROVEN (measured, command
 included) unless marked otherwise. Nothing here is estimated.
 
 ---

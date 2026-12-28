@@ -116,7 +116,7 @@ the first smoke run of `tape_t3sl`; fixed before the campaign proper.
   construction, the WC-MAC's ≤ 2⁻¹²⁸ forgery bound is the Lean-verified
   claim, not a fuzz target.
 - Not fuzzed this pass (candidates for the 24 h gate): t3s-establish wire
-  v0 (spine), t3s-core field/mac primitives, t3s-cli persistence,
+  v0 (the wire surfaces), t3s-core field/mac primitives, t3s-cli persistence,
   reconcile/audit paths reachable only through live operations, t3s-groups
   channel/tree.
 

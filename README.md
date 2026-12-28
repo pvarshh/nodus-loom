@@ -245,7 +245,7 @@ path.
 | Layer | Artifact | Status |
 |---|---|---|
 | Unit, property, and invariant tests | `cargo test --workspace` (CI runs it on macOS + Linux) | **222/222** |
-| WC-MAC bounds (forgery ≤ 2⁻¹²⁸, one-time) | Lean, `proofs/it-primitives` (companion research corpus); pinned by regression tests in `crates/t3s-core` | proved |
+| WC-MAC bounds (forgery ≤ 2⁻¹²⁸, one-time) | Lean, `proofs/it-primitives` (companion research corpus, not yet published; available from the maintainer); pinned by regression tests in `crates/t3s-core` | proved |
 | State machines: guards, epochs, resync | TLA+, `proofs/tla-protocol` (companion research corpus): 6 machines, incl. `PadTapeRatchet` TLC-verified at 1.22 M states and `ResyncConverges` liveness; the invariants are mirrored by exhaustive model-check tests in this repo | verified |
 | Message-level adversary (Dolev-Yao) | ProVerif 2.05, [docs/symbolic](docs/symbolic): 5 models (ring, federated split delivery, resync, 1/3 + 2/3 corruption), **all queries true**, plus 2 expected-violation diagnostics confirmed | run |
 | Real-XOR-algebra establishment | Tamarin model, [docs/symbolic/tamarin](docs/symbolic/tamarin) | written, not run (toolchain) |
