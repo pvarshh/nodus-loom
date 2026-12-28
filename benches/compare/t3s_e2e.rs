@@ -140,9 +140,9 @@ fn echo_server(
     // batch's replies go out in ONE vectored write.
     let read_half = sock.try_clone().expect("server try_clone");
     let mut pipe = t3s_transport::conn::SessionPipeline::spawn(read_half);
-    for _ in 0..iters {
+    let mut served = 0;
+    while served < iters {
         let mut batch = pipe.next_batch().expect("server recv").expect("server link");
-        let mut replies: Vec<&[u8]> = Vec::with_capacity(batch.len());
         for &(off, len) in &batch.frames {
             match session.recv_frame_in_buf(&mut batch.buf[off..off + len]).expect("server verify") {
                 RecvOutcomeInPlace::Data(_) => {}
@@ -152,10 +152,13 @@ fn echo_server(
                 .echo_record_in_buf(&mut batch.buf[off..off + len], Protection::Otp)
                 .expect("server seal");
         }
-        for &(off, len) in &batch.frames {
-            replies.push(&batch.buf[off..off + len]);
-        }
+        let replies: Vec<&[u8]> = batch
+            .frames
+            .iter()
+            .map(|&(off, len)| &batch.buf[off..off + len])
+            .collect();
         link::write_frames(&mut sock, &replies).expect("server send");
+        served += batch.len();
     }
     pipe.join();
     // drain until the client closes
