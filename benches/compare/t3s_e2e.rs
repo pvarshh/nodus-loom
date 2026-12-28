@@ -311,7 +311,12 @@ fn send_only(session: &mut Session, sock: &mut CountingTcp, size: usize, n: usiz
     }
 }
 
-fn recv_one(session: &mut Session, reader: &mut link::FrameReader, sock: &mut CountingTcp, size: usize) {
+fn recv_one(
+    session: &mut Session,
+    reader: &mut link::FrameReader,
+    sock: &mut CountingTcp,
+    size: usize,
+) {
     let (frame, tag) = link::recv_session_frame_with(reader, sock).expect("recv");
     let got = match session.recv_frame(frame, tag).expect("verify") {
         t3s_transport::RecvOutcome::Data(p) => p,
@@ -320,7 +325,12 @@ fn recv_one(session: &mut Session, reader: &mut link::FrameReader, sock: &mut Co
     assert_eq!(got.len(), size, "echo payload length");
 }
 
-fn round(session: &mut Session, reader: &mut link::FrameReader, sock: &mut CountingTcp, size: usize) {
+fn round(
+    session: &mut Session,
+    reader: &mut link::FrameReader,
+    sock: &mut CountingTcp,
+    size: usize,
+) {
     let payload = vec![0x5au8; size];
     let wire = session
         .send_record(&payload, Protection::Otp)

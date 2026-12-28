@@ -40,7 +40,7 @@ use crate::wire::{decode_frame, FrameType};
 /// The overlap is I/O with crypto, never crypto with crypto: the reader
 /// thread touches ONLY bytes (it holds a [`FrameReader`] over its own
 /// `try_clone` of the stream) and hands raw wire buffers across a channel.
-/// The session — its pad streams, its ledgers, the punctuality gate — lives
+/// The session - its pad streams, its ledgers, the punctuality gate - lives
 /// entirely on the session thread, so pad consumption order is untouched
 /// (the same consumption, on the same thread, in the same order) and no
 /// secret ever crosses to the reader. The reader ends when the stream
@@ -74,7 +74,10 @@ impl SessionPipeline {
                 }
             })
             .expect("spawn frame reader");
-        SessionPipeline { rx, reader: Some(reader) }
+        SessionPipeline {
+            rx,
+            reader: Some(reader),
+        }
     }
 
     /// The session thread's receive step: the next wire buffer, or the

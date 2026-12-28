@@ -17,7 +17,11 @@ struct Chunky {
 
 impl Chunky {
     fn new(data: Vec<u8>, chunk: usize) -> Self {
-        Chunky { data, pos: 0, chunk }
+        Chunky {
+            data,
+            pos: 0,
+            chunk,
+        }
     }
 }
 
@@ -91,7 +95,10 @@ fn mixed_arrival_patterns_match_repeated_read_frame() {
         expect_frame(&mut r, &mut s, b);
         expect_frame(&mut r, &mut s, c);
         let e = r.read_frame(&mut s).unwrap_err();
-        assert!(matches!(e, LinkError::Io(_)), "clean close is an Io error, got {e:?}");
+        assert!(
+            matches!(e, LinkError::Io(_)),
+            "clean close is an Io error, got {e:?}"
+        );
     }
 }
 
@@ -122,7 +129,15 @@ fn stash_drains_between_frames() {
     let mut s = Chunky::new(wire, usize::MAX);
     let mut r = FrameReader::new();
     expect_frame(&mut r, &mut s, a);
-    assert_eq!(r.pending_len(), frame_bytes(b).len(), "the coalesced tail waits in the stash");
+    assert_eq!(
+        r.pending_len(),
+        frame_bytes(b).len(),
+        "the coalesced tail waits in the stash"
+    );
     expect_frame(&mut r, &mut s, b);
-    assert_eq!(r.pending_len(), 0, "the stash drains once the last frame is served");
+    assert_eq!(
+        r.pending_len(),
+        0,
+        "the stash drains once the last frame is served"
+    );
 }

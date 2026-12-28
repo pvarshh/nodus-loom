@@ -162,7 +162,10 @@ impl Default for FrameReader {
 
 impl FrameReader {
     pub fn new() -> Self {
-        FrameReader { pending: Vec::new(), start: 0 }
+        FrameReader {
+            pending: Vec::new(),
+            start: 0,
+        }
     }
 
     /// Bytes stashed from a previous read that out-ran one frame. Empty
@@ -187,7 +190,10 @@ impl FrameReader {
         if len > MAX_FRAME {
             self.pending.clear();
             self.start = 0;
-            return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
+            return Err(LinkError::FrameTooLarge {
+                got: len,
+                max: MAX_FRAME,
+            });
         }
         Ok(len)
     }
@@ -224,13 +230,17 @@ impl FrameReader {
                 // then the body lands via read_exact. Rare: only under
                 // pathological segmentation.
                 let mut prefix = [0u8; 4];
-                prefix[..buffered].copy_from_slice(&self.pending[self.start..self.start + buffered]);
+                prefix[..buffered]
+                    .copy_from_slice(&self.pending[self.start..self.start + buffered]);
                 stream.read_exact(&mut prefix[buffered..])?;
                 self.start += buffered;
                 self.compact();
                 let len = u32::from_le_bytes(prefix) as usize;
                 if len > MAX_FRAME {
-                    return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
+                    return Err(LinkError::FrameTooLarge {
+                        got: len,
+                        max: MAX_FRAME,
+                    });
                 }
                 let mut frame = vec![0u8; len];
                 stream.read_exact(&mut frame)?;
@@ -253,9 +263,13 @@ impl FrameReader {
                 }
             };
             if got >= 4 {
-                let len = u32::from_le_bytes(chunk[..4].try_into().expect("4-byte prefix")) as usize;
+                let len =
+                    u32::from_le_bytes(chunk[..4].try_into().expect("4-byte prefix")) as usize;
                 if len > MAX_FRAME {
-                    return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
+                    return Err(LinkError::FrameTooLarge {
+                        got: len,
+                        max: MAX_FRAME,
+                    });
                 }
                 if got >= 4 + len {
                     if got > 4 + len {

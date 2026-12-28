@@ -48,7 +48,7 @@ pub fn pmul64(a: u64, b: u64) -> u128 {
 #[cfg(target_arch = "aarch64")]
 #[inline]
 pub fn xor16(dst: &mut [u8], src: &[u8]) {
-    use core::arch::aarch64::{vld1q_u8, veorq_u8, vst1q_u8};
+    use core::arch::aarch64::{veorq_u8, vld1q_u8, vst1q_u8};
     debug_assert_eq!(dst.len(), src.len());
     let n = dst.len() - dst.len() % 16;
     let (d16, dtail) = dst.split_at_mut(n);
