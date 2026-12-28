@@ -318,46 +318,33 @@ memory free, load 1.6); single pass per cell. Metric is each harness's
 payload-echo-rate per direction-equivalent, identical methodology
 across stacks.
 
-| row | t3s F=1 | t3s F=2 | t3s F=4 | Go TLS | OpenSSL (rebuilt harness) |
+| row | t3s F=1 | t3s F=2 | t3s F=4 | Go TLS | OpenSSL |
 |---|---|---|---|---|---|
-| 64 KiB W=1 | 331 MiB/s | 338 | 307 | 889 MiB/s | 1260-1310 MiB/s |
-| 64 KiB W=2 | 624 | 640 | 589 | 1190 | 1260-1310 |
-| 64 KiB W=4 | 697 | 703 | 645 | 1710 | 1260-1310 |
-| 64 KiB W=8 | 694 | 726 | 641 | 1640 | 1260-1310 |
-| 1500 B W=1 | 73 MiB/s | n/a | n/a | 90.2 MiB/s | 89 MiB/s (W=1: the original session's non-pipelined configuration, kept labeled) |
-| 1500 B W=4 | 200 | n/a | n/a | 270 | 187 |
-| 1500 B W=8 | 197 | n/a | n/a | 327 | 301 |
+| 64 KiB W=1 | 331 MiB/s | 338 | 307 | 889 MiB/s | retired (see section 9) |
+| 64 KiB W=2 | 624 | 640 | 589 | 1190 | retired (see section 9) |
+| 64 KiB W=4 | 697 | 703 | 645 | 1710 | retired (see section 9) |
+| 64 KiB W=8 | 694 | 726 | 641 | 1640 | retired (see section 9) |
+| 1500 B W=1 | 73 MiB/s | n/a | n/a | 90.2 MiB/s | 84.2 MiB/s (the original session's strict ping-pong number, mislabeled as pump when published; retired, see section 9) |
+| 1500 B W=4 | 200 | n/a | n/a | 270 | retired (see section 9) |
+| 1500 B W=8 | 197 | n/a | n/a | 327 | retired (see section 9) |
 
-Methodology note (2026-12-28, two corrections recorded): the original
-session's OpenSSL cells came from a binary configured with a non-pipelined
-tiny-record record path, which understated the comparator; an interim
-audit rebuilt the harness with pipelined reads (1550-1640 at 64 KiB), and
-the final rebuild of the harness inside the measurement window settles the
-comparator at the column above (1260-1310 at 64 KiB; 187 / 301 at 1500 B).
-The pipelining explanation is RETRACTED: the difference was the stale
-binary, not a pipelining property. Lesson recorded: rebuild the harness
-inside every measurement window; never reuse a binary across a harness
-change. The W=1 tiny-record cell keeps its original value, labeled.
+Methodology note (2026-12-28, the full chain recorded): the original
+session's OpenSSL cells came from a binary built before the pump mode
+existed; that binary silently ignored the window flags, so the published
+pump cells were strict ping-pong numbers mislabeled as pump. An interim
+audit's rebuild measured 1260-1310 at 64 KiB; the final rebuild inside
+the measurement window settles the comparator in section 9's closing
+matrix (777/1540/1740 at 64 KiB W=1/4/8; 85.6/226/373 at 1500 B), which
+is the authoritative comparator record. Lesson recorded: rebuild the
+harness inside every measurement window; never reuse a binary across a
+harness change.
 
-(The 1500 B fan cells are n/a by design: 94 blocks sit below the
-1024-block fan threshold, so the fan cannot engage there.)
-
-**Fan verdict (evidence-based): keep the serial default.** Across the
-quiet matrix, F=2 beats F=1 by only 0.9-4.6% (best case 726 vs 694
-MiB/s at W=8) and F=4 is consistently WORSE than both (307/589/645/641,
-below F=2 everywhere and below F=1 at W=1). Under memory pressure the
-fan loses outright (130 us serial vs 446 us at 2 workers, the same
-comparison stage 7's window produced). Two resident threads plus a
-channel for a <=5% best-case gain does not earn the default;
-`T3S_FOLD_WORKERS` stays opt-in with default 1.
-
-**Bar verdict (honest):** at 1500 B t3s 200 vs Go's W=4 cell 270 =>
-1.35x, WITHIN the ~1.5x bar, and FASTER than OpenSSL's W=4 cell there
-(200 vs 187); the W=8 cell names the W-dependence where it exists
-(OpenSSL 301 vs t3s 197-212: t3s is behind at that cell). At 64 KiB t3s
-is about 1.7x of OpenSSL (726 vs 1260-1310) and about 2.4x of Go
-(1710), wall profiled and named. The "not faster than TLS" honesty line
-stands everywhere in this table.
+**Bar verdict (honest): superseded by section 9's final verdict** (the
+closing matrix, rebuilt binaries, one window): at 64 KiB about 2.4x of Go
+and 2.1-2.5x of OpenSSL, not reachable by kernel micro-optimization under
+the standing constraints; at 1500 B within about 1.33-1.55x of Go and
+competitive with OpenSSL at W=1/4. The "not faster than TLS" honesty line
+stands everywhere in this document.
 
 **Where the remaining 64 KiB wall sits (CONJECTURED, profile before
 believing):** t3s saturates near 700 MiB/s for every W >= 4 and barely

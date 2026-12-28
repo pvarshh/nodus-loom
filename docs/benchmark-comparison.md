@@ -77,11 +77,12 @@ in `docs/benchmarks.md` and reproduced here at the 1 MiB pad-XOR row: 14.2 →
 
 Correction (2026-12-28): this section's t3s bulk rows teach the pre-perf
 wave's story; the current measured bulk story is
-[benches/compare/RESULTS.md](../benches/compare/RESULTS.md) sections 7-8
-(t3s ~726 MiB/s at 64 KiB, ~200 MiB/s at 1500 B; the OpenSSL comparator
-came from a stale binary configured with a non-pipelined record path and
-the rebuilt harness measures 1260-1310 MiB/s at 64 KiB and 187 / 301 MiB/s
-at 1500 B). The rows below stand as the echo-session record they were.
+[benches/compare/RESULTS.md](../benches/compare/RESULTS.md) sections 7-9
+(t3s 695-730 MiB/s at 64 KiB, 62-204 MiB/s at 1500 B; the OpenSSL
+comparator's published cells came from a binary that silently ignored the
+window flags, and the rebuilt-in-window closing matrix measures 777-1740
+MiB/s at 64 KiB and 85.6-373 MiB/s at 1500 B, every window labeled). The
+rows below stand as the echo-session record they were.
 
 | Stack | 1500 B | 64 KiB-class | label |
 |---|---|---|---|
@@ -265,10 +266,10 @@ Claim, with these numbers attached:
 
 Do NOT claim:
 - "t3s is faster than TLS", false at the record level and now measured
-  directly: t3s sits about 1.7× of OpenSSL's rebuilt harness at 64 KiB and
-  behind Go's pump cells at both sizes (faster only than OpenSSL's W=4
-  tiny-record cell). The encryptor-level parity is not a speed-win
-  argument (the corpus already holds this line; keep it).
+  directly: t3s sits 2.1-2.5× of OpenSSL's rebuilt comparator at 64 KiB and
+  behind Go's cells at both sizes (faster than OpenSSL only at the 1500 B
+  W=1 cell). The encryptor-level parity is not a speed-win argument (the
+  corpus already holds this line; keep it).
 - "0-RTT equivalence", the two 0-RTT rows are different objects (§4); the
   paper must carry the cost-model explanation, not a bare number table.
 - Any WAN/deployment latency claim, every number here is loopback compute +
