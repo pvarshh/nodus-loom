@@ -206,7 +206,7 @@ and raw logs: [docs/benchmark-comparison.md](docs/benchmark-comparison.md),
 | Stack | Throughput (windowed pump, direction-equivalent payload; 1500 B t3s default-serial) |
 |---|---|
 | Go TLS 1.3 AES-128-GCM | 1710 MiB/s at 64 KiB (W=4); 327 MiB/s at 1500 B (W=8) |
-| OpenSSL 4.1.1 TLS 1.3 AES-128-GCM (pipelined harness) | ~1550-1640 MiB/s at 64 KiB (across worker states); 212 MiB/s at 1500 B (W=4); 315-324 MiB/s at 1500 B (W=8). The original session's non-pipelined W=1 tiny-record config measured 84-89 MiB/s and stays labeled in [RESULTS](benches/compare/RESULTS.md) section 8 |
+| OpenSSL 4.1.1 TLS 1.3 AES-128-GCM (rebuilt harness) | 1260-1310 MiB/s at 64 KiB (across worker states); 187 MiB/s at 1500 B (W=4); 301 MiB/s at 1500 B (W=8). The original session's non-pipelined W=1 tiny-record config measured 89 MiB/s and stays labeled in [RESULTS](benches/compare/RESULTS.md) section 8 |
 | t3s wire v0 (OTP + WC-MAC, real record path over TCP) | **726 MiB/s** at 64 KiB (W=8, opt-in 2-worker fold; default serial 694); **200 MiB/s** at 1500 B (W=4-8) |
 | t3s WC-MAC alone (the authenticator) | **1.0-1.4 GiB/s** after the hardware-multiply pass (was 133-149 MiB/s); **1.45-1.80 GiB/s** on the verified re-measure of the merged tree: above the Go TLS end-to-end echo row (833 MiB/s); below its best pump cell (1710 MiB/s) |
 | t3s pad-XOR alone (`OtpCryptor`) | **15.7-24.3 GiB/s**, at parity or faster than hardware AES-GCM |
@@ -232,12 +232,12 @@ payloads. t3s wins above.
 
 The honest bar: at 1500 B, t3s is **within ~1.5× of Go's W=4 pump cell**
 (200 vs 270 MiB/s, 1.35×; Go's W=8 pump cell is a different operating point:
-197 vs 327 MiB/s, 1.66×) and **1.0-1.5× behind OpenSSL's pipelined
-tiny-record path** (200 vs 212 W=4; 197 vs 315-324 W=8). At 64 KiB, t3s
-sits **2.2-2.3× behind OpenSSL's pipelined harness** (726 vs 1550-1640)
-and ~2.4× from Go's best window (1710 MiB/s, W=4 pump). t3s is not faster
-than TLS anywhere in this table; the honest case is the supply model, and
-every number above says so. The hardware-multiply pass took the authenticator to
+197 vs 327 MiB/s, 1.66×) and **faster than OpenSSL's W=4 cell there**
+(200 vs 187 MiB/s; at W=8 OpenSSL leads, 301 vs 197-212, and the table says
+so). At 64 KiB, t3s sits **about 1.7× of OpenSSL's rebuilt harness**
+(726 vs 1260-1310) and ~2.4× from Go's best window (1710 MiB/s, W=4 pump),
+the wall profiled and named. t3s is not faster than TLS at 64 KiB; the
+honest case is the supply model, and every number above says so. The hardware-multiply pass took the authenticator to
 **1.0-1.4 GiB/s**, so the MAC is no longer the wall; the remaining 64 KiB
 residual is labeled CONJECTURED in
 [benches/compare/RESULTS.md](benches/compare/RESULTS.md) §8 (the pad XOR's
@@ -296,12 +296,11 @@ the authenticated path is the FINISH exchange.
 
 - **Supply.** 1:1 pad-to-payload. 1 GiB of traffic consumes 1 GiB of pad.
   Tape logistics is an operational problem no benchmark can price.
-- **Speed.** Bulk is pipeline-bound: ~726 MiB/s at 64 KiB-class (2.4× from
-  Go's best window, 2.2-2.3× behind OpenSSL's pipelined harness), ~200 MiB/s
-  at 1500 B (within 1.5× of Go's W=4 pump cell, 1.35×; 1.0-1.5× behind
-  OpenSSL's pipelined tiny-record path). The MAC itself is no longer the
-  wall; the residual is
-  labeled CONJECTURED in
+- **Speed.** Bulk is pipeline-bound: ~726 MiB/s at 64 KiB-class (~2.4× from
+  Go's best window, ~1.7× of OpenSSL's rebuilt harness), ~200 MiB/s at
+  1500 B (within 1.5× of Go's W=4 pump cell, 1.35×, and faster than
+  OpenSSL's W=4 cell there; behind its W=8 cell). The MAC itself is no
+  longer the wall; the residual is labeled CONJECTURED in
   [benches/compare/RESULTS.md](benches/compare/RESULTS.md) §8.
 - **Measurements.** Numbers are loopback on one machine, ±tens of percent
   between sessions. Quote bands.

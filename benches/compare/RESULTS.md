@@ -318,21 +318,26 @@ memory free, load 1.6); single pass per cell. Metric is each harness's
 payload-echo-rate per direction-equivalent, identical methodology
 across stacks.
 
-| row | t3s F=1 | t3s F=2 | t3s F=4 | Go TLS | OpenSSL (pipelined harness) |
+| row | t3s F=1 | t3s F=2 | t3s F=4 | Go TLS | OpenSSL (rebuilt harness) |
 |---|---|---|---|---|---|
-| 64 KiB W=1 | 331 MiB/s | 338 | 307 | 889 MiB/s | 1550-1640 MiB/s |
-| 64 KiB W=2 | 624 | 640 | 589 | 1190 | 1550-1640 |
-| 64 KiB W=4 | 697 | 703 | 645 | 1710 | 1550-1640 |
-| 64 KiB W=8 | 694 | 726 | 641 | 1640 | 1550-1640 |
-| 1500 B W=1 | 73 MiB/s | n/a | n/a | 90.2 MiB/s | 84.2 MiB/s (non-pipelined W=1: the original session's configuration, kept labeled) |
-| 1500 B W=4 | 200 | n/a | n/a | 270 | 212 |
-| 1500 B W=8 | 197 | n/a | n/a | 327 | 315-324 |
+| 64 KiB W=1 | 331 MiB/s | 338 | 307 | 889 MiB/s | 1260-1310 MiB/s |
+| 64 KiB W=2 | 624 | 640 | 589 | 1190 | 1260-1310 |
+| 64 KiB W=4 | 697 | 703 | 645 | 1710 | 1260-1310 |
+| 64 KiB W=8 | 694 | 726 | 641 | 1640 | 1260-1310 |
+| 1500 B W=1 | 73 MiB/s | n/a | n/a | 90.2 MiB/s | 89 MiB/s (W=1: the original session's non-pipelined configuration, kept labeled) |
+| 1500 B W=4 | 200 | n/a | n/a | 270 | 187 |
+| 1500 B W=8 | 197 | n/a | n/a | 327 | 301 |
 
-Methodology note (2026-12-28): the original session's OpenSSL cells
-measured a non-pipelined tiny-record configuration, which understated the
-comparator; the current harness pipelines OpenSSL's reads, and the
-pipelined numbers above are the ones the verdicts compare against. Both
-configurations are labeled wherever they appear.
+Methodology note (2026-12-28, two corrections recorded): the original
+session's OpenSSL cells came from a binary configured with a non-pipelined
+tiny-record record path, which understated the comparator; an interim
+audit rebuilt the harness with pipelined reads (1550-1640 at 64 KiB), and
+the final rebuild of the harness inside the measurement window settles the
+comparator at the column above (1260-1310 at 64 KiB; 187 / 301 at 1500 B).
+The pipelining explanation is RETRACTED: the difference was the stale
+binary, not a pipelining property. Lesson recorded: rebuild the harness
+inside every measurement window; never reuse a binary across a harness
+change. The W=1 tiny-record cell keeps its original value, labeled.
 
 (The 1500 B fan cells are n/a by design: 94 blocks sit below the
 1024-block fan threshold, so the fan cannot engage there.)
@@ -346,12 +351,13 @@ comparison stage 7's window produced). Two resident threads plus a
 channel for a <=5% best-case gain does not earn the default;
 `T3S_FOLD_WORKERS` stays opt-in with default 1.
 
-**Bar verdict (honest):** at 64 KiB the best quiet t3s row is 726 MiB/s
-vs Go's 1710 => about 2.4x residual, and 2.2-2.3x BEHIND OpenSSL's
-pipelined harness (1550-1640), so the ~1.5x-of-TLS bar is NOT met against
-either. At 1500 B t3s 200 vs Go 270 => 1.35x, WITHIN the bar, and 1.0-1.5x
-BEHIND OpenSSL's pipelined tiny-record path (212 at W=4; 315-324 at W=8).
-The "not faster than TLS" honesty line stands everywhere in this table.
+**Bar verdict (honest):** at 1500 B t3s 200 vs Go's W=4 cell 270 =>
+1.35x, WITHIN the ~1.5x bar, and FASTER than OpenSSL's W=4 cell there
+(200 vs 187); the W=8 cell names the W-dependence where it exists
+(OpenSSL 301 vs t3s 197-212: t3s is behind at that cell). At 64 KiB t3s
+is about 1.7x of OpenSSL (726 vs 1260-1310) and about 2.4x of Go
+(1710), wall profiled and named. The "not faster than TLS" honesty line
+stands everywhere in this table.
 
 **Where the remaining 64 KiB wall sits (CONJECTURED, profile before
 believing):** t3s saturates near 700 MiB/s for every W >= 4 and barely

@@ -78,11 +78,10 @@ in `docs/benchmarks.md` and reproduced here at the 1 MiB pad-XOR row: 14.2 →
 Correction (2026-12-28): this section's t3s bulk rows teach the pre-perf
 wave's story; the current measured bulk story is
 [benches/compare/RESULTS.md](../benches/compare/RESULTS.md) sections 7-8
-(t3s ~726 MiB/s at 64 KiB, ~200 MiB/s at 1500 B, and the OpenSSL comparator
-correction: the original OpenSSL cells measured a non-pipelined
-tiny-record configuration; the pipelined harness measures 1550-1640 MiB/s
-at 64 KiB and 212 / 315-324 MiB/s at 1500 B). The rows below stand as the
-echo-session record they were.
+(t3s ~726 MiB/s at 64 KiB, ~200 MiB/s at 1500 B; the OpenSSL comparator
+came from a stale binary configured with a non-pipelined record path and
+the rebuilt harness measures 1260-1310 MiB/s at 64 KiB and 187 / 301 MiB/s
+at 1500 B). The rows below stand as the echo-session record they were.
 
 | Stack | 1500 B | 64 KiB-class | label |
 |---|---|---|---|
@@ -266,10 +265,10 @@ Claim, with these numbers attached:
 
 Do NOT claim:
 - "t3s is faster than TLS", false at the record level and now measured
-  directly: t3s sits 2.2-2.3× behind OpenSSL's pipelined harness at 64 KiB
-  and 1.0-1.5× behind its pipelined tiny-record path at 1500 B (and behind
-  Go's pump cells at both sizes). The encryptor-level parity is not a
-  speed-win argument (the corpus already holds this line; keep it).
+  directly: t3s sits about 1.7× of OpenSSL's rebuilt harness at 64 KiB and
+  behind Go's pump cells at both sizes (faster only than OpenSSL's W=4
+  tiny-record cell). The encryptor-level parity is not a speed-win
+  argument (the corpus already holds this line; keep it).
 - "0-RTT equivalence", the two 0-RTT rows are different objects (§4); the
   paper must carry the cost-model explanation, not a bare number table.
 - Any WAN/deployment latency claim, every number here is loopback compute +
