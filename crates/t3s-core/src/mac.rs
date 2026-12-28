@@ -420,28 +420,73 @@ pub fn fold_combine(key: FieldElem, partials: &[(FieldElem, usize)], n: usize) -
 }
 
 /// The chunked evaluation applied to a virtual block source (the same
-/// 4-way contiguous-chunk structure `poly_at_key` uses, evaluation order
-/// only; see that function's comment for the exactness argument).
+/// contiguous-chunk structure `poly_at_key` uses, evaluation order only;
+/// see that function's comment for the exactness argument). Chunk width
+/// scales with the message: one chain below 16 blocks (weights would cost
+/// more than they save), four chains to 1023 blocks, eight above (the fold
+/// is a serial multiply-latency chain, wider chunking breaks it further;
+/// the weight exponent derives from the public message length, so the
+/// width choice is not a secret-dependent branch).
 fn fold_chunks(key: FieldElem, n: usize, block: &impl Fn(usize) -> FieldElem) -> FieldElem {
     if n < 16 {
         return fold_range_virt(key, 0, n, block);
     }
-    let q = n / 4;
-    let r = n % 4;
-    let mut starts = [0usize; 5];
-    for c in 0..4 {
+    if n < 1024 {
+        return fold_chunks_wide(key, n, 4, block);
+    }
+    fold_chunks_wide(key, n, 8, block)
+}
+
+/// The width-`w` chunked fold over a virtual source: `w` contiguous ranges
+/// folded independently, recombined with [`fold_combine`]. Bit-identical to
+/// the sequential fold for every `w` (pinned by the chunked-equals-
+/// sequential property suite over both width tiers).
+fn fold_chunks_wide(
+    key: FieldElem,
+    n: usize,
+    w: usize,
+    block: &impl Fn(usize) -> FieldElem,
+) -> FieldElem {
+    debug_assert!(w >= 2 && w <= 8 && n >= w);
+    let q = n / w;
+    let r = n % w;
+    let mut starts = [0usize; 9];
+    for c in 0..w {
         starts[c + 1] = starts[c] + q + if c < r { 1 } else { 0 };
     }
-    let (p0, p1, p2, p3) = (
-        fold_range_virt(key, starts[0], starts[1], block),
-        fold_range_virt(key, starts[1], starts[2], block),
-        fold_range_virt(key, starts[2], starts[3], block),
-        fold_range_virt(key, starts[3], starts[4], block),
-    );
-    p0.mul(poly_pow(key, starts[4] - starts[1]))
-        .xor(p1.mul(poly_pow(key, starts[4] - starts[2])))
-        .xor(p2.mul(poly_pow(key, starts[4] - starts[3])))
-        .xor(p3)
+    let mut partials = [(FieldElem::ZERO, 0usize); 8];
+    for c in 0..w {
+        partials[c] = (fold_range_virt(key, starts[c], starts[c + 1], block), starts[c + 1]);
+    }
+    fold_combine(key, &partials[..w], n)
+}
+
+/// Interleaved evaluation of K independent Horner folds under ONE key: the
+/// K chains run in lockstep, block i of every chain in one pass, which
+/// breaks the serial multiply-latency chain K ways ACROSS messages. Each
+/// chain evaluates exactly `∑_i block(f, i)·k^{counts[f]−i}`, the same
+/// value a sequential [`fold_range`] over that message's blocks produces
+/// (multiply-last semantics preserved; pinned by
+/// `fold_interleaved_equals_sequential`). Evaluation order only: no tag
+/// changes, the Lean forgery bounds apply to each chain's value verbatim.
+/// The block counts are public wire lengths, so the per-chain loop bounds
+/// branch on public metadata, the same stance [`ct_eq`] and [`poly_pow`]
+/// take.
+pub fn fold_interleaved_virt(
+    key: FieldElem,
+    counts: &[usize],
+    block: &impl Fn(usize, usize) -> FieldElem,
+) -> alloc::vec::Vec<FieldElem> {
+    let mut accs = alloc::vec![FieldElem::ZERO; counts.len()];
+    let max_n = counts.iter().copied().max().unwrap_or(0);
+    for i in 0..max_n {
+        for (f, acc) in accs.iter_mut().enumerate() {
+            if i < counts[f] {
+                *acc = acc.xor(block(f, i)).mul(key);
+            }
+        }
+    }
+    accs
 }
 
 /// The MATERIALIZED block vector of the parts encoding, exactly the
@@ -536,27 +581,56 @@ fn poly_pow(key: FieldElem, exp: usize) -> FieldElem {
 /// suite.
 pub fn fold_message(key: FieldElem, parts: &[&[u8]]) -> FieldElem {
     assert!(parts.len() <= 8, "fold_message supports at most 8 parts");
-    let total: usize = parts.iter().map(|p| p.len()).sum();
-    let n = 1 + total.div_ceil(16);
-    let mut ends = [0usize; 9];
-    for (i, p) in parts.iter().enumerate() {
-        ends[i + 1] = ends[i] + p.len();
+    let w = PartsWindows::new(parts);
+    fold_chunks(key, w.count(), &|i| w.block(i))
+}
+
+/// The virtual block source of one message encoding: block 0 carries the
+/// total length big-endian in its low 8 bytes, then zero-padded 16-byte
+/// windows over the concatenated parts, no concatenation buffer. The exact
+/// blocks [`fold_message`] walks (its closure, factored out so the
+/// interleaved twin below walks the identical encoding); the materialized
+/// encoding remains the mathematical definition, bit-identity pinned by the
+/// same property tests.
+struct PartsWindows<'a> {
+    parts: &'a [&'a [u8]],
+    ends: [usize; 9],
+    total: usize,
+}
+
+impl<'a> PartsWindows<'a> {
+    fn new(parts: &'a [&'a [u8]]) -> PartsWindows<'a> {
+        debug_assert!(parts.len() <= 8);
+        let mut ends = [0usize; 9];
+        for (i, p) in parts.iter().enumerate() {
+            ends[i + 1] = ends[i] + p.len();
+        }
+        PartsWindows {
+            parts,
+            ends,
+            total: ends[parts.len()],
+        }
     }
-    let block = |i: usize| -> FieldElem {
+
+    fn count(&self) -> usize {
+        1 + self.total.div_ceil(16)
+    }
+
+    fn block(&self, i: usize) -> FieldElem {
         if i == 0 {
             let mut len_block = [0u8; 16];
-            len_block[8..].copy_from_slice(&(total as u64).to_be_bytes());
+            len_block[8..].copy_from_slice(&(self.total as u64).to_be_bytes());
             return FieldElem::from_be_bytes(&len_block);
         }
         let lo = (i - 1) * 16;
-        let hi = (lo + 16).min(total);
+        let hi = (lo + 16).min(self.total);
         let mut pi = 1;
-        while pi < parts.len() && ends[pi] <= lo {
+        while pi < self.parts.len() && self.ends[pi] <= lo {
             pi += 1;
         }
-        let part = parts[pi - 1];
-        let start = lo - ends[pi - 1];
-        if hi <= ends[pi] && hi - lo == 16 {
+        let part = self.parts[pi - 1];
+        let start = lo - self.ends[pi - 1];
+        if hi <= self.ends[pi] && hi - lo == 16 {
             FieldElem::from_be_bytes(
                 part[start..start + 16]
                     .try_into()
@@ -568,16 +642,36 @@ pub fn fold_message(key: FieldElem, parts: &[&[u8]]) -> FieldElem {
             let mut p = pi - 1;
             let mut off = start;
             while written < hi - lo {
-                let take = (parts[p].len() - off).min(16 - written);
-                blk[written..written + take].copy_from_slice(&parts[p][off..off + take]);
+                let take = (self.parts[p].len() - off).min(16 - written);
+                blk[written..written + take].copy_from_slice(&self.parts[p][off..off + take]);
                 written += take;
                 p += 1;
                 off = 0;
             }
             FieldElem::from_be_bytes(&blk)
         }
-    };
-    fold_chunks(key, n, &block)
+    }
+}
+
+/// The interleaved twin of [`fold_message`] over K frames: frame f's value
+/// is bit-identical to `fold_message(key, frames[f])` (pinned by
+/// `fold_parts_interleaved_equals_fold_message`), the K chains run in
+/// lockstep so the serial multiply-latency chain breaks K ways across the
+/// frames ([`fold_interleaved_virt`]). Each frame's parts list holds at
+/// most 8 parts, the same bound `fold_message` takes.
+pub fn fold_parts_interleaved(
+    key: FieldElem,
+    frames: &[&[&[u8]]],
+) -> alloc::vec::Vec<FieldElem> {
+    let windows: alloc::vec::Vec<PartsWindows> = frames
+        .iter()
+        .map(|fs| {
+            assert!(fs.len() <= 8, "frame parts lists hold at most 8 parts");
+            PartsWindows::new(fs)
+        })
+        .collect();
+    let counts: alloc::vec::Vec<usize> = windows.iter().map(|w| w.count()).collect();
+    fold_interleaved_virt(key, &counts, &|f, i| windows[f].block(i))
 }
 
 #[cfg(test)]
@@ -752,5 +846,70 @@ mod tests {
             "known-difference tag flip must be rejected (was probability-1 forgery)"
         );
         assert!(mac.verify(&[m], pad, &tag));
+    }
+
+    /// The interleaved fold is evaluation order only: every chain's value is
+    /// bit-identical to the sequential fold over that message's blocks, over
+    /// ragged chain lengths (including an empty chain) that cover the
+    /// lockstep loop's short-chain skip.
+    #[test]
+    fn fold_interleaved_equals_sequential() {
+        let key = FieldElem(0x0f0f_f0f0_a5a5_5a5a_1234_5678_9abc_def0);
+        let mut s: u64 = 0x1234_5678_9abc_def0;
+        let mut next = move || {
+            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            ((s >> 32) as u128) << 64 | (s as u128)
+        };
+        for k in [1usize, 2, 4, 8, 16] {
+            let counts: alloc::vec::Vec<usize> = (0..k)
+                .map(|f| if f == 3 { 0 } else { 1 + (f * 37) % 500 })
+                .collect();
+            let inputs: alloc::vec::Vec<alloc::vec::Vec<FieldElem>> = counts
+                .iter()
+                .map(|&n| (0..n).map(|_| FieldElem(next())).collect())
+                .collect();
+            let view: alloc::vec::Vec<&[FieldElem]> =
+                inputs.iter().map(|v| v.as_slice()).collect();
+            let got = fold_interleaved_virt(key, &counts, &|f, i| view[f][i]);
+            for f in 0..k {
+                let want = fold_range(key, &inputs[f], 0, counts[f]);
+                assert_eq!(got[f], want, "chain {f} ({} blocks) diverged", counts[f]);
+            }
+        }
+    }
+
+    /// The parts-interleaved twin folds each frame's exact `fold_message`
+    /// encoding: ragged parts lists, a zero-length payload, straddling
+    /// windows, and a large frame past the width-tier boundary all walk the
+    /// same blocks as the sequential call.
+    #[test]
+    fn fold_parts_interleaved_equals_fold_message() {
+        let key = FieldElem(0xdead_beef_cafe_f00d_0123_4567_89ab_cdef);
+        let mk = |len: usize, seed: u8| -> alloc::vec::Vec<u8> {
+            (0..len)
+                .map(|i| (i as u8).wrapping_mul(seed).wrapping_add(seed))
+                .collect()
+        };
+        let payloads = [
+            mk(1500, 3),    // the small-frame bulk shape
+            mk(1, 5),       // one short window
+            mk(0, 7),       // length block only
+            mk(65_000, 11), // the 64 KiB bulk shape, past the 8-chain tier
+            mk(31, 13),     // straddle + short tail
+        ];
+        let hdr = [0x5au8; 12];
+        let mut parts: alloc::vec::Vec<alloc::vec::Vec<&[u8]>> = alloc::vec::Vec::new();
+        for (i, p) in payloads.iter().enumerate() {
+            if i % 2 == 0 {
+                parts.push(alloc::vec![p.as_slice()]);
+            } else {
+                parts.push(alloc::vec![hdr.as_slice(), p.as_slice()]);
+            }
+        }
+        let view: alloc::vec::Vec<&[&[u8]]> = parts.iter().map(|v| v.as_slice()).collect();
+        let got = fold_parts_interleaved(key, &view);
+        for f in 0..view.len() {
+            assert_eq!(got[f], fold_message(key, view[f]), "frame {f} diverged");
+        }
     }
 }
