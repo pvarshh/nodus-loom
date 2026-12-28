@@ -37,6 +37,7 @@
 //! then breaks the link after N inbound reads. Reconnection runs the
 //! transport's resync exchange, the receiver aligns FORWARD from the
 //! peer's ledger state, burning the gap; traffic resumes punctually.
+#![forbid(unsafe_code)]
 use std::net::{Shutdown, TcpListener, TcpStream};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};

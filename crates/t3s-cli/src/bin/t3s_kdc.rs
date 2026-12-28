@@ -47,6 +47,7 @@
 //! one record per establishment (this process's masked deliveries) survive
 //! a restart; a re-ESTABLISH for a known pair replays the record, no fresh
 //! entropy spent, no tape re-commissioned. See crates/t3s-cli/RUNBOOK.md.
+#![forbid(unsafe_code)]
 use std::collections::{HashMap, HashSet};
 use std::net::{TcpListener, TcpStream};
 use std::path::PathBuf;

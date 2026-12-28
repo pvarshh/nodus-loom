@@ -43,7 +43,7 @@ t3s-transport = { path = "crates/t3s-transport", version = "0.1.0" }
 # information-theoretic primitive is hand-implemented in t3s-core and
 # t3s-dispersal (DD-1; 28 §2 "no cryptographic crates"). Entropy enters only
 # behind t3s-establish's KeySource trait; benchmarks use criterion.
-getrandom = "0.3"     # OS CSPRNG behind the KeySource trait (t3s-establish, t3s-cli)
+getrandom = "0.3"     # OS CSPRNG behind the KeySource trait (t3s-establish)
 criterion = "0.5"     # benches only
 
 [profile.release]

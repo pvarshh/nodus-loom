@@ -3,6 +3,8 @@ name = "t3s-clmul"
 version.workspace = true
 edition.workspace = true
 description = "the workspace's single quarantined unsafe site: the AArch64 PMULL carry-less multiply, wrapped as one safe function"
+license-file = "../../LICENSE"
+repository.workspace = true
 publish = false
 
 [dependencies]
