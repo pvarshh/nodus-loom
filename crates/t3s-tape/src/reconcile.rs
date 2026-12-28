@@ -427,7 +427,7 @@ mod tests {
     /// the holder's own ledger covered the consumption with a receive.
     #[test]
     fn theft_is_flagged_when_consumption_has_no_issuer_dispatch() {
-        let mut iss = IssuerLedger::new(stream());
+        let iss = IssuerLedger::new(stream());
         let mut hold = HolderLedger::new(stream());
         hold.receive(ByteRange::new(0, 32), endpoint(), 1)
             .expect("receive");

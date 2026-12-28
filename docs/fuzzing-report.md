@@ -1,7 +1,7 @@
 # t3s fuzzing campaign: 2026-12-25
 
 **Dated before the final test wave:** the current suite on public main is
-231/231; the 188 figure below is the count this campaign ran against.
+262/262; the 188 figure below is the count this campaign ran against.
 
 First libFuzzer/ASan pass over the parser surfaces. Readiness ledger item #1 (hardening); the
 `docs/deployment-readiness.md` §10 gate remains **fuzzing ≥ 24 h per

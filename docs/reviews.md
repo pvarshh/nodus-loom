@@ -68,36 +68,6 @@ harness). Nine divergences:
   bridge path, and superseded time-staleness notes; corrected or folded
   into the ledger.
 
-## Round 2: the establishment and federation adversarial review
-
-Run after the release, scoped to establishment, federation, group epochs and
-dispersal, with the model-vs-code seam as the target: the symbolic models
-prove what the MODELED endpoint refuses, this round drove the shipped code
-through the paths the models do not see (recovery, restart, re-commission,
-hostile frames). Findings E-1 through E-8; the full working notes live in
-[IMPL-NOTES.md](IMPL-NOTES.md) §3, the round's frame is stated there as the
-model-transfer note.
-
-| Finding | Severity | What it was | Disposition |
-|---|---|---|---|
-| E-1 | HIGH | the endpoint pooled every accepted delivery without a duplicate or source rule; one replayed delivery XOR-cancelled its share out of the session pad, and two corrupted KDCs plus one injected replay per endpoint derived a pad the corrupted pair knows, with matching KSVs and no loud failure | fixed: `SharePool`, one contribution per active tape, duplicates and stale tapes ignored, exact-count completion, regression tests |
-| E-2 | HIGH | the restart recovery read the replayed delivery's tag pad from the envelope's key head instead of the delivery region, so every replayed delivery failed its tag and the documented recovery crashed the endpoint | fixed: envelope-offset read; a kill-and-restart drill now re-derives the identical session pad |
-| E-3 | MEDIUM | a re-commission re-issued the same stream id, wedging persisted pairs on their second establishment and blinding the recovery path to cross-commission replay | fixed: per-commission stream ids (decision 18) |
-| E-4 | MEDIUM | hostile establishment frames panicked the endpoint (unknown tape, unverified replay, failed tag, no state dir) | fixed: refuse, log, continue, pointer stays aligned |
-| E-5 | MEDIUM | the group channel's removed-member send-stop was documented as absolute; it is bounded by the boundary epoch against a byzantine holder | doc corrected; the mitigation tier stays committee attestation |
-| E-6 | LOW | release-build shape guards: length equality was debug-only, an all-zero pad was silently acceptable | fixed at the assembly layer (pool length rule + all-zero refusal) |
-| E-7 | LOW | ConsumeWatermark break attempts: guard-order holds; two caller-owned fail-closed edges recorded | honest negative, recorded |
-| E-8 | INFO | verified negatives across split delivery and dispersal (uniformity, constant-flow loops, IDA honesty, measured grace window) | recorded |
-
-## What this page is not
-
-It is not the full working documents: those carried file:line evidence,
-patched-code excerpts, and the honest negatives, and they stay with the
-research corpus. Every fix above is in this repository with its regression
-test; the claim ledger in
-[docs/deployment-readiness.md](deployment-readiness.md) tracks what each
-review covered and what remains institutional (see that document's §9).
-
 ## Round 2: the independent re-audit (six lanes, consolidated)
 
 A second adversarial round ran six independent lanes against the public
@@ -161,3 +131,33 @@ The round's two structural catches were both transfer failures: a
 model-level guarantee the shipped code did not enforce, and baseline
 numbers quoted across a comparator change. The standing claim-classification
 discipline caught both the moment they were re-derived independently.
+
+### The establishment and federation lane: findings E-1 through E-8
+
+Run after the release, scoped to establishment, federation, group epochs and
+dispersal, with the model-vs-code seam as the target: the symbolic models
+prove what the MODELED endpoint refuses, this round drove the shipped code
+through the paths the models do not see (recovery, restart, re-commission,
+hostile frames). Findings E-1 through E-8; the full working notes live in
+[IMPL-NOTES.md](IMPL-NOTES.md) §3, the round's frame is stated there as the
+model-transfer note.
+
+| Finding | Severity | What it was | Disposition |
+|---|---|---|---|
+| E-1 | HIGH | the endpoint pooled every accepted delivery without a duplicate or source rule; one replayed delivery XOR-cancelled its share out of the session pad, and two corrupted KDCs plus one injected replay per endpoint derived a pad the corrupted pair knows, with matching KSVs and no loud failure | fixed: `SharePool`, one contribution per active tape, duplicates and stale tapes ignored, exact-count completion, regression tests |
+| E-2 | HIGH | the restart recovery read the replayed delivery's tag pad from the envelope's key head instead of the delivery region, so every replayed delivery failed its tag and the documented recovery crashed the endpoint | fixed: envelope-offset read; a kill-and-restart drill now re-derives the identical session pad |
+| E-3 | MEDIUM | a re-commission re-issued the same stream id, wedging persisted pairs on their second establishment and blinding the recovery path to cross-commission replay | fixed: per-commission stream ids (decision 18) |
+| E-4 | MEDIUM | hostile establishment frames panicked the endpoint (unknown tape, unverified replay, failed tag, no state dir) | fixed: refuse, log, continue, pointer stays aligned |
+| E-5 | MEDIUM | the group channel's removed-member send-stop was documented as absolute; it is bounded by the boundary epoch against a byzantine holder | doc corrected; the mitigation tier stays committee attestation |
+| E-6 | LOW | release-build shape guards: length equality was debug-only, an all-zero pad was silently acceptable | fixed at the assembly layer (pool length rule + all-zero refusal) |
+| E-7 | LOW | ConsumeWatermark break attempts: guard-order holds; two caller-owned fail-closed edges recorded | honest negative, recorded |
+| E-8 | INFO | verified negatives across split delivery and dispersal (uniformity, constant-flow loops, IDA honesty, measured grace window) | recorded |
+
+## What this page is not
+
+It is not the full working documents: those carried file:line evidence,
+patched-code excerpts, and the honest negatives, and they stay with the
+research corpus. Every fix above is in this repository with its regression
+test; the claim ledger in
+[docs/deployment-readiness.md](deployment-readiness.md) tracks what each
+review covered and what remains institutional (see that document's §9).
