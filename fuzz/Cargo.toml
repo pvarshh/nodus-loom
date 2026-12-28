@@ -76,6 +76,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "fold_combine_semantics"
+path = "fuzz_targets/fold_combine_semantics.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "pad_lifecycle"
 path = "fuzz_targets/pad_lifecycle.rs"
 test = false
