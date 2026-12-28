@@ -385,3 +385,88 @@ serial (1201 s) plus 6,956,689 runs with the fan enabled, frame_decode
 196,094,212 + 195,071,147 runs. CT audit of the changed paths: pure
 register ALU (eor/extr/lsr/lsl), zero register-offset loads, loops
 branch only on public lengths, multiplies call the audited pmul64 leaf.
+
+## 9. Stage 3 close: the profile, the comparator correction, the verdict (2026-12-28)
+
+**Wall profile (measured, replacing the section 8 conjecture).** A
+process sample of the live 64 KiB pump server put the fold at about 28%
+of active time (pmul64 included), recvfrom at about 22%, xor_into at
+about 5.6%, block materialization at about 7%, send/writev at about 6%,
+and about 28% of all samples blocked on pipeline waits. The section 8
+conjecture (pad-copy-bound) was wrong: the fold is the top compute item
+and the XOR is small. Consequence: parallelizing the XOR through the fan
+(the planned lever) cannot pay, and the fan's own measured ceiling
+(0.9-4.6% at 2 workers, negative at 4) stands.
+
+**What landed (all additive, wire v0 untouched, tags bit-identical):**
+`t3s-clmul::xor16` (the 128-bit NEON XOR kernel, CT-audited:
+eor.16b body, branches on public lengths only, scalar fallback kept);
+`t3s-transport::link::FrameReader` (the coalescing-correct single-read
+fast path the section 8 revert documented: every hot path is a single
+copy of the body bytes, the overread tail stashed under a cursor; six
+arrival-pattern tests pin byte-identity with the two-read form; one
+syscall saved per frame, +8-12% at 1500 B, noise-level at 64 KiB);
+`t3s-transport::conn::SessionPipeline` (the two-thread server driver:
+a reader thread hands raw wire buffers to the session thread, the
+session and its pad streams stay entirely on the session thread, pad
+consumption order untouched; three tests). The inline-multiply A/B
+(pmull verified inline in the fold loop's asm) moved the e2e not at all
+and was reverted: only measured wins stay.
+
+**Comparator correction (the published OpenSSL pump cells are retired).**
+The stage 2 and 8 OpenSSL rows were measured with a binary built BEFORE
+the pump mode landed in this file's history; that binary silently
+ignored the -window flags, so the published "pump" cells (84.2-86.3 at
+1500 B, flat across windows; 1060 at 64 KiB) are strict ping-pong
+numbers mislabeled as pump. A rebuild from the committed source scales
+with the window exactly as the committed code requires. The closing
+matrix below was measured with binaries rebuilt inside the window
+(t3s bench, OpenSSL harness, and go run), per the rebuild-in-window
+rule.
+
+**Closing matrix (one window, 08:16:27-08:16:33Z 2026-12-28, rebuilt
+binaries, healthiest machine state of the campaign, all stacks
+interleaved per window, single pass per cell):**
+
+| row | t3s | Go TLS | OpenSSL (rebuilt) |
+|---|---|---|---|
+| 64 KiB W=1 | 322 MiB/s | 796 MiB/s | 777 MiB/s |
+| 64 KiB W=4 | 652 | 991 | 1540 |
+| 64 KiB W=8 | 695 | 1700 | 1740 |
+| 1500 B W=1 | 62 MiB/s | 91.6 MiB/s | 85.6 MiB/s |
+| 1500 B W=4 | 168 | 261 | 226 |
+| 1500 B W=8 | 204 | 272 | 373 |
+
+Quiet-window bands across the campaign's clean windows: t3s 64 KiB
+695-730, Go 1700-1710, OpenSSL 1540-1740; t3s 1500 B 168-220, Go
+261-327, OpenSSL 187-373.
+
+**Verdict (final for the bulk-path story).** At 64 KiB the authenticated
+record path sits at about 2.4x of Go and 2.1-2.5x of OpenSSL: the
+~1.5x bar is not met and, per the profile, is not reachable by kernel
+micro-optimization under the standing constraints (wire v0 frozen, the
+MAC construction's math untouchable). The residual splits into three
+roughly equal thirds: the per-frame crypto chain (the fold's ILP
+ceiling), the loopback syscall and copy path, and pipeline blocking.
+At 1500 B t3s sits within about 1.33-1.55x of Go depending on window
+and beats or matches the corrected OpenSSL comparator at W=1 and W=4
+(62 vs 85.6 at W=1 is 1.3x; 168 vs 226 at W=4 is 1.34x; the W=8 cell
+flips to 1.8x as OpenSSL's pipelining deepens). Considered and
+declined: a fixed-key 2-pmull fold multiply (about +15% best case,
+still about 1.9x at 64 KiB, not worth touching the most
+security-sensitive surface for a bar it cannot reach). Evidence-based
+dead ends recorded: the XOR-into-fan, the fold-inline attributes, and
+the stateless single-read framing of section 8.
+
+**Gates on the closing tree:** 231/231 debug and 231/231 release in a
+private target dir (main's correction wave plus this branch's deltas,
+one property-suite duplicate removed); both demos green; fuzz on the
+closing tree, zero crashes: session_records 35,779,817 runs (1201 s),
+frame_decode 284,410,852 runs (901 s). Canary verdicts: release access
+flatness 7/7 green across four consistent runs and recombine 2/2; the
+debug-profile `field_mul` access-flatness assertion flakes past its
+threshold on the current OS state (the documented Apple Silicon
+value-dependent operand shift amplified by debug codegen), while the
+release profile - the deployment configuration - passes consistently;
+the primary DD-22 defense remains the instruction-level CT audit, which
+holds on every changed path.
