@@ -404,6 +404,78 @@ impl From<WireError> for SessionError {
     }
 }
 
+/// The payload location of an in-place receive: the bytes
+/// `buf[start..start + len]` of the caller's wire buffer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct PayloadRange {
+    pub start: usize,
+    pub len: usize,
+}
+
+/// What an in-place receive accepted: application data left in the
+/// caller's buffer, or a tier announce that moved (or re-asserted) the
+/// label.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum RecvOutcomeInPlace {
+    Data(PayloadRange),
+    TierChanged { from: u8, to: u8 },
+}
+
+/// Why a batch receive stopped: frame `index` failed with `error`; the
+/// outcomes of the frames before it are in `partial`, exactly the state
+/// a sequential loop that stopped at `index` would hold.
+#[derive(Debug)]
+pub struct BatchRecvError {
+    pub index: usize,
+    pub error: SessionError,
+    pub partial: Vec<RecvOutcomeInPlace>,
+}
+
+/// Strict-parse one frame body in place: the exact checks
+/// `wire::decode_frame` applies, without materializing the `Frame`.
+/// Returns `(frame_type, tier, flags, epoch, seq, payload_start,
+/// payload_len)` with the offsets relative to `buf`; the stream check
+/// stays with the session, exactly where `recv_frame` does it.
+fn parse_frame_in_buf(
+    buf: &[u8],
+) -> Result<(FrameType, u8, u8, u32, u32, usize, usize), SessionError> {
+    let hdr_len = crate::wire::HEADER_LEN;
+    let tag_len = crate::wire::TAG_LEN;
+    if buf.len() < hdr_len + tag_len {
+        return Err(SessionError::Wire(WireError::TooShort));
+    }
+    if buf[0..4] != crate::wire::MAGIC {
+        return Err(SessionError::Wire(WireError::BadMagic));
+    }
+    if buf[4] != crate::wire::WIRE_VERSION {
+        return Err(SessionError::Wire(WireError::BadVersion(buf[4])));
+    }
+    let frame_type = FrameType::from_u8(buf[5])
+        .ok_or(SessionError::Wire(WireError::UnknownFrameType(buf[5])))?;
+    let tier = buf[6];
+    let flags = buf[7];
+    if flags & !0x01 != 0 {
+        return Err(SessionError::Wire(WireError::BadFlags(flags)));
+    }
+    let epoch = u32::from_le_bytes(buf[8..12].try_into().expect("4 bytes"));
+    let seq = u32::from_le_bytes(buf[12..16].try_into().expect("4 bytes"));
+    let declared = u16::from_le_bytes(buf[32..34].try_into().expect("2 bytes")) as usize;
+    let total = hdr_len + declared + tag_len;
+    if buf.len() < total {
+        return Err(SessionError::Wire(WireError::Truncated {
+            declared,
+            got: buf.len() - hdr_len - tag_len,
+        }));
+    }
+    if buf.len() > total {
+        return Err(SessionError::Wire(WireError::TrailingBytes {
+            expected: total,
+            got: buf.len(),
+        }));
+    }
+    Ok((frame_type, tier, flags, epoch, seq, hdr_len, declared))
+}
+
 /// Which endpoint of the pair this session is. The carve's slices are
 /// direction-labeled by CONVENTION (slice 1 = initiator→responder, slice 2 =
 /// responder→initiator): both endpoints hold identical bytes, and the side
@@ -795,6 +867,444 @@ impl Session {
                 Ok(RecvOutcome::Data(frame.payload))
             }
         }
+    }
+
+    /// Verify one already-parsed frame against its tag with the next
+    /// one-time pad slice: the canonical header rebuild plus the payload
+    /// slice, no `Frame`, no payload copy. The pad consumption and
+    /// burn-on-fail discipline are `verify_message`'s exactly; large folds
+    /// fan across the fold pool exactly as the materialized path does.
+    fn verify_in_buf(
+        &mut self,
+        frame_type: FrameType,
+        tier: u8,
+        flags: u8,
+        epoch: u32,
+        seq: u32,
+        payload: &[u8],
+        tag: &t3s_core::mac::Tag,
+    ) -> Option<bool> {
+        let mut hdr = [0u8; crate::wire::HEADER_LEN];
+        crate::wire::encode_header_into(
+            &mut hdr,
+            frame_type,
+            tier,
+            flags,
+            epoch,
+            seq,
+            self.stream_id,
+            payload.len(),
+        );
+        let total = crate::wire::HEADER_LEN + payload.len();
+        if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
+            let a = self.mac_recv.key().a;
+            let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
+                t3s_core::mac::message_blocks_of(&[&hdr, payload]).into();
+            let fold = crate::foldpool::fold_pool().fold(a, blocks);
+            self.mac_recv.verify_message_folded(fold, tag)
+        } else {
+            self.mac_recv.verify_message(&[&hdr, payload], tag)
+        }
+    }
+
+    /// Receive one frame straight out of the caller's wire buffer: the
+    /// strict decode, the stream and punctuality gates, the tag verify, and
+    /// the OTP open all run against the buffer's own regions; no `Frame` and
+    /// no payload copy are materialized. Decisions, errors, and pad state
+    /// are bit-identical to `recv_frame_bytes` on the same bytes (pinned by
+    /// the differential suite). An OTP-protected payload is opened IN PLACE:
+    /// the returned range holds plaintext after the call.
+    pub fn recv_frame_in_buf(
+        &mut self,
+        buf: &mut [u8],
+    ) -> Result<RecvOutcomeInPlace, SessionError> {
+        let (frame_type, tier, flags, epoch, seq, pay_start, pay_len) =
+            parse_frame_in_buf(buf)?;
+        let got_stream = StreamId(buf[16..32].try_into().expect("16 bytes"));
+        if got_stream != self.stream_id {
+            return Err(SessionError::WrongStream {
+                got: got_stream,
+                expected: self.stream_id,
+            });
+        }
+        let mut tag_bytes = [0u8; crate::wire::TAG_LEN];
+        tag_bytes
+            .copy_from_slice(&buf[pay_start + pay_len..pay_start + pay_len + crate::wire::TAG_LEN]);
+        let tag = t3s_core::mac::Tag(tag_bytes);
+        match frame_type {
+            FrameType::ResyncReq | FrameType::ResyncAck => {
+                Err(SessionError::NotData { frame_type })
+            }
+            FrameType::TierAnnounce => {
+                self.recv.accept(epoch, seq)?;
+                let ok = {
+                    let payload = &buf[pay_start..pay_start + pay_len];
+                    self.verify_in_buf(frame_type, tier, flags, epoch, seq, payload, &tag)
+                }
+                .ok_or(SessionError::TagpadExhausted)?;
+                if !ok {
+                    return Err(SessionError::BadTag { epoch, seq });
+                }
+                if pay_len != 1 {
+                    return Err(SessionError::BadResyncPayload);
+                }
+                let new_tier = buf[pay_start];
+                if new_tier > crate::wire::TIER_PLAINTEXT_LOUD {
+                    return Err(SessionError::TierOutOfRange { got: new_tier });
+                }
+                if new_tier > self.tier_byte {
+                    let from = self.tier_byte;
+                    self.tier_byte = new_tier;
+                    Ok(RecvOutcomeInPlace::TierChanged { from, to: new_tier })
+                } else if new_tier == self.tier_byte {
+                    Ok(RecvOutcomeInPlace::TierChanged {
+                        from: self.tier_byte,
+                        to: self.tier_byte,
+                    })
+                } else {
+                    Err(SessionError::TierNotADowngrade {
+                        got: new_tier,
+                        current: self.tier_byte,
+                    })
+                }
+            }
+            _ => {
+                self.recv.accept(epoch, seq)?;
+                let ok = {
+                    let payload = &buf[pay_start..pay_start + pay_len];
+                    self.verify_in_buf(frame_type, tier, flags, epoch, seq, payload, &tag)
+                }
+                .ok_or(SessionError::TagpadExhausted)?;
+                if !ok {
+                    return Err(SessionError::BadTag { epoch, seq });
+                }
+                if Protection::from_flags(flags) == Protection::Otp {
+                    self.otp_recv
+                        .open(&mut buf[pay_start..pay_start + pay_len])
+                        .ok_or(SessionError::OtpExhausted)?;
+                }
+                Ok(RecvOutcomeInPlace::Data(PayloadRange {
+                    start: pay_start,
+                    len: pay_len,
+                }))
+            }
+        }
+    }
+
+    /// Receive a batch of frames out of one wire buffer, the folds of all
+    /// verifiable frames computed in ONE interleaved pass (the cross-frame
+    /// ILP twin of the per-frame fold, `mac::fold_parts_interleaved`;
+    /// bit-identical values, evaluation order only). Frames whose fold is
+    /// fanned (block count at or above the fan threshold) ride the fold pool
+    /// per frame exactly as the single-frame path does.
+    ///
+    /// The per-frame discipline is the sequential loop's exactly, in the
+    /// same order: stream check, punctual accept, pad slice, tag compare,
+    /// OTP open. The batch stops at the FIRST failure: frames after it are
+    /// not verified and consume nothing, exactly as a sequential loop that
+    /// stopped (the failing frame's index, error, and the outcomes before it
+    /// come back in [`BatchRecvError`]). A fold precomputed for a frame the
+    /// batch never verifies is wasted compute only: no pad, no slot, no
+    /// state ever moves in the precompute pass.
+    pub fn recv_batch_in_buf(
+        &mut self,
+        buf: &mut [u8],
+        frames: &[(usize, usize)],
+    ) -> Result<Vec<RecvOutcomeInPlace>, BatchRecvError> {
+        // Phase 1: strict parse + canonical header + tag, stopping at the
+        // first parse failure (its error surfaces in phase 2, after the
+        // frames before it are fully processed: the sequential semantics).
+        struct Desc {
+            off: usize,
+            frame_type: FrameType,
+            flags: u8,
+            epoch: u32,
+            seq: u32,
+            pay_start: usize,
+            pay_len: usize,
+            tag: [u8; crate::wire::TAG_LEN],
+        }
+        let mut descs: Vec<Desc> = Vec::with_capacity(frames.len());
+        let mut hdrs: Vec<[u8; crate::wire::HEADER_LEN]> = Vec::with_capacity(frames.len());
+        let mut parse_err: Option<SessionError> = None;
+        for &(off, len) in frames {
+            match parse_frame_in_buf(&buf[off..off + len]) {
+                Ok((frame_type, tier, flags, epoch, seq, pay_start, pay_len)) => {
+                    let mut hdr = [0u8; crate::wire::HEADER_LEN];
+                    crate::wire::encode_header_into(
+                        &mut hdr,
+                        frame_type,
+                        tier,
+                        flags,
+                        epoch,
+                        seq,
+                        self.stream_id,
+                        pay_len,
+                    );
+                    let mut tag_bytes = [0u8; crate::wire::TAG_LEN];
+                    tag_bytes.copy_from_slice(&buf[off + pay_start + pay_len..off + pay_start + pay_len + crate::wire::TAG_LEN]);
+                    descs.push(Desc { off, frame_type, flags, epoch, seq, pay_start, pay_len, tag: tag_bytes });
+                    hdrs.push(hdr);
+                }
+                Err(e) => {
+                    parse_err = Some(e);
+                    break;
+                }
+            }
+        }
+        let count = descs.len();
+        // Phase 1b: the folds. Fanned frames ride the pool; the rest
+        // interleave (two or more) or fold serially (one).
+        let key = self.mac_recv.key().a;
+        let mut folds: Vec<Option<t3s_core::field::FieldElem>> = vec![None; count];
+        let mut small: Vec<usize> = Vec::new();
+        for (i, d) in descs.iter().enumerate() {
+            let total = crate::wire::HEADER_LEN + d.pay_len;
+            if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
+                let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
+                    t3s_core::mac::message_blocks_of(&[
+                        &hdrs[i],
+                        &buf[d.off + crate::wire::HEADER_LEN..d.off + crate::wire::HEADER_LEN + d.pay_len],
+                    ])
+                    .into();
+                folds[i] = Some(crate::foldpool::fold_pool().fold(key, blocks));
+            } else {
+                small.push(i);
+            }
+        }
+        if small.len() >= 2 {
+            let views: Vec<alloc::vec::Vec<&[u8]>> = small
+                .iter()
+                .map(|&i| {
+                    let d = &descs[i];
+                    vec![
+                        &hdrs[i][..],
+                        &buf[d.off + crate::wire::HEADER_LEN
+                            ..d.off + crate::wire::HEADER_LEN + d.pay_len],
+                    ]
+                })
+                .collect();
+            let refs: Vec<&[&[u8]]> = views.iter().map(|v| v.as_slice()).collect();
+            let vals = t3s_core::mac::fold_parts_interleaved(key, &refs);
+            for (k, &i) in small.iter().enumerate() {
+                folds[i] = Some(vals[k]);
+            }
+        } else {
+            for &i in &small {
+                let d = &descs[i];
+                folds[i] = Some(t3s_core::mac::fold_message(
+                    key,
+                    &[
+                        &hdrs[i][..],
+                        &buf[d.off + crate::wire::HEADER_LEN
+                            ..d.off + crate::wire::HEADER_LEN + d.pay_len],
+                    ],
+                ));
+            }
+        }
+        // Phase 2: the sequential discipline, in order, stopping at the
+        // first failure.
+        let mut outcomes: Vec<RecvOutcomeInPlace> = Vec::with_capacity(count);
+        for i in 0..count {
+            let d = &descs[i];
+            let got_stream = StreamId(buf[d.off + 16..d.off + 32].try_into().expect("16 bytes"));
+            if got_stream != self.stream_id {
+                return Err(BatchRecvError {
+                    index: i,
+                    error: SessionError::WrongStream {
+                        got: got_stream,
+                        expected: self.stream_id,
+                    },
+                    partial: outcomes,
+                });
+            }
+            let stop = |index: usize, error: SessionError, partial: &mut Vec<RecvOutcomeInPlace>| {
+                BatchRecvError {
+                    index,
+                    error,
+                    partial: std::mem::take(partial),
+                }
+            };
+            match d.frame_type {
+                FrameType::ResyncReq | FrameType::ResyncAck => {
+                    return Err(stop(
+                        i,
+                        SessionError::NotData { frame_type: d.frame_type },
+                        &mut outcomes,
+                    ));
+                }
+                FrameType::TierAnnounce => {
+                    if let Err(e) = self.recv.accept(d.epoch, d.seq) {
+                        return Err(stop(i, SessionError::Guard(e), &mut outcomes));
+                    }
+                    let fold = folds[i].expect("phase 1 folded every frame");
+                    let ok = self
+                        .mac_recv
+                        .verify_message_folded(fold, &t3s_core::mac::Tag(d.tag))
+                        .ok_or(SessionError::TagpadExhausted);
+                    let ok = match ok {
+                        Ok(v) => v,
+                        Err(e) => return Err(stop(i, e, &mut outcomes)),
+                    };
+                    if !ok {
+                        return Err(stop(
+                            i,
+                            SessionError::BadTag {
+                                epoch: d.epoch,
+                                seq: d.seq,
+                            },
+                            &mut outcomes,
+                        ));
+                    }
+                    if d.pay_len != 1 {
+                        return Err(stop(i, SessionError::BadResyncPayload, &mut outcomes));
+                    }
+                    let new_tier = buf[d.off + d.pay_start];
+                    if new_tier > crate::wire::TIER_PLAINTEXT_LOUD {
+                        return Err(stop(
+                            i,
+                            SessionError::TierOutOfRange { got: new_tier },
+                            &mut outcomes,
+                        ));
+                    }
+                    if new_tier > self.tier_byte {
+                        let from = self.tier_byte;
+                        self.tier_byte = new_tier;
+                        outcomes.push(RecvOutcomeInPlace::TierChanged { from, to: new_tier });
+                    } else if new_tier == self.tier_byte {
+                        outcomes.push(RecvOutcomeInPlace::TierChanged {
+                            from: self.tier_byte,
+                            to: self.tier_byte,
+                        });
+                    } else {
+                        return Err(stop(
+                            i,
+                            SessionError::TierNotADowngrade {
+                                got: new_tier,
+                                current: self.tier_byte,
+                            },
+                            &mut outcomes,
+                        ));
+                    }
+                }
+                _ => {
+                    if let Err(e) = self.recv.accept(d.epoch, d.seq) {
+                        return Err(stop(i, SessionError::Guard(e), &mut outcomes));
+                    }
+                    let fold = folds[i].expect("phase 1 folded every frame");
+                    let ok = self
+                        .mac_recv
+                        .verify_message_folded(fold, &t3s_core::mac::Tag(d.tag))
+                        .ok_or(SessionError::TagpadExhausted);
+                    let ok = match ok {
+                        Ok(v) => v,
+                        Err(e) => return Err(stop(i, e, &mut outcomes)),
+                    };
+                    if !ok {
+                        return Err(stop(
+                            i,
+                            SessionError::BadTag {
+                                epoch: d.epoch,
+                                seq: d.seq,
+                            },
+                            &mut outcomes,
+                        ));
+                    }
+                    if Protection::from_flags(d.flags) == Protection::Otp {
+                        let open = self.otp_recv.open(
+                            &mut buf[d.off + d.pay_start..d.off + d.pay_start + d.pay_len],
+                        );
+                        if open.is_none() {
+                            return Err(stop(i, SessionError::OtpExhausted, &mut outcomes));
+                        }
+                    }
+                    outcomes.push(RecvOutcomeInPlace::Data(PayloadRange {
+                        start: d.off + d.pay_start,
+                        len: d.pay_len,
+                    }));
+                }
+            }
+        }
+        if let Some(e) = parse_err {
+            return Err(BatchRecvError {
+                index: count,
+                error: e,
+                partial: outcomes,
+            });
+        }
+        Ok(outcomes)
+    }
+
+    /// The relay/echo seal: turn one RECEIVED frame body (header ‖ payload
+    /// ‖ tag, exactly `recv_frame_in_buf`'s input shape) into the wire bytes
+    /// of the reply record, in place. The reply payload IS the buffer's
+    /// payload region (its plaintext after the receive), so the reply's
+    /// length is the received frame's length and no payload copy exists on
+    /// the relay path. The output is byte-identical to
+    /// `send_record(&payload, protection)`'s wire bytes for the same payload
+    /// and session state (pinned by the differential suite), and the
+    /// consumption discipline is `send_record`'s exactly: the pre-checks
+    /// refuse BEFORE any slot, OTP, or tagpad byte moves, then one message
+    /// slot, the reply's OTP slice, and the reply's tagpad slice are
+    /// consumed together with the sequence number.
+    pub fn echo_record_in_buf(
+        &mut self,
+        buf: &mut [u8],
+        protection: Protection,
+    ) -> Result<(), SessionError> {
+        let total = buf.len();
+        let hdr_len = crate::wire::HEADER_LEN;
+        let tag_len = crate::wire::TAG_LEN;
+        if total < hdr_len + tag_len {
+            return Err(SessionError::Wire(WireError::TooShort));
+        }
+        let payload_len = total - hdr_len - tag_len;
+        let max_payload = crate::link::MAX_FRAME - hdr_len - tag_len;
+        if payload_len > max_payload {
+            return Err(SessionError::PayloadTooLong {
+                got: payload_len,
+                max: max_payload,
+            });
+        }
+        if protection == Protection::Otp && self.otp_send.remaining() < payload_len as u64 {
+            return Err(SessionError::OtpExhausted);
+        }
+        let seq = self.send.consume_slot()?;
+        let flags = protection.flag_bit();
+        crate::wire::encode_header_into(
+            (&mut buf[..hdr_len]).try_into().expect("HEADER_LEN slice"),
+            FrameType::Data,
+            self.tier_byte,
+            flags,
+            self.send.epoch(),
+            seq,
+            self.stream_id,
+            payload_len,
+        );
+        if protection == Protection::Otp {
+            self.otp_send
+                .seal(&mut buf[hdr_len..hdr_len + payload_len])
+                .ok_or(SessionError::OtpExhausted)?;
+        }
+        let tag = if (hdr_len + payload_len)
+            .div_ceil(16)
+            >= crate::foldpool::FOLD_FAN_MIN_BLOCKS
+        {
+            let a = self.mac_send.key().a;
+            let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
+                t3s_core::mac::message_blocks_of(&[&buf[..hdr_len], &buf[hdr_len..hdr_len + payload_len]])
+                    .into();
+            let fold = crate::foldpool::fold_pool().fold(a, blocks);
+            self.mac_send
+                .sign_message_folded(fold)
+                .ok_or(SessionError::TagpadExhausted)?
+        } else {
+            self.mac_send
+                .sign_message(&[&buf[..hdr_len], &buf[hdr_len..hdr_len + payload_len]])
+                .ok_or(SessionError::TagpadExhausted)?
+        };
+        buf[hdr_len + payload_len..total].copy_from_slice(&tag.0);
+        Ok(())
     }
 
     /// Advance the epoch on the SEND side (this direction's window must be

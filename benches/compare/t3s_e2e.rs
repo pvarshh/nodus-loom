@@ -37,7 +37,8 @@ use t3s_core::carve::CarveLayout;
 use t3s_core::pad::{PadStream, StreamId};
 use t3s_establish::span::{EstablishmentSpan, RingSpan};
 use t3s_tape::EndpointTag;
-use t3s_transport::link;
+use t3s_transport::link::{self, FrameBatchReader};
+use t3s_transport::session::RecvOutcomeInPlace;
 use t3s_transport::wire::{HEADER_LEN, TAG_LEN, TIER_RING};
 use t3s_transport::{Protection, Session, Side};
 
@@ -130,22 +131,31 @@ fn echo_server(
     // Nagle+delayed-ACK interaction, load-amplified, order-of-magnitude.
     sock.set_nodelay(true).expect("server nodelay");
     let mut session = session;
-    // The two-thread server driver: a reader thread decodes pipelined
-    // requests while this thread verifies and answers. The session lives
-    // only on this thread (pad order untouched); the reader sees bytes.
+    // The two-thread server driver: a reader thread reads BATCHES of
+    // pipelined requests while this thread verifies, echoes in place, and
+    // answers. The session lives only on this thread (pad order untouched);
+    // the reader sees bytes. The receive verifies straight out of the batch
+    // buffer (no Frame, no payload copy), the reply re-seals the same buffer
+    // in place (no payload copy on the send side either), and the whole
+    // batch's replies go out in ONE vectored write.
     let read_half = sock.try_clone().expect("server try_clone");
     let mut pipe = t3s_transport::conn::SessionPipeline::spawn(read_half);
     for _ in 0..iters {
-        let buf = pipe.next_wire().expect("server recv").expect("server link");
-        let (frame, tag) = t3s_transport::wire::decode_frame(&buf).expect("server decode");
-        let payload = match session.recv_frame(frame, tag).expect("server verify") {
-            t3s_transport::RecvOutcome::Data(p) => p,
-            other => panic!("server got non-data outcome: {other:?}"),
-        };
-        let wire = session
-            .send_record(&payload, Protection::Otp)
-            .expect("server seal");
-        link::send_session_frame(&mut sock, &wire).expect("server send");
+        let mut batch = pipe.next_batch().expect("server recv").expect("server link");
+        let mut replies: Vec<&[u8]> = Vec::with_capacity(batch.len());
+        for &(off, len) in &batch.frames {
+            match session.recv_frame_in_buf(&mut batch.buf[off..off + len]).expect("server verify") {
+                RecvOutcomeInPlace::Data(_) => {}
+                other => panic!("server got non-data outcome: {other:?}"),
+            }
+            session
+                .echo_record_in_buf(&mut batch.buf[off..off + len], Protection::Otp)
+                .expect("server seal");
+        }
+        for &(off, len) in &batch.frames {
+            replies.push(&batch.buf[off..off + len]);
+        }
+        link::write_frames(&mut sock, &replies).expect("server send");
     }
     pipe.join();
     // drain until the client closes
@@ -216,7 +226,7 @@ fn main() {
         thread::spawn(move || echo_server(listener, sb, 2, done_tx));
         let mut session = sa;
         let mut sock = client_sock;
-        let mut reader = link::FrameReader::new();
+        let mut reader = FrameBatchReader::new();
         round(&mut session, &mut reader, &mut sock, size);
         window.store(true, Ordering::Relaxed);
         let before = counter.load(Ordering::Relaxed);
@@ -244,7 +254,7 @@ fn main() {
     let mut session = sa;
     let mut sock = client_sock;
 
-    let mut reader = link::FrameReader::new();
+    let mut reader = FrameBatchReader::new();
     for _ in 0..warmup_iters {
         round(&mut session, &mut reader, &mut sock, size);
     }
@@ -255,23 +265,23 @@ fn main() {
             round(&mut session, &mut reader, &mut sock, size);
         }
     } else {
-        // Windowed pump: fill the window, then slide (one echo read + one
-        // send per step), then drain. Measures the record path's pipelined
-        // throughput instead of the RTT-bound strict ping-pong. Same
+        // Windowed pump: fill the window, then slide. Each step reads one
+        // BATCH of echoes (however many the peer pipelined) and refills the
+        // window with just as many sends, so the window depth stays at the
+        // pump window while the syscalls amortize across the batch. Same
         // methodology switch as the Go and OpenSSL harnesses (-window).
-        send_only(
-            &mut session,
-            &mut sock,
-            size,
-            pump_window.min(measured_iters),
-        );
-        for _ in pump_window..measured_iters {
-            recv_one(&mut session, &mut reader, &mut sock, size);
-            send_only(&mut session, &mut sock, size, 1);
-        }
-        recv_one(&mut session, &mut reader, &mut sock, size); // window refill step
-        for _ in 1..pump_window.min(measured_iters) {
-            recv_one(&mut session, &mut reader, &mut sock, size);
+        let window = pump_window.min(measured_iters);
+        let mut sent = window;
+        send_only(&mut session, &mut sock, size, window);
+        let mut recvd = 0;
+        while recvd < measured_iters {
+            let k = recv_step(&mut session, &mut reader, &mut sock, size);
+            recvd += k;
+            if sent < measured_iters {
+                let n = k.min(measured_iters - sent);
+                send_only(&mut session, &mut sock, size, n);
+                sent += n;
+            }
         }
     }
     let elapsed = t0.elapsed();
@@ -303,31 +313,43 @@ fn tcp_pair(
 
 fn send_only(session: &mut Session, sock: &mut CountingTcp, size: usize, n: usize) {
     let payload = vec![0x5au8; size];
+    let mut wires: Vec<Vec<u8>> = Vec::with_capacity(n);
     for _ in 0..n {
-        let wire = session
-            .send_record(&payload, Protection::Otp)
-            .expect("seal");
-        link::send_session_frame(sock, &wire).expect("send");
+        wires.push(session.send_record(&payload, Protection::Otp).expect("seal"));
     }
+    let refs: Vec<&[u8]> = wires.iter().map(|w| w.as_slice()).collect();
+    link::write_frames(sock, &refs).expect("send");
 }
 
-fn recv_one(
+/// Read one batch of echoes and verify every frame of it; returns how many
+/// echoes arrived in the batch.
+fn recv_step(
     session: &mut Session,
-    reader: &mut link::FrameReader,
+    reader: &mut FrameBatchReader,
     sock: &mut CountingTcp,
     size: usize,
-) {
-    let (frame, tag) = link::recv_session_frame_with(reader, sock).expect("recv");
-    let got = match session.recv_frame(frame, tag).expect("verify") {
-        t3s_transport::RecvOutcome::Data(p) => p,
-        other => panic!("non-data outcome: {other:?}"),
-    };
-    assert_eq!(got.len(), size, "echo payload length");
+) -> usize {
+    let batch = reader.read_batch(sock).expect("recv");
+    let mut buf = batch.buf;
+    let outcomes = session
+        .recv_batch_in_buf(&mut buf, &batch.frames)
+        .expect("verify");
+    let mut n = 0;
+    for o in &outcomes {
+        match o {
+            RecvOutcomeInPlace::Data(r) => {
+                assert_eq!(r.len, size, "echo payload length");
+                n += 1;
+            }
+            other => panic!("non-data outcome: {other:?}"),
+        }
+    }
+    n
 }
 
 fn round(
     session: &mut Session,
-    reader: &mut link::FrameReader,
+    reader: &mut FrameBatchReader,
     sock: &mut CountingTcp,
     size: usize,
 ) {
@@ -336,10 +358,5 @@ fn round(
         .send_record(&payload, Protection::Otp)
         .expect("seal");
     link::send_session_frame(sock, &wire).expect("send");
-    let (frame, tag) = link::recv_session_frame_with(reader, sock).expect("recv");
-    let got = match session.recv_frame(frame, tag).expect("verify") {
-        t3s_transport::RecvOutcome::Data(p) => p,
-        other => panic!("non-data outcome: {other:?}"),
-    };
-    assert_eq!(got.len(), size, "echo payload length");
+    assert_eq!(recv_step(session, reader, sock, size), 1, "one echo per round");
 }

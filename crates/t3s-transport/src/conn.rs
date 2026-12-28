@@ -34,24 +34,28 @@ use crate::resync::{self, ResyncFrame, ResyncReport};
 use crate::session::{Protection, Session, SessionError};
 use crate::wire::{decode_frame, FrameType};
 
-/// The queue capacity between the reader and the session thread, in
-/// frames. At the wire's [`MAX_FRAME`](crate::link::MAX_FRAME) of 64 KiB
-/// the queued bytes are bounded at 2 MiB; beyond that the reader blocks on
-/// its send, stops reading the socket, and the kernel's receive buffer is
-/// the next bound, so TCP backpressure propagates to the peer exactly as
-/// it did in the one-thread design (the unbounded channel that stood here
-/// first let a peer queue megabytes per millisecond with zero
-/// consumption: the DoS budget a queue between I/O and crypto must carry
-/// is this bound, and it is stated, not assumed).
-pub const PIPELINE_QUEUE_CAP: usize = 32;
+/// The queue capacity between the reader and the session thread, in BATCH
+/// buffers. Each batch buffer is a [`WireBatch`] holding at most
+/// [`FRAME_BATCH_BYTES`](crate::link::FRAME_BATCH_BYTES) bytes (four 64 KiB
+/// frames with their prefixes), so the queued bytes are bounded at
+/// 8 x 262 160 B, about 2 MiB, the same stated bound the per-frame queue
+/// carried (32 x 64 KiB); beyond it the reader blocks on its send, stops
+/// reading the socket, and the kernel's receive buffer is the next bound,
+/// so TCP backpressure propagates to the peer exactly as it did in the
+/// one-thread design (the unbounded channel that stood here first let a
+/// peer queue megabytes per millisecond with zero consumption: the DoS
+/// budget a queue between I/O and crypto must carry is this bound, and it
+/// is stated, not assumed).
+pub const PIPELINE_QUEUE_CAP: usize = 8;
 
-/// The two-thread connection driver: a reader thread decodes frames off the
-/// wire while the session thread verifies and answers.
+/// The two-thread connection driver: a reader thread reads BATCHES of
+/// coalesced frames off the wire while the session thread verifies and
+/// answers.
 ///
 /// The overlap is I/O with crypto, never crypto with crypto: the reader
-/// thread touches ONLY bytes (it holds a [`FrameReader`] over its own
-/// `try_clone` of the stream) and hands raw wire buffers across a
-/// BOUNDED channel of [`PIPELINE_QUEUE_CAP`] frames; when the session
+/// thread touches ONLY bytes (it holds a [`FrameBatchReader`] over its own
+/// `try_clone` of the stream) and hands whole [`WireBatch`] buffers across
+/// a BOUNDED channel of [`PIPELINE_QUEUE_CAP`] batches; when the session
 /// thread is slow the reader blocks on its send, which stops the socket
 /// reads and propagates backpressure to the peer.
 /// The session - its pad streams, its ledgers, the punctuality gate - lives
@@ -65,7 +69,10 @@ pub const PIPELINE_QUEUE_CAP: usize = 32;
 /// policy the caller set; a host that needs teardown on silence sets a
 /// read timeout on the stream it hands to [`spawn`](SessionPipeline::spawn).
 pub struct SessionPipeline {
-    rx: std::sync::mpsc::Receiver<Result<Vec<u8>, LinkError>>,
+    rx: std::sync::mpsc::Receiver<Result<crate::link::WireBatch, LinkError>>,
+    /// A batch the `next_wire` compatibility form received with frames
+    /// still undelivered: the buffer plus a cursor over its frame ranges.
+    pending: Option<(crate::link::WireBatch, std::vec::IntoIter<(usize, usize)>)>,
     reader: Option<std::thread::JoinHandle<()>>,
 }
 
@@ -77,16 +84,16 @@ impl SessionPipeline {
         let reader = std::thread::Builder::new()
             .name("t3s-frame-reader".into())
             .spawn(move || {
-                let mut fr = crate::link::FrameReader::new();
+                let mut fr = crate::link::FrameBatchReader::new();
                 loop {
-                    match fr.read_frame(&mut stream) {
-                        Ok(buf) => {
+                    match fr.read_batch(&mut stream) {
+                        Ok(batch) => {
                             // Blocks when the session thread has not
                             // consumed a frame yet: the socket read stops,
                             // and backpressure propagates. Wakes with an
                             // error when the session thread drops the
                             // receiver.
-                            if tx.send(Ok(buf)).is_err() {
+                            if tx.send(Ok(batch)).is_err() {
                                 return; // session thread gone: stop reading
                             }
                         }
@@ -100,16 +107,41 @@ impl SessionPipeline {
             .expect("spawn frame reader");
         SessionPipeline {
             rx,
+            pending: None,
             reader: Some(reader),
         }
     }
 
-    /// The session thread's receive step: the next wire buffer, or the
+    /// The session thread's receive step: the next wire BATCH, or the
     /// terminal link error. `None` after the reader has exited and the
     /// channel drained (peer closed cleanly between frames surfaces as the
     /// link error the free forms return, never as `None`).
-    pub fn next_wire(&mut self) -> Option<Result<Vec<u8>, LinkError>> {
+    pub fn next_batch(&mut self) -> Option<Result<crate::link::WireBatch, LinkError>> {
         self.rx.recv().ok()
+    }
+
+    /// The per-frame compatibility form of [`next_batch`]: the next wire
+    /// buffer, one frame at a time, batches split as they arrive. The frame
+    /// byte sequence is identical to the batch form's frames in order.
+    pub fn next_wire(&mut self) -> Option<Result<Vec<u8>, LinkError>> {
+        loop {
+            if let Some((batch, iter)) = &mut self.pending {
+                if let Some((start, len)) = iter.next() {
+                    return Some(Ok(batch.buf[start..start + len].to_vec()));
+                }
+                self.pending = None;
+            }
+            match self.next_batch()? {
+                Err(e) => return Some(Err(e)),
+                Ok(batch) => {
+                    if batch.is_empty() {
+                        continue;
+                    }
+                    let iter = batch.frames.clone().into_iter();
+                    self.pending = Some((batch, iter));
+                }
+            }
+        }
     }
 
     /// Wait for the reader thread. Called on teardown; the reader exits on

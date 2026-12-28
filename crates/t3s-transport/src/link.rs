@@ -298,3 +298,202 @@ pub fn recv_session_frame_with(
     let (frame, tag) = decode_frame(&buf).map_err(LinkError::Wire)?;
     Ok((frame, tag))
 }
+
+/// One batch of whole frames off the wire: the frames sit packed at the
+/// buffer's head, `(start, len)` naming each frame body (prefix stripped,
+/// exactly the bytes [`read_frame`] would have returned for that frame).
+/// Ownership moves with the batch, so the consumer folds over the buffer's
+/// own regions and no per-frame copy exists anywhere on the receive path.
+#[derive(Debug)]
+pub struct WireBatch {
+    pub buf: Vec<u8>,
+    /// `(start, len)` of each frame body inside `buf`, in wire order.
+    pub frames: Vec<(usize, usize)>,
+}
+
+impl WireBatch {
+    /// The number of whole frames carried.
+    pub fn len(&self) -> usize {
+        self.frames.len()
+    }
+
+    /// True when the batch carries no whole frame (only a carried partial).
+    pub fn is_empty(&self) -> bool {
+        self.frames.is_empty()
+    }
+}
+
+/// Batch-read target: four max-size frames with their prefixes. One read
+/// syscall amortizes across four 64 KiB frames, or across hundreds of small
+/// ones; a peer that pipelines deeper than one batch simply leaves the
+/// surplus in the socket, where the next batch picks it up.
+pub const FRAME_BATCH_BYTES: usize = 4 * (4 + MAX_FRAME);
+
+/// The batching form of [`FrameReader`]: one blocking read pulls as many
+/// coalesced frames as the peer has pipelined, the batch serves them
+/// without a per-frame syscall, and a frame that straddles reads carries in
+/// the stash exactly as [`FrameReader`] carries it. The frame byte sequence
+/// is identical to repeated [`FrameReader::read_frame`] calls under every
+/// arrival pattern (pinned by the arrival-pattern suites, single-frame and
+/// multi-frame shapes both).
+///
+/// The blocking shape matches [`FrameReader`]: the first read waits for
+/// data, later reads drain what is already buffered, and a short read ends
+/// the batch. EOF with no whole frame read is the same link error
+/// [`FrameReader`] raises mid-frame.
+pub struct FrameBatchReader {
+    pending: Vec<u8>,
+    start: usize,
+    /// The reusable read chunk, one batch target in size. Allocated once
+    /// per reader (zeroed once), overwritten every batch; the parse is
+    /// bounded by the bytes each read actually delivered.
+    chunk: Vec<u8>,
+}
+
+impl Default for FrameBatchReader {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FrameBatchReader {
+    pub fn new() -> Self {
+        FrameBatchReader {
+            pending: Vec::new(),
+            start: 0,
+            chunk: vec![0u8; FRAME_BATCH_BYTES],
+        }
+    }
+
+    /// Bytes stashed from previous reads that no whole frame has consumed.
+    pub fn pending_len(&self) -> usize {
+        self.pending.len() - self.start
+    }
+
+    fn compact(&mut self) {
+        if self.start >= self.pending.len() {
+            self.pending.clear();
+            self.start = 0;
+        } else if self.start > 0 {
+            self.pending.drain(..self.start);
+            self.start = 0;
+        }
+    }
+
+    /// Read one batch. The first read blocks; a read that returns less than
+    /// it asked for means the socket is drained, and the batch ends there,
+    /// exactly the point a per-frame reader would have returned its one
+    /// frame. A peer that pipelines keeps the reads full until the batch
+    /// target is reached, so one syscall amortizes across the whole batch.
+    /// The frame byte sequence is identical to repeated
+    /// [`FrameReader::read_frame`] calls under every arrival pattern (pinned
+    /// by the arrival-pattern suites, single-frame and multi-frame shapes
+    /// both).
+    pub fn read_batch(&mut self, stream: &mut impl ReadWrite) -> Result<WireBatch, LinkError> {
+        let mut buf: Vec<u8> = Vec::with_capacity(FRAME_BATCH_BYTES);
+        let mut frames: Vec<(usize, usize)> = Vec::new();
+        // A 1..3-byte prefix fragment carried from a previous batch
+        // completes first (blocking; the same rare path `FrameReader` takes).
+        if self.pending_len() > 0 {
+            let buffered = self.pending_len();
+            let mut prefix = [0u8; 4];
+            prefix[..buffered].copy_from_slice(&self.pending[self.start..self.start + buffered]);
+            self.start += buffered;
+            self.compact();
+            stream.read_exact(&mut prefix[buffered..])?;
+            let len = u32::from_le_bytes(prefix) as usize;
+            if len > MAX_FRAME {
+                return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
+            }
+            let off = buf.len();
+            buf.resize(len, 0);
+            stream.read_exact(&mut buf[..len])?;
+            frames.push((off, len));
+        }
+        loop {
+            let room = FRAME_BATCH_BYTES - buf.len();
+            if room < 4 + MAX_FRAME {
+                break; // batch target reached; a whole max frame would not fit
+            }
+            let got = match stream.read(&mut self.chunk[..room]) {
+                Ok(0) => {
+                    if frames.is_empty() {
+                        return Err(LinkError::Io(std::io::Error::new(
+                            std::io::ErrorKind::UnexpectedEof,
+                            "stream closed mid-frame",
+                        )));
+                    }
+                    break;
+                }
+                Ok(n) => n,
+                Err(e) if e.kind() == std::io::ErrorKind::Interrupted => continue,
+                Err(e) => return Err(e.into()),
+            };
+            // Parse every whole frame the read delivered.
+            let mut pos = 0;
+            let mut stop = false;
+            while pos < got {
+                if got - pos < 4 {
+                    // 1..3 byte prefix fragment: stash, complete at the top
+                    // of the NEXT batch (rare, pathological segmentation
+                    // only). Parsing stops here: the bytes after the
+                    // fragment belong to the frame the fragment started.
+                    self.pending.extend_from_slice(&self.chunk[pos..got]);
+                    stop = true;
+                    break;
+                }
+                let len = u32::from_le_bytes(
+                    self.chunk[pos..pos + 4].try_into().expect("4-byte prefix"),
+                ) as usize;
+                if len > MAX_FRAME {
+                    return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
+                }
+                if got - pos >= 4 + len {
+                    let off = buf.len();
+                    buf.extend_from_slice(&self.chunk[pos + 4..pos + 4 + len]);
+                    frames.push((off, len));
+                    pos += 4 + len;
+                    continue;
+                }
+                // Frame cut by the read boundary: its head lands in the
+                // batch buffer, the shortfall is pulled straight in.
+                let have = got - pos - 4;
+                let off = buf.len();
+                buf.extend_from_slice(&self.chunk[pos + 4..got]);
+                buf.resize(off + len, 0);
+                stream.read_exact(&mut buf[off + have..off + len])?;
+                frames.push((off, len));
+                pos = got;
+            }
+            if stop || got < room {
+                break; // socket drained (or a fragment cut the parse)
+            }
+        }
+        Ok(WireBatch { buf, frames })
+    }
+}
+
+/// Write several length-prefixed frames in ONE vectored write: the
+/// prefixes and the frame bodies go out interleaved, the kernel gathers
+/// them, and the byte sequence is identical to per-frame
+/// [`write_frame`] calls (pinned by the link tests).
+pub fn write_frames(stream: &mut impl ReadWrite, frames: &[&[u8]]) -> Result<(), LinkError> {
+    let mut prefixes = Vec::with_capacity(frames.len() * 4);
+    let mut bufs: Vec<IoSlice<'_>> = Vec::with_capacity(frames.len() * 2);
+    for bytes in frames {
+        if bytes.len() > MAX_FRAME {
+            return Err(LinkError::FrameTooLarge {
+                got: bytes.len(),
+                max: MAX_FRAME,
+            });
+        }
+        prefixes.extend_from_slice(&(bytes.len() as u32).to_le_bytes());
+    }
+    for (i, bytes) in frames.iter().enumerate() {
+        bufs.push(IoSlice::new(&prefixes[i * 4..i * 4 + 4]));
+        bufs.push(IoSlice::new(bytes));
+    }
+    write_all_vectored(stream, &mut &mut bufs[..])?;
+    stream.flush()?;
+    Ok(())
+}
