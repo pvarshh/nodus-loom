@@ -295,8 +295,7 @@ impl KdcNode {
         // attempt's tape positions and killed the endpoints it was
         // recovering, and a recorded delivery from the previous commission
         // was indistinguishable from the current commission's recovery
-        // replay. Minting per-commission identities closes the class at the
-        // root (the open register item's "fresh id per commission" rule).
+        // replay. A fresh id per commission closes the class at the root.
         let stream_id = StreamId({
             let mut id = [0u8; 16];
             id[..8].copy_from_slice(&self.id.0);
