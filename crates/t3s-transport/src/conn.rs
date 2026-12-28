@@ -34,17 +34,36 @@ use crate::resync::{self, ResyncFrame, ResyncReport};
 use crate::session::{Protection, Session, SessionError};
 use crate::wire::{decode_frame, FrameType};
 
+/// The queue capacity between the reader and the session thread, in
+/// frames. At the wire's [`MAX_FRAME`](crate::link::MAX_FRAME) of 64 KiB
+/// the queued bytes are bounded at 2 MiB; beyond that the reader blocks on
+/// its send, stops reading the socket, and the kernel's receive buffer is
+/// the next bound, so TCP backpressure propagates to the peer exactly as
+/// it did in the one-thread design (the unbounded channel that stood here
+/// first let a peer queue megabytes per millisecond with zero
+/// consumption: the DoS budget a queue between I/O and crypto must carry
+/// is this bound, and it is stated, not assumed).
+pub const PIPELINE_QUEUE_CAP: usize = 32;
+
 /// The two-thread connection driver: a reader thread decodes frames off the
 /// wire while the session thread verifies and answers.
 ///
 /// The overlap is I/O with crypto, never crypto with crypto: the reader
 /// thread touches ONLY bytes (it holds a [`FrameReader`] over its own
-/// `try_clone` of the stream) and hands raw wire buffers across a channel.
+/// `try_clone` of the stream) and hands raw wire buffers across a
+/// BOUNDED channel of [`PIPELINE_QUEUE_CAP`] frames; when the session
+/// thread is slow the reader blocks on its send, which stops the socket
+/// reads and propagates backpressure to the peer.
 /// The session - its pad streams, its ledgers, the punctuality gate - lives
 /// entirely on the session thread, so pad consumption order is untouched
 /// (the same consumption, on the same thread, in the same order) and no
 /// secret ever crosses to the reader. The reader ends when the stream
 /// closes or errors, delivering that outcome as the last channel item.
+///
+/// Teardown note: the reader's read blocks indefinitely on a live but
+/// silent peer, so [`join`](SessionPipeline::join) waits on the socket
+/// policy the caller set; a host that needs teardown on silence sets a
+/// read timeout on the stream it hands to [`spawn`](SessionPipeline::spawn).
 pub struct SessionPipeline {
     rx: std::sync::mpsc::Receiver<Result<Vec<u8>, LinkError>>,
     reader: Option<std::thread::JoinHandle<()>>,
@@ -54,7 +73,7 @@ impl SessionPipeline {
     /// Spawn the reader thread over `stream`'s read half. The session thread
     /// keeps its own handle for writing.
     pub fn spawn<S: ReadWrite + Send + 'static>(mut stream: S) -> Self {
-        let (tx, rx) = std::sync::mpsc::channel();
+        let (tx, rx) = std::sync::mpsc::sync_channel(PIPELINE_QUEUE_CAP);
         let reader = std::thread::Builder::new()
             .name("t3s-frame-reader".into())
             .spawn(move || {
@@ -62,6 +81,11 @@ impl SessionPipeline {
                 loop {
                     match fr.read_frame(&mut stream) {
                         Ok(buf) => {
+                            // Blocks when the session thread has not
+                            // consumed a frame yet: the socket read stops,
+                            // and backpressure propagates. Wakes with an
+                            // error when the session thread drops the
+                            // receiver.
                             if tx.send(Ok(buf)).is_err() {
                                 return; // session thread gone: stop reading
                             }
