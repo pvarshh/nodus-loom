@@ -203,6 +203,13 @@ impl SessionMac {
         self.tagpad.next_offset()
     }
 
+    /// Pad bytes remaining unconsumed (the resync pre-check's feasibility
+    /// input: a claimed alignment gap is refused whole when the tagpad
+    /// cannot cover it, never partially burned).
+    pub fn remaining(&self) -> u64 {
+        self.tagpad.remaining()
+    }
+
     /// Sign with the next one-time pad slice. `None` = tagpad exhausted.
     ///
     /// The handed-out pad copy is erased the moment it has been folded into

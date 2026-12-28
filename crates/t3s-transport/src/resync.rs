@@ -165,30 +165,58 @@ fn encode_resync_frame(
 /// Align THIS side forward from the PEER's ledger state, the in-process
 /// form (tests, and callers that hold both endpoints). Same burn-forward
 /// semantics as the wire path; never rewinds.
+///
+/// The application is all-or-nothing. Both burns are feasibility-checked
+/// BEFORE anything moves: a claim the pads cannot cover is refused whole
+/// (the guard, the tagpad pointer, and the OTP pointer all stay put), a
+/// half-applied resync would strand the guard ahead of the peer's real
+/// counter and brick the direction on every later record.
+///
+/// The claim is also bounded by construction: every OTP byte the peer
+/// sealed belongs to one sent record, each record masking at most the wire
+/// v0 payload cap, so the claimed OTP gap (the bytes beyond what THIS side
+/// already opened) can never exceed the messages THIS side has not
+/// accepted, times that cap. A claim violating it is impossible for any
+/// honest sender and is refused without touching state. Trusting the
+/// counters (R-11's documented residual) begins only INSIDE this envelope.
 pub fn resync_to_peer_counts(
     session: &mut Session,
     peer: LedgerState,
 ) -> Result<ResyncReport, SessionError> {
+    let max_per_frame =
+        (crate::link::MAX_FRAME - crate::wire::HEADER_LEN - crate::wire::TAG_LEN) as u64;
     let mpe = session.msgs_per_epoch();
     let expected = session.total_accepted();
     let mut burned_tagpad = 0u64;
     let mut aligned = false;
-    if peer.send_total > expected {
-        let gap_msgs = (peer.send_total - expected) as u64;
-        // One bounded burn: PadStream::take checks remaining BEFORE any
-        // allocation, so a hostile oversized gap is a clean exhaustion
-        // error, never a giant buffer and never a partial burn.
-        session
-            .mac_recv_mut()
-            .burn(gap_msgs as usize * crate::session::TAG_BYTES_PER_MESSAGE)
-            .ok_or(SessionError::TagpadExhausted)?;
-        burned_tagpad = gap_msgs * crate::session::TAG_BYTES_PER_MESSAGE as u64;
-        session.recv_guard_mut().skip_to(peer.send_total, mpe)?;
-        aligned = true;
-    }
     let otp_gap = peer
         .send_otp_offset
         .saturating_sub(session.otp_recv_offset());
+    let gap_msgs = peer.send_total.saturating_sub(expected) as u64;
+    if otp_gap > gap_msgs * max_per_frame {
+        return Err(SessionError::BadResyncPayload);
+    }
+    let tag_needed = gap_msgs * crate::session::TAG_BYTES_PER_MESSAGE as u64;
+    // Feasibility first, mutation second: a hostile oversized gap is a
+    // clean exhaustion error (never a giant buffer, never a partial burn),
+    // and a refused resync reaches no state at all.
+    if tag_needed > 0 && session.mac_recv_mut().remaining() < tag_needed {
+        return Err(SessionError::TagpadExhausted);
+    }
+    if otp_gap > 0 && session.otp_recv_remaining() < otp_gap {
+        return Err(SessionError::OtpExhausted);
+    }
+    if tag_needed > 0 {
+        // One bounded burn: PadStream::take checks remaining BEFORE any
+        // allocation and erases the burned slice exactly as consumed pad.
+        session
+            .mac_recv_mut()
+            .burn(tag_needed as usize)
+            .ok_or(SessionError::TagpadExhausted)?;
+        burned_tagpad = tag_needed;
+        session.recv_guard_mut().skip_to(peer.send_total, mpe)?;
+        aligned = true;
+    }
     if otp_gap > 0 {
         session
             .otp_recv_mut()

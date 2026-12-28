@@ -379,7 +379,11 @@ pub fn dispatch_buffer(
             Ok(crate::session::RecvOutcome::TierChanged { from, to }) => {
                 Ok(ConnEvent::TierChanged { from, to })
             }
-            Err(SessionError::Guard(_) | SessionError::BadTag { .. }) => Err(budgets.note_bad()),
+            Err(
+                SessionError::Guard(_)
+                | SessionError::BadTag { .. }
+                | SessionError::WrongStream { .. },
+            ) => Err(budgets.note_bad()),
             Err(e) => Err(e.into()),
         },
         FrameType::ResyncReq | FrameType::ResyncAck => {
@@ -462,36 +466,53 @@ pub fn reconnect(
         };
         match frame.frame_type {
             FrameType::ResyncReq | FrameType::ResyncAck => {
-                let report =
-                    resync::handle_resync_frame(session, frame, tag).map_err(ConnError::Session)?;
-                budgets.note_resync()?;
-                total_burned_tagpad += report.burned_tagpad;
-                total_burned_otp += report.burned_otp;
-                any_aligned |= report.aligned;
-                match report.frame {
-                    ResyncFrame::Ack if report.req_id == req_id => {
-                        return Ok(ResyncReport {
-                            frame: ResyncFrame::Ack,
-                            req_id,
-                            peer: report.peer,
-                            burned_tagpad: total_burned_tagpad,
-                            burned_otp: total_burned_otp,
-                            aligned: any_aligned,
-                        })
+                match resync::handle_resync_frame(session, frame, tag) {
+                    Ok(report) => {
+                        budgets.note_resync()?;
+                        total_burned_tagpad += report.burned_tagpad;
+                        total_burned_otp += report.burned_otp;
+                        any_aligned |= report.aligned;
+                        match report.frame {
+                            ResyncFrame::Ack if report.req_id == req_id => {
+                                return Ok(ResyncReport {
+                                    frame: ResyncFrame::Ack,
+                                    req_id,
+                                    peer: report.peer,
+                                    burned_tagpad: total_burned_tagpad,
+                                    burned_otp: total_burned_otp,
+                                    aligned: any_aligned,
+                                })
+                            }
+                            ResyncFrame::Ack => {
+                                // A verified ack for a request this side did not
+                                // send: peer confusion, strike and keep waiting
+                                // for the real one.
+                                let e = budgets.note_bad();
+                                if matches!(e, ConnError::BudgetExhausted { .. }) {
+                                    return Err(e);
+                                }
+                            }
+                            ResyncFrame::Req => {
+                                let ack = resync::encode_resync_ack(session, report.req_id)
+                                    .map_err(ConnError::Session)?;
+                                write_frame(stream, &ack)?;
+                            }
+                        }
                     }
-                    ResyncFrame::Ack => {
-                        // A verified ack for a request this side did not
-                        // send: peer confusion, strike and keep waiting
-                        // for the real one.
+                    // A resync frame that fails its checks is hostile or
+                    // broken traffic like any other: strike it and keep
+                    // waiting for the ack (the dispatcher treats the same
+                    // frames the same way). Only OUR OWN tagpad exhaustion
+                    // is fatal here: the audit channel's halt-and-resync
+                    // condition, recovery is re-establishment.
+                    Err(SessionError::TagpadExhausted) => {
+                        return Err(ConnError::Session(SessionError::TagpadExhausted));
+                    }
+                    Err(_) => {
                         let e = budgets.note_bad();
                         if matches!(e, ConnError::BudgetExhausted { .. }) {
                             return Err(e);
                         }
-                    }
-                    ResyncFrame::Req => {
-                        let ack = resync::encode_resync_ack(session, report.req_id)
-                            .map_err(ConnError::Session)?;
-                        write_frame(stream, &ack)?;
                     }
                 }
             }

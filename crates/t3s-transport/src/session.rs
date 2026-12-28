@@ -320,8 +320,11 @@ pub enum SessionError {
     /// slot under the same burn-on-fail rule as data.
     BadAuditTag,
     /// A resync frame's payload did not parse (wrong length or trailing
-    /// bytes). Strict-parse discipline: the resync payload is a fixed
-    /// 28-byte little-endian block, nothing else.
+    /// bytes), or the ledger claim inside is internally impossible (an OTP
+    /// offset larger than the claimed send count could ever have sealed).
+    /// Strict-parse discipline: the resync payload is a fixed 28-byte
+    /// little-endian block, nothing else, and a claim no honest sender can
+    /// produce is refused without touching state.
     BadResyncPayload,
     /// A tier announce carried a byte outside the ladder (0..=4).
     TierOutOfRange {
@@ -583,6 +586,15 @@ impl Session {
                 max: max_payload,
             });
         }
+        // The same pre-consumption discipline for the OTP allowance: a
+        // payload the allowance cannot mask is refused BEFORE the slot is
+        // consumed. Sealing happens after consume_slot, so a failure there
+        // would burn the slot on a frame that never existed and hole the
+        // sequence: every later record lands non-punctual, a self-inflicted
+        // resync at the exact moment the pad ran low.
+        if protection == Protection::Otp && self.otp_send.remaining() < payload.len() as u64 {
+            return Err(SessionError::OtpExhausted);
+        }
         let seq = self.send.consume_slot()?;
         let flags = protection.flag_bit();
         let mut out =
@@ -796,34 +808,25 @@ impl Session {
     /// pointers. Align THIS side forward, burn the gap in both the tagpad
     /// and the OTP allowance, never rewind, never re-deliver. Returns the
     /// burned pad bytes for the ledger write-off.
+    ///
+    /// Delegates to the wire path's implementation so both entries share one
+    /// set of pre-checks: a claim the pads cannot cover is refused whole,
+    /// nothing burns, nothing moves.
     pub fn resync_to_peer(
         &mut self,
         peer_sent: u32,
         peer_otp_offset: u64,
     ) -> Result<(u64, u64), SessionError> {
-        // Tagpad gap: the receiver's next expected message is
-        // `total_accepted`; the peer has sent `peer_sent`. Burn the
-        // difference.
-        let expected = self.recv.total_accepted();
-        let gap_msgs = (peer_sent as u64).saturating_sub(expected as u64);
-        let mut burned_tag = 0u64;
-        for _ in 0..gap_msgs {
-            self.mac_recv
-                .burn(TAG_BYTES_PER_MESSAGE)
-                .ok_or(SessionError::TagpadExhausted)?;
-            burned_tag += TAG_BYTES_PER_MESSAGE as u64;
-        }
-        self.recv.skip_to(peer_sent, self.send.msgs_per_epoch())?;
-        // OTP gap: burn the RECEIVE allowance to the peer's receive-side
-        // offset (forward only).
-        let otp_here = self.otp_recv.next_offset();
-        let otp_gap = peer_otp_offset.saturating_sub(otp_here);
-        if otp_gap > 0 {
-            self.otp_recv
-                .skip(otp_gap)
-                .ok_or(SessionError::OtpExhausted)?;
-        }
-        Ok((burned_tag, otp_gap))
+        let report = crate::resync::resync_to_peer_counts(
+            self,
+            crate::resync::LedgerState {
+                send_total: peer_sent,
+                send_otp_offset: peer_otp_offset,
+                recv_total: 0,
+                recv_otp_offset: 0,
+            },
+        )?;
+        Ok((report.burned_tagpad, report.burned_otp))
     }
 
     /// The audit pad, for ledger-event MACs (destruction certificates,
@@ -937,6 +940,10 @@ impl Session {
 
     pub(crate) fn otp_recv_offset(&self) -> u64 {
         self.otp_recv.next_offset()
+    }
+
+    pub(crate) fn otp_recv_remaining(&self) -> u64 {
+        self.otp_recv.remaining()
     }
 
     pub(crate) fn otp_send_offset(&self) -> u64 {
