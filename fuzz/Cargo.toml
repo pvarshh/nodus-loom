@@ -65,7 +65,7 @@ test = false
 doc = false
 bench = false
 
-# Semantic targets (RESE-31, the 24 h gate weighted per the RESE-26 lesson:
+# Semantic targets (the 24 h semantic gate, weighted per the parser-wave lesson:
 # replay accounting, pad lifecycle, establishment guards - not framing).
 
 [[bin]]

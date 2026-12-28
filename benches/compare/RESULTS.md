@@ -48,8 +48,8 @@ file documents the `final-runs.log` session; raw log at
 | TLS 1.3 0-RTT (resumption + early data), PQ | OpenSSL | 308 µs | **348 µs** | 378 µs | 500 |
 | TLS 1.3 0-RTT (resumption + early data), X25519 | OpenSSL | 220 µs | 251 µs | 288 µs | 500 |
 | t3s ring-span `establish_pair` (compute only) | Rust, criterion |, | **3.05 µs / 3.24 µs** (2 passes) |, | 100 samples |
-| t3s federated 3-KDC split-delivery `establish_pair` | Rust, criterion |, | **844 µs / 514 µs** (2 passes; prior wave 510 µs) |, | 100 samples |
-| t3s physics-span `establish_pair` | Rust, criterion |, | 45.1 / 47.7 µs (prior 46.9 µs) |, | 100 samples |
+| t3s federated 3-KDC split-delivery `establish_pair` | Rust, criterion |, | **80.2 / 77.4 / 79.5 µs** (verified re-measure, laptop x3 + campaign device; the merged perf waves superseded the old session's 514-844 µs) |, | 100 samples |
+| t3s physics-span `establish_pair` | Rust, criterion |, | **13.7 / 11.4 / 13.9 µs** (verified re-measure; 11.3-13.9 across laptop x3 + the campaign device; the merged perf waves superseded 45.1-47.7) |, | 100 samples |
 | t3s prep-open after batch-8 delivery (t3s's "0-RTT") | Rust, criterion |, | **7.87 µs / 9.63 µs** (prior 3.12 µs) |, | 100 samples |
 
 Notes: Go's `dial+handshake` rows add the loopback TCP dial (~22-48 µs p50).
@@ -231,6 +231,10 @@ same session; criterion's tracked change column is the honest delta):**
 
 Per-block fold cost: ~388 ns -> ~12 ns (loaded) -> ~5.7 ns (quiet). The
 authenticator rate moves 133-149 MiB/s -> 1.04-1.37 GiB/s, i.e. 8-10x the
+(verified re-measure of the merged tree on the campaign device, quiet:
+affine-folded-1500B 1.456 GiB/s, poly-sign-1500B 1.598 GiB/s,
+affine-folded-8192B 1.800 GiB/s, session-mac-1500B 1.697 GiB/s, so the
+load-bearing band on the current tree is 1.45-1.80 GiB/s),
 published laptop MAC rate and ABOVE the Go TLS 833 MiB/s bulk row.
 
 **End-to-end bulk echo (same windows, same command, all stacks sequential):**
@@ -314,15 +318,21 @@ memory free, load 1.6); single pass per cell. Metric is each harness's
 payload-echo-rate per direction-equivalent, identical methodology
 across stacks.
 
-| row | t3s F=1 | t3s F=2 | t3s F=4 | Go TLS | OpenSSL |
+| row | t3s F=1 | t3s F=2 | t3s F=4 | Go TLS | OpenSSL (pipelined harness) |
 |---|---|---|---|---|---|
-| 64 KiB W=1 | 331 MiB/s | 338 | 307 | 889 MiB/s | 852 MiB/s |
-| 64 KiB W=2 | 624 | 640 | 589 | 1190 | 994 |
-| 64 KiB W=4 | 697 | 703 | 645 | 1710 | 1060 |
-| 64 KiB W=8 | 694 | 726 | 641 | 1640 | 1020 |
-| 1500 B W=1 | 73 MiB/s | n/a | n/a | 90.2 MiB/s | 84.2 MiB/s |
-| 1500 B W=4 | 200 | n/a | n/a | 270 | 85.8 |
-| 1500 B W=8 | 197 | n/a | n/a | 327 | 86.3 |
+| 64 KiB W=1 | 331 MiB/s | 338 | 307 | 889 MiB/s | 1550-1640 MiB/s |
+| 64 KiB W=2 | 624 | 640 | 589 | 1190 | 1550-1640 |
+| 64 KiB W=4 | 697 | 703 | 645 | 1710 | 1550-1640 |
+| 64 KiB W=8 | 694 | 726 | 641 | 1640 | 1550-1640 |
+| 1500 B W=1 | 73 MiB/s | n/a | n/a | 90.2 MiB/s | 84.2 MiB/s (non-pipelined W=1: the original session's configuration, kept labeled) |
+| 1500 B W=4 | 200 | n/a | n/a | 270 | 212 |
+| 1500 B W=8 | 197 | n/a | n/a | 327 | 315-324 |
+
+Methodology note (2026-12-28): the original session's OpenSSL cells
+measured a non-pipelined tiny-record configuration, which understated the
+comparator; the current harness pipelines OpenSSL's reads, and the
+pipelined numbers above are the ones the verdicts compare against. Both
+configurations are labeled wherever they appear.
 
 (The 1500 B fan cells are n/a by design: 94 blocks sit below the
 1024-block fan threshold, so the fan cannot engage there.)
@@ -337,10 +347,11 @@ channel for a <=5% best-case gain does not earn the default;
 `T3S_FOLD_WORKERS` stays opt-in with default 1.
 
 **Bar verdict (honest):** at 64 KiB the best quiet t3s row is 726 MiB/s
-vs Go's 1710 => about 2.4x residual (1.52x vs OpenSSL's 1060), so the
-~1.5x-of-TLS bar is NOT met against Go and sits at the line against
-OpenSSL. At 1500 B t3s 200 vs Go 270 => 1.35x, WITHIN the bar, and 2.3x
-FASTER than OpenSSL's tiny-record path, which does not pipeline.
+vs Go's 1710 => about 2.4x residual, and 2.2-2.3x BEHIND OpenSSL's
+pipelined harness (1550-1640), so the ~1.5x-of-TLS bar is NOT met against
+either. At 1500 B t3s 200 vs Go 270 => 1.35x, WITHIN the bar, and 1.0-1.5x
+BEHIND OpenSSL's pipelined tiny-record path (212 at W=4; 315-324 at W=8).
+The "not faster than TLS" honesty line stands everywhere in this table.
 
 **Where the remaining 64 KiB wall sits (CONJECTURED, profile before
 believing):** t3s saturates near 700 MiB/s for every W >= 4 and barely

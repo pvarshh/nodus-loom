@@ -52,7 +52,7 @@ fn federated_with(tape_len: usize) -> FederatedSpan {
 // ---------------------------------------------------------------------------
 
 /// A sub-minimum tape commission must be a clean error in every build
-/// profile, never a debug_assert panic (RESE-31 fuzz finding: the
+/// profile, never a debug_assert panic (semantic fuzz finding: the
 /// `debug_assert!` that stood in `FederatedSpan::commission` fired in
 /// dev/test for lengths the release build rejects cleanly via the KDC's
 /// own `commission_tape` guard).
@@ -81,7 +81,7 @@ fn short_tape_commission_is_a_clean_error() {
 /// replaces the endpoint's tape vec (`FederatedSpan::commission` inserts
 /// fresh tapes), so the KDC's ACTIVE tape must be the newest commission
 /// too - the stale tape's key and pads no longer pair with anything, and
-/// the whole positional-MAC discipline rides newest-to-newest. (RESE-31
+/// the whole positional-MAC discipline rides newest-to-newest. (semantic
 /// fuzz finding: the KDC kept using the stale tape after a
 /// re-commission, so every later REQ/delivery failed while both sides
 /// believed they were in lockstep.)

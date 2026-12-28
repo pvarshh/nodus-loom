@@ -19,7 +19,7 @@
 //!    share is refused with BadDeliveryTag; pad parity holds through a
 //!    failed receive (the tag pad is consumed whether the verify passes
 //!    or fails); the endpoint ledger stays conservant.
-//! 5. Wire FINISH (RESE-28 F-2): the tag covers the epoch label - a
+//! 5. Wire FINISH (the F-2 fix): the tag covers the epoch label - a
 //!    rewritten epoch0 / stream id / msgs_per_epoch fails the check.
 //! 6. Supersession / exhaustion / threshold-edge schedules: clean errors,
 //!    never a panic.
@@ -401,7 +401,7 @@ impl Ctx {
         let nonce = [a as u8; 16];
         let label =
             EpochLabel { stream_id: id, epoch0: (b as u32) | ((c as u32) << 16), msgs_per_epoch: 1 + (d % 16) as u32 };
-        // RESE-34 D-8's full-tuple identity context: the MAC binds
+        // the D-8 full-tuple identity context: the MAC binds
         // requester ‖ peer ‖ direction on top of nonce ‖ stream id ‖
         // epoch0 ‖ msgs/epoch.
         let identity = FinishIdentity { requester, peer, direction: Direction::Send };
@@ -420,7 +420,7 @@ impl Ctx {
             check_finish(&mut mac_b, &proof, &label, &identity).expect("finish check"),
             "a valid FINISH must verify"
         );
-        // RESE-28 F-2: the tag covers the epoch label. Any rewrite fails.
+        // the F-2 fix: the tag covers the epoch label. Any rewrite fails.
         let mut label2 = label;
         label2.epoch0 = label.epoch0.wrapping_add(1);
         assert!(

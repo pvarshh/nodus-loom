@@ -525,7 +525,7 @@ impl FederatedSpan {
         // delivery stride) with a clean `TapeExhausted` in every build
         // profile. The debug_assert that stood here fired in dev/test
         // (and the fuzz profile) for lengths the release build handles
-        // cleanly - found by the RESE-31 semantic fuzz gate.
+        // cleanly - found by the semantic fuzz gate.
         let mut tapes = Vec::with_capacity(self.kcds.len());
         for kdc in self.kcds.iter_mut() {
             let (t, mut envelope) = kdc.commission_tape(endpoint, tape_len)?;

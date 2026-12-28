@@ -69,11 +69,20 @@ in `docs/benchmarks.md` and reproduced here at the 1 MiB pad-XOR row: 14.2 →
 | TLS 1.3 resumption, X25519 | Go 133 | Go 153 / OSSL 240 | Go 305 | 1500/500 | PROVEN |
 | TLS 1.3 **0-RTT** (resumption + early data ACCEPTED), PQ | OSSL 308 | **OSSL 348 µs** | 378 | 500 | PROVEN |
 | t3s ring-span establish_pair (both ends already hold ring material) | n/a | **3.05 / 3.24 µs** (2 passes; an earlier session measured 9.10) | n/a | criterion | PROVEN |
-| t3s federated 3-KDC split-delivery establish_pair (delivery-side compute incl.) | n/a | **514-844 µs** (2 passes; an earlier pass measured 510) | n/a | criterion | PROVEN |
-| t3s physics-span establish_pair (deterministic source stands in for QKD/SKG) | n/a | 45.1 / 47.7 µs | n/a | criterion | PROVEN |
+| t3s federated 3-KDC split-delivery establish_pair (delivery-side compute incl.) | n/a | **77-80 µs** (verified re-measure on the post-perf tree; the merged perf waves superseded the earlier session's 514-844 µs) | n/a | criterion | PROVEN |
+| t3s physics-span establish_pair (deterministic source stands in for QKD/SKG) | n/a | **11.4-13.9 µs** (verified re-measure; the merged perf waves superseded 45.1-47.7) | n/a | criterion | PROVEN |
 | t3s prep-open after batch-8 delivery (**t3s's "0-RTT" class**) | n/a | **7.87 / 9.63 µs** (2 passes; an earlier pass measured 3.12) | n/a | criterion | PROVEN |
 
 ### Row 2, bulk throughput (established connection, payload echo, both directions on wire)
+
+Correction (2026-12-28): this section's t3s bulk rows teach the pre-perf
+wave's story; the current measured bulk story is
+[benches/compare/RESULTS.md](../benches/compare/RESULTS.md) sections 7-8
+(t3s ~726 MiB/s at 64 KiB, ~200 MiB/s at 1500 B, and the OpenSSL comparator
+correction: the original OpenSSL cells measured a non-pipelined
+tiny-record configuration; the pipelined harness measures 1550-1640 MiB/s
+at 64 KiB and 212 / 315-324 MiB/s at 1500 B). The rows below stand as the
+echo-session record they were.
 
 | Stack | 1500 B | 64 KiB-class | label |
 |---|---|---|---|
@@ -118,7 +127,7 @@ key material, but the TLS stack must first establish a session
 (certificate chain, asymmetric ops per connection or per resumption lifetime),
 and its security rests on the hardness assumptions of the ciphersuite and the
 PKI. t3s moves the cost to **provisioning**: pad generation, split delivery
-(514-844 µs compute per 3-KDC pair per session, in-process), tape logistics
+(77-80 µs verified re-measure on the post-perf tree, in-process; the earlier session's 514-844 µs is superseded), tape logistics
 (unmodeled here, external to any software benchmark), and the 1:1 volume
 ratio of pad to payload. 09's pad-economics wall is the volume consequence of
 row 3, made concrete: 1 GiB of traffic consumes 1 GiB of pad + ~16 B/message
@@ -192,7 +201,7 @@ time because there is nothing to negotiate: both endpoints already hold the
 same pad material, and "establishment" is index arithmetic plus two one-time
 MACs (ring: 3.05 µs; pre-delivered prep epoch: 7.87 µs). The cost was paid
 earlier and elsewhere: split-delivery share generation + masking + ledger
-checks (514-844 µs per 3-KDC pair, in-process) at provisioning, plus the
+checks (77-80 µs per 3-KDC pair on the post-perf tree, in-process) at provisioning, plus the
 physical tape logistics that no software benchmark can price.
 
 **t3s's "0-RTT" and TLS's 0-RTT are different objects, the comparison must
@@ -256,9 +265,11 @@ Claim, with these numbers attached:
   t3s wins above; both counted, not derived.
 
 Do NOT claim:
-- "t3s is faster than TLS", false at the record level by ~25×, and the
-  encryptor-level parity is not a speed-win argument (the corpus already
-  holds this line; keep it).
+- "t3s is faster than TLS", false at the record level and now measured
+  directly: t3s sits 2.2-2.3× behind OpenSSL's pipelined harness at 64 KiB
+  and 1.0-1.5× behind its pipelined tiny-record path at 1500 B (and behind
+  Go's pump cells at both sizes). The encryptor-level parity is not a
+  speed-win argument (the corpus already holds this line; keep it).
 - "0-RTT equivalence", the two 0-RTT rows are different objects (§4); the
   paper must carry the cost-model explanation, not a bare number table.
 - Any WAN/deployment latency claim, every number here is loopback compute +

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Deterministic seed generator for the RESE-31 semantic fuzz targets.
+"""Deterministic seed generator for the semantic fuzz targets.
 
 Op-program encodings (see each target's header):
   ledger_replay       9 bytes/op: [op u8][a u16][b u16][c u16][d u16] LE

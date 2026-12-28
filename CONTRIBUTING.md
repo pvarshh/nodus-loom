@@ -14,6 +14,15 @@ New cryptography on the data path is out of scope by construction: the
 dependency list is the thesis (nothing computational on the record path;
 see [docs/IMPL-NOTES.md](docs/IMPL-NOTES.md), §2).
 
+**Distribution is tagged source.** This repository ships as tagged source
+checkouts, not as published crates: crates.io publishability is not a goal
+for v0.1 (the workspace's internal path dependencies are intentionally
+unpublished). The per-crate NOTICE copies exist so that any redistribution
+of a crate directory still carries the attribution terms; after editing
+the root NOTICE, run `scripts/sync-notice.sh` and commit the copies
+together (`--check` verifies the copies against the root file without
+writing).
+
 ## The acceptance gate
 
 Before a PR moves main, this must pass and print `ACCEPTANCE OK`:

@@ -217,7 +217,7 @@ fn pad_to_tag(bytes: &[u8]) -> Tag {
 /// the endpoint's side replaced its copy at the same commission
 /// (`FederatedSpan::commission` inserts a fresh tape vec), so signing
 /// and verifying must pair the newest with the newest or the two sides
-/// diverge and every later exchange fails. Found by the RESE-31
+/// diverge and every later exchange fails. Found by the
 /// semantic fuzz gate (re-commissioned endpoint: the KDC kept using the
 /// stale tape's key and pads while the endpoint used the new ones).
 
@@ -238,7 +238,7 @@ impl KdcNode {
     /// commission (`FederatedSpan::commission` inserts a fresh tape
     /// vec), so signing and verifying must pair newest with newest or
     /// the two sides diverge and every later exchange fails. Found by
-    /// the RESE-31 semantic fuzz gate (re-commissioned endpoint: the
+    /// the semantic fuzz gate (re-commissioned endpoint: the
     /// KDC kept using the stale tape's key and pads while the endpoint
     /// used the new ones).
     fn active_tape(

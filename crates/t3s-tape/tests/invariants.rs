@@ -538,7 +538,7 @@ fn cert_chain_is_tamper_evident() {
     // Overlapping certification is refused: each burned byte closes
     // exactly once, so the chain's own invariant (the certified ranges
     // are pairwise disjoint) holds by construction and verify_chain can
-    // never be broken through the public API (RESE-31 fuzz finding).
+    // never be broken through the public API (semantic fuzz finding).
     assert!(matches!(
         chain.append(ByteRange::new(0, 1), WitnessId([7; 8]), WitnessId([8; 8])),
         Err(t3s_tape::DestructionError::RangeAlreadyCertified(_))
@@ -605,7 +605,7 @@ fn cert_chain_is_tamper_evident() {
 /// entry point: `append` refuses an overlapping certification (each
 /// burned byte closes exactly once - the ledger's `AlreadyDestroyed`
 /// guard, mirrored at the chain), so `verify_chain` can never be broken
-/// through the public API. Found by the RESE-31 semantic fuzz gate:
+/// through the public API. Found by the semantic fuzz gate:
 /// `CertChain::append` accepted overlapping ranges, and a chain built
 /// through it then failed `verify_chain` permanently - the audit
 /// chain's tamper-evidence destroyed without any tampering.

@@ -230,7 +230,7 @@ pub enum DestructionError {
     /// guard, mirrored at the chain so the chain's own documented
     /// invariant - the certified ranges are pairwise disjoint - holds by
     /// construction and `verify_chain` can never be broken by the public
-    /// API). Found by the RESE-31 semantic fuzz gate.
+    /// API). Found by the semantic fuzz gate.
     RangeAlreadyCertified(ByteRange),
 }
 

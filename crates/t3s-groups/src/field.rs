@@ -14,7 +14,7 @@
 //! and vice versa, the delivery layer can swap in `t3s-core`'s primitives
 //! behind [`crate::GroupChannel`]'s seams without changing a single tag
 //! byte. (An earlier draft folded at the fixed public generator `x`, the
-//! construction RESE-14 removed from `t3s-core`: probability-1 substitution
+//! construction the crypto review wave removed from `t3s-core`: probability-1 substitution
 //! forgery. The keyed fold is the fix; see [`fold_at_key`] and the
 //! regression tests in `mac.rs`/`attribution.rs`.)
 //!
@@ -134,8 +134,8 @@ pub fn message_blocks(epoch: u64, from: MemberId, counter: u64, payload: &[u8]) 
 /// point (`acc = acc·x ⊕ m` at the generator `x = 2`) is an unkeyed
 /// compression: flipping bit 0 of block n−2 and bit 1 of block n−1 changes
 /// the fold by `1·x ⊕ 2·1 = 2 ⊕ 2 = 0`, so the observed tag verifies for the
-/// substituted payload with probability 1, the exact defect class RESE-14
-/// removed from `t3s-core` (`blocks_fold`), which this crate's first draft
+/// substituted payload with probability 1, the exact defect class the
+/// crypto review wave removed from `t3s-core` (`blocks_fold`), which this crate's first draft
 /// inherited. The regression tests in `mac.rs` and `attribution.rs` pin the
 /// attack to `verify == false`.
 ///
@@ -364,8 +364,8 @@ mod tests {
             message_blocks(0, MemberId([1; 4]), 0, b"ab"),
             message_blocks(0, MemberId([1; 4]), 0, b"ab\x00")
         );
-        // The keyed fold rejects the public-fold collision pair (the RESE-14
-        // class this crate inherited): bit 0 of block n−2 and bit 1 of
+        // The keyed fold rejects the public-fold collision pair (the crypto
+        // review wave's class this crate inherited): bit 0 of block n−2 and bit 1 of
         // block n−1 cancelled exactly under the fixed generator fold.
         let payload: Vec<u8> = (0..32u32).map(|i| i as u8).collect();
         let mut blocks = message_blocks(0, MemberId([1; 4]), 0, &payload);
