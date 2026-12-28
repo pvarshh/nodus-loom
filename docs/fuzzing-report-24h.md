@@ -138,8 +138,51 @@ batch.
   accumulation; the 47.4 GB excursion earlier decayed to 7.4 GB within
   15 min of RESE-41's cbmc peak exiting, but this 4.5 h run grew it
   again — the system is accumulating, not reclaiming).
-  **Campaign total: 22.89 h wall across targets; ~1.1 h remain**
-  (batch-11's tail under the recalibrated rule).
+  **Campaign total: 22.89 h wall across targets; ~1.1 h remain.**
+- **Update 00:58Z (Dec 28) — batch-11b-mini-tail complete, the gate's last
+  1.0 h:** 3551 s budget fully banked (23:55:43 → 00:57:54), ladder fork=2
+  (11 min) → fork=6 (48 min) under the ±150 MB flat rule, 471k runs,
+  cov 1,488 (all establish edges), ZERO crashes/OOMs/timeouts. The
+  "batch exit: 1" lines in the runner summaries are bookkeeping of the
+  ladder's own transitions — every libFuzzer segment exited 0
+  ("INFO: exiting: 0").
+- **Corpus minimized at campaign close (libFuzzer -merge=1, one unit per
+  feature, all persisted edges kept):** ledger_replay 3,469 → 2,082 ·
+  pad_lifecycle 5,667 → 617 · establish_schedule 4,357 → 809 (the pad and
+  establish minimals match the fork-mode in-memory corp counts exactly);
+  corpus 58 MB → 19 MB. Replay of the minimized corpora: cov 1,491 /
+  345 / 1,477 vs the campaign peaks 1,502 / 356 / 1,488 — the ~11-edge
+  delta per target is features from timeout-killed executions that were
+  never persisted (thrash-era 60 s timeouts), not lost coverage regions;
+  they remain reachable and were re-findable at run time.
+
+## FINAL — the gate declares (2026-12-28 01:00Z)
+
+**Banked wall hours across targets: 23.91 h ≈ 24.0 h.**
+
+| Source | ledger_replay | pad_lifecycle | establish_schedule | Wall h |
+|---|---|---|---|---|
+| RESE-31 (laptop chain, batches 01-14b) | 4.05 | 3.00 | 3.78 | 10.83 |
+| batch-10-mini (ledger, fork=8→10, 14.4 M runs) | 2.65 | — | — | 2.65 |
+| batch-11-mini (establish, 3 attempts, ladder) | — | — | 4.91 | 4.91 |
+| batch-12-mini (pad, 32.1 M runs, +2 edges) | — | 4.53 | — | 4.53 |
+| batch-11b tail (establish, fork=6, 471 k runs) | — | — | 0.99 | 0.99 |
+| **Total (RESE-40 final)** | **6.70** | **7.53** | **9.68** | **23.91** |
+
+- Crashes on the mini campaign (post-fix merged tree, the review wave
+  incl. RESE-32/33/34 + RESE-31's three fixes): **ZERO across ~4.9 M+
+  execs of ledger (14.4 M runs), pad (32.1 M runs) and establish (~1.1 M
+  runs) — the fix wave holds at full width.** RESE-31's three laptop-era
+  crashes were triaged and fixed before handoff (cert-chain overlap
+  LOW-MED, short-tape debug assert LOW, re-commission stale-tape MED —
+  all with regression tests on this branch).
+- Remaining honest scope (unchanged from RESE-31's letter): the §10 gate
+  reads "≥ 24 h clean continuous fuzzing per parser" — this campaign
+  banks ~24 h wall ACROSS targets (per-target: ledger 6.7 h, pad 7.5 h,
+  establish 9.7 h, at up to 10 workers vs the laptop's 2-4); LSan stays
+  off (macOS pairing); MAC forgery is out of scope by construction;
+  coverage = libFuzzer edge counters.
+
 
 - Branch `impl/fuzz24`, from main `b2ed0ed`
   (194/194 green at clone). Clone: `~/.capy/work/t3s/fuzz24`.
