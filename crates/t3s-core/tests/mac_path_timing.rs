@@ -18,7 +18,7 @@ use t3s_core::field::FieldElem;
 use t3s_core::mac::{message_blocks, AffineKey, Direction, PolyMac, SessionMac, Tag};
 use t3s_core::pad::{PadStream, StreamId};
 
-use dudect::{dudect_median_of_medians, Xs, T_FLAT};
+use dudect::{dudect_median_of_medians, Xs};
 
 const N_BLOCKS: usize = 4;
 
@@ -79,10 +79,7 @@ fn session_mac_sign_is_content_flat() {
             black_box(p.0.sign(&p.1));
         },
     );
-    assert!(
-        t.abs() < T_FLAT,
-        "SessionMac::sign separates content classes: t={t}"
-    );
+    t.assert_flat("SessionMac::sign separates content classes");
 }
 
 #[test]
@@ -115,10 +112,7 @@ fn session_mac_verify_is_content_flat() {
             black_box(p.0.verify(&p.1, &p.2));
         },
     );
-    assert!(
-        t.abs() < T_FLAT,
-        "SessionMac::verify separates content classes: t={t}"
-    );
+    t.assert_flat("SessionMac::verify separates content classes");
 }
 
 #[test]
@@ -143,10 +137,7 @@ fn poly_mac_sign_is_content_flat() {
             black_box(p.0.sign(&p.1, p.2));
         },
     );
-    assert!(
-        t.abs() < T_FLAT,
-        "PolyMac::sign separates content classes: t={t}"
-    );
+    t.assert_flat("PolyMac::sign separates content classes");
 }
 
 #[test]
@@ -172,8 +163,5 @@ fn message_blocks_encoding_is_length_only_flat() {
             black_box(message_blocks(p));
         },
     );
-    assert!(
-        t.abs() < T_FLAT,
-        "message_blocks separates content classes: t={t}"
-    );
+    t.assert_flat("message_blocks separates content classes");
 }

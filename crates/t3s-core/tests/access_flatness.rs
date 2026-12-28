@@ -86,10 +86,7 @@ fn field_mul_is_access_flat_fixed_zero_vs_random() {
             black_box(FieldElem(p.0).mul(FieldElem(p.1)));
         },
     );
-    assert!(
-        t.abs() < T_FLAT,
-        "mul separates fixed-zero vs random classes: t={t}"
-    );
+    t.assert_flat("mul separates fixed-zero vs random classes");
 }
 
 #[test]
@@ -116,10 +113,7 @@ fn field_mul_is_access_flat_fixed_middle_vs_random() {
             black_box(FieldElem(p.0).mul(FieldElem(p.1)));
         },
     );
-    assert!(
-        t.abs() < T_FLAT,
-        "mul separates fixed vs random classes: t={t}"
-    );
+    t.assert_flat("mul separates fixed vs random classes");
 }
 
 #[test]
@@ -142,10 +136,7 @@ fn gf8_mul_is_access_flat_zero_vs_random() {
             black_box(Gf8(0x5a).mul(Gf8(*p)));
         },
     );
-    assert!(
-        t.abs() < T_FLAT,
-        "gf8 mul separates zero vs random classes: t={t}"
-    );
+    t.assert_flat("gf8 mul separates zero vs random classes");
 }
 
 #[test]
@@ -154,7 +145,7 @@ fn dudect_null_pair_self_check() {
     // separate, this pins harness artifacts (scheduler drift, pairing
     // bias) below the canary threshold. If this fails, the machine is too
     // noisy for the canary and every other assertion in this file is void.
-    let t = dudect_round(
+    let (t, _, _) = dudect_round(
         9000,
         0.70,
         2048,
@@ -200,10 +191,7 @@ fn ct_eq_is_access_flat_first_differ_position() {
             black_box(ct_eq(&fixed, p));
         },
     );
-    assert!(
-        t.abs() < T_FLAT,
-        "ct_eq leaks the difference position: t={t}"
-    );
+    t.assert_flat("ct_eq leaks the difference position");
 }
 
 #[test]
@@ -252,14 +240,14 @@ fn pad_xor_is_content_flat() {
             black_box(p.0.xor_into(&mut p.1));
         },
     );
-    assert!(t.abs() < T_FLAT, "pad XOR separates content classes: t={t}");
+    t.assert_flat("pad XOR separates content classes");
 }
 
 #[test]
 fn harness_detects_a_deliberately_timing_variable_reference() {
     // Power check: the popcount-shaped loop must separate fixed vs random,
     // proving the harness would catch a regression to branchy code.
-    let t = dudect_round(
+    let (t, _, _) = dudect_round(
         9000,
         0.70,
         16,
