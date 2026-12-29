@@ -457,3 +457,59 @@ value-dependent operand shift amplified by debug codegen), while the
 release profile - the deployment configuration - passes consistently;
 the primary DD-22 defense remains the instruction-level CT audit, which
 holds on every changed path.
+
+## 10. Stage 4: the structural pass and wire v1 (2026-12-29)
+
+**What changed (branch tip 42896b5a, wire v1 + the batched/in-place bulk
+path; wire v0 is history, git main carries it).** The frame header is 10
+bytes (version, packed control, epoch, seq), the per-frame stream id and
+payload length are gone (the stream is bound at establishment by the
+MAC'd FINISH; the length rides the link prefix and the fold's length
+block): +30 counted B/frame/direction, verified byte-exact in the
+counted-wire mode, both directions, 1500 B and 64 KiB cells (3060 and
+131032 vs v0's 3108 and 131080; the v0 cells re-measured in the same
+session from the main binary). Receive: one batched read per pipelined
+window, tag verify + OTP open in place, the batch's folds interleaved in
+one pass; send: the reply sealed in place, one vectored write per batch.
+The fold evaluation widened to 8 chains past 1024 blocks with cross-frame
+interleaving, evaluation order only, bit-identity pinned.
+
+**Interleaved closing matrix (one window, 02:1x-02:4xZ 2026-12-29,
+rebuilt binaries in-window per the crew rule, three passes per cell,
+Muse server ABSENT, swap 3.4-3.6/5 GiB resident, load 1.2-2.2):**
+
+| row | t3s (v1, batched) | Go TLS (MLKEM768) | OpenSSL (rebuilt) |
+|---|---|---|---|
+| 64 KiB W=8 | 709-721 MiB/s (best 729 in the confirmation pass) | 1390-1470 | 663-843 |
+| 1500 B W=8 | 219-242 | 309-310 | 170-179 |
+| 64 KiB W=1 (strict ping-pong) | 347-350 | 457-1100 (noisy spread) | not taken |
+| 1500 B W=1 (strict ping-pong) | 59-61 | not re-taken | not re-taken |
+
+Baseline (main 426882b7, wire v0 + the per-frame path) measured back to
+back in the same session: 64 KiB W=8 668-707, 1500 B W=8 186-218. The
+v1+batched tree's gain over the same-session baseline: at 1500 B W=8,
++8 to +30 percent (219-242 vs 186-218, the top two passes disjoint); at
+64 KiB W=8, +0.5 to +8 percent (709-721 vs 668-707, bands overlap; the
+session's own spread covers most of it). Strict ping-pong W=1 moved less
+than the noise (337-350 both trees at 64 KiB; 59-66 both trees at 1500
+B), consistent with the stage-3 wall profile: the ping-pong is RTT-bound,
+the pipelined cells are where the batching pays.
+
+**Comparator honesty (the RESE-53 correction carried forward).** Go's
+64 KiB W=8 band this window: 1390-1470 (tight three-pass), so the honest
+ratio is 709-729 / 1390-1470 = 2.0-2.1x at 64 KiB; the 1.5x bar is still
+not met, and the v1+structural pass did not close it. At 1500 B, t3s
+219-242 sits within 1.3-1.4x of Go's 309-310 and BEATS this window's
+rebuilt OpenSSL pipelined cell (170-179; note the W=8 direction swung
+window to window: RESE-53 measured 315-324 pipelined, this window's
+OpenSSL pumped at its W=1 level; the cell carries the caveat, the W=1
+comparison is the stable one). Fold criterion cells on the merged tree
+(mini, same session): poly-sign-1500B 641 ns (1.60 GiB/s),
+affine-folded-8192B 3.18 us (2.4 GiB/s), gf2128-mul 2.57 ns, consistent
+with RESE-53's F-4 band (1.45-1.80 GiB/s).
+
+**Wire v1 cells (verified, counted mode, both directions):** +60 at 1500
+B and +131032 at 64 KiB (30 B/frame/direction exactly), vs v0's +108 and
++131080 in the same session. The 1500 B crossover moves from v0's
+TLS-wins-by-32 B to v1's TLS-wins-by-8 B: one 1500 B t3s frame now costs
+1530 counted bytes vs TLS's 1522.

@@ -80,7 +80,7 @@ impl Seeds {
 }
 
 fn frame(frame_type: FrameType, payload: Vec<u8>) -> Frame {
-    Frame { frame_type, tier: TIER_FEDERATED, flags: 0, epoch: 3, seq: 17, stream_id: STREAM, payload }
+    Frame { frame_type, tier: TIER_FEDERATED, flags: 0, epoch: 3, seq: 17, payload }
 }
 
 fn ev(seq: u64, kind: EventKind) -> LedgerEvent {
