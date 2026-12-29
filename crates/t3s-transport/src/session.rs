@@ -450,8 +450,8 @@ fn parse_frame_in_buf(
         return Err(SessionError::Wire(WireError::BadVersion(buf[0])));
     }
     let ctl = buf[1];
-    let frame_type =
-        FrameType::from_u8(ctl & 0x0F).ok_or(SessionError::Wire(WireError::UnknownFrameType(ctl & 0x0F)))?;
+    let frame_type = FrameType::from_u8(ctl & 0x0F)
+        .ok_or(SessionError::Wire(WireError::UnknownFrameType(ctl & 0x0F)))?;
     let tier = (ctl >> 4) & 0x07;
     if tier > 4 {
         return Err(SessionError::Wire(WireError::BadTier(tier)));
@@ -459,7 +459,15 @@ fn parse_frame_in_buf(
     let flags = ctl >> 7;
     let epoch = u32::from_le_bytes(buf[2..6].try_into().expect("4 bytes"));
     let seq = u32::from_le_bytes(buf[6..10].try_into().expect("4 bytes"));
-    Ok((frame_type, tier, flags, epoch, seq, hdr_len, buf.len() - hdr_len - tag_len))
+    Ok((
+        frame_type,
+        tier,
+        flags,
+        epoch,
+        seq,
+        hdr_len,
+        buf.len() - hdr_len - tag_len,
+    ))
 }
 
 /// Which endpoint of the pair this session is. The carve's slices are
@@ -864,14 +872,7 @@ impl Session {
         tag: &t3s_core::mac::Tag,
     ) -> Option<bool> {
         let mut hdr = [0u8; crate::wire::HEADER_LEN];
-        crate::wire::encode_header_into(
-            &mut hdr,
-            frame_type,
-            tier,
-            flags,
-            epoch,
-            seq,
-        );
+        crate::wire::encode_header_into(&mut hdr, frame_type, tier, flags, epoch, seq);
         let total = crate::wire::HEADER_LEN + payload.len();
         if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
             let a = self.mac_recv.key().a;
@@ -895,8 +896,7 @@ impl Session {
         &mut self,
         buf: &mut [u8],
     ) -> Result<RecvOutcomeInPlace, SessionError> {
-        let (frame_type, tier, flags, epoch, seq, pay_start, pay_len) =
-            parse_frame_in_buf(buf)?;
+        let (frame_type, tier, flags, epoch, seq, pay_start, pay_len) = parse_frame_in_buf(buf)?;
         let mut tag_bytes = [0u8; crate::wire::TAG_LEN];
         tag_bytes
             .copy_from_slice(&buf[pay_start + pay_len..pay_start + pay_len + crate::wire::TAG_LEN]);
@@ -1001,17 +1001,22 @@ impl Session {
             match parse_frame_in_buf(&buf[off..off + len]) {
                 Ok((frame_type, tier, flags, epoch, seq, pay_start, pay_len)) => {
                     let mut hdr = [0u8; crate::wire::HEADER_LEN];
-                    crate::wire::encode_header_into(
-                        &mut hdr,
+                    crate::wire::encode_header_into(&mut hdr, frame_type, tier, flags, epoch, seq);
+                    let mut tag_bytes = [0u8; crate::wire::TAG_LEN];
+                    tag_bytes.copy_from_slice(
+                        &buf[off + pay_start + pay_len
+                            ..off + pay_start + pay_len + crate::wire::TAG_LEN],
+                    );
+                    descs.push(Desc {
+                        off,
                         frame_type,
-                        tier,
                         flags,
                         epoch,
                         seq,
-                    );
-                    let mut tag_bytes = [0u8; crate::wire::TAG_LEN];
-                    tag_bytes.copy_from_slice(&buf[off + pay_start + pay_len..off + pay_start + pay_len + crate::wire::TAG_LEN]);
-                    descs.push(Desc { off, frame_type, flags, epoch, seq, pay_start, pay_len, tag: tag_bytes });
+                        pay_start,
+                        pay_len,
+                        tag: tag_bytes,
+                    });
                     hdrs.push(hdr);
                 }
                 Err(e) => {
@@ -1032,7 +1037,8 @@ impl Session {
                 let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
                     t3s_core::mac::message_blocks_of(&[
                         &hdrs[i],
-                        &buf[d.off + crate::wire::HEADER_LEN..d.off + crate::wire::HEADER_LEN + d.pay_len],
+                        &buf[d.off + crate::wire::HEADER_LEN
+                            ..d.off + crate::wire::HEADER_LEN + d.pay_len],
                     ])
                     .into();
                 folds[i] = Some(crate::foldpool::fold_pool().fold(key, blocks));
@@ -1075,18 +1081,21 @@ impl Session {
         let mut outcomes: Vec<RecvOutcomeInPlace> = Vec::with_capacity(count);
         for i in 0..count {
             let d = &descs[i];
-            let stop = |index: usize, error: SessionError, partial: &mut Vec<RecvOutcomeInPlace>| {
-                BatchRecvError {
-                    index,
-                    error,
-                    partial: std::mem::take(partial),
-                }
-            };
+            let stop =
+                |index: usize, error: SessionError, partial: &mut Vec<RecvOutcomeInPlace>| {
+                    BatchRecvError {
+                        index,
+                        error,
+                        partial: std::mem::take(partial),
+                    }
+                };
             match d.frame_type {
                 FrameType::ResyncReq | FrameType::ResyncAck => {
                     return Err(stop(
                         i,
-                        SessionError::NotData { frame_type: d.frame_type },
+                        SessionError::NotData {
+                            frame_type: d.frame_type,
+                        },
                         &mut outcomes,
                     ));
                 }
@@ -1168,9 +1177,9 @@ impl Session {
                         ));
                     }
                     if Protection::from_flags(d.flags) == Protection::Otp {
-                        let open = self.otp_recv.open(
-                            &mut buf[d.off + d.pay_start..d.off + d.pay_start + d.pay_len],
-                        );
+                        let open = self
+                            .otp_recv
+                            .open(&mut buf[d.off + d.pay_start..d.off + d.pay_start + d.pay_len]);
                         if open.is_none() {
                             return Err(stop(i, SessionError::OtpExhausted, &mut outcomes));
                         }
@@ -1241,14 +1250,14 @@ impl Session {
                 .seal(&mut buf[hdr_len..hdr_len + payload_len])
                 .ok_or(SessionError::OtpExhausted)?;
         }
-        let tag = if (hdr_len + payload_len)
-            .div_ceil(16)
-            >= crate::foldpool::FOLD_FAN_MIN_BLOCKS
-        {
+        let tag = if (hdr_len + payload_len).div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
             let a = self.mac_send.key().a;
             let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
-                t3s_core::mac::message_blocks_of(&[&buf[..hdr_len], &buf[hdr_len..hdr_len + payload_len]])
-                    .into();
+                t3s_core::mac::message_blocks_of(&[
+                    &buf[..hdr_len],
+                    &buf[hdr_len..hdr_len + payload_len],
+                ])
+                .into();
             let fold = crate::foldpool::fold_pool().fold(a, blocks);
             self.mac_send
                 .sign_message_folded(fold)

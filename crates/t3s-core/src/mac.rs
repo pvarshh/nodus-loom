@@ -456,7 +456,10 @@ fn fold_chunks_wide(
     }
     let mut partials = [(FieldElem::ZERO, 0usize); 8];
     for c in 0..w {
-        partials[c] = (fold_range_virt(key, starts[c], starts[c + 1], block), starts[c + 1]);
+        partials[c] = (
+            fold_range_virt(key, starts[c], starts[c + 1], block),
+            starts[c + 1],
+        );
     }
     fold_combine(key, &partials[..w], n)
 }
@@ -659,10 +662,7 @@ impl<'a> PartsWindows<'a> {
 /// lockstep so the serial multiply-latency chain breaks K ways across the
 /// frames ([`fold_interleaved_virt`]). Each frame's parts list holds at
 /// most 8 parts, the same bound `fold_message` takes.
-pub fn fold_parts_interleaved(
-    key: FieldElem,
-    frames: &[&[&[u8]]],
-) -> alloc::vec::Vec<FieldElem> {
+pub fn fold_parts_interleaved(key: FieldElem, frames: &[&[&[u8]]]) -> alloc::vec::Vec<FieldElem> {
     let windows: alloc::vec::Vec<PartsWindows> = frames
         .iter()
         .map(|fs| {
@@ -857,7 +857,9 @@ mod tests {
         let key = FieldElem(0x0f0f_f0f0_a5a5_5a5a_1234_5678_9abc_def0);
         let mut s: u64 = 0x1234_5678_9abc_def0;
         let mut next = move || {
-            s = s.wrapping_mul(6364136223846793005).wrapping_add(1442695040888963407);
+            s = s
+                .wrapping_mul(6364136223846793005)
+                .wrapping_add(1442695040888963407);
             ((s >> 32) as u128) << 64 | (s as u128)
         };
         for k in [1usize, 2, 4, 8, 16] {
@@ -868,8 +870,7 @@ mod tests {
                 .iter()
                 .map(|&n| (0..n).map(|_| FieldElem(next())).collect())
                 .collect();
-            let view: alloc::vec::Vec<&[FieldElem]> =
-                inputs.iter().map(|v| v.as_slice()).collect();
+            let view: alloc::vec::Vec<&[FieldElem]> = inputs.iter().map(|v| v.as_slice()).collect();
             let got = fold_interleaved_virt(key, &counts, &|f, i| view[f][i]);
             for f in 0..k {
                 let want = fold_range(key, &inputs[f], 0, counts[f]);

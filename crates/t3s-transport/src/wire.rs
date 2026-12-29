@@ -220,8 +220,8 @@ pub fn decode_frame(buf: &[u8]) -> Result<(Frame, Tag), WireError> {
     if buf[0] != WIRE_VERSION {
         return Err(WireError::BadVersion(buf[0]));
     }
-    let frame_type = FrameType::from_u8(buf[1] & 0x0F)
-        .ok_or(WireError::UnknownFrameType(buf[1] & 0x0F))?;
+    let frame_type =
+        FrameType::from_u8(buf[1] & 0x0F).ok_or(WireError::UnknownFrameType(buf[1] & 0x0F))?;
     let tier = (buf[1] >> 4) & 0x07;
     if tier > 4 {
         return Err(WireError::BadTier(tier));
@@ -317,7 +317,10 @@ mod tests {
         // A v0 frame's first byte is the magic `T`: the v1 parser rejects
         // it as a bad version, the structural domain separation.
         buf[0] = b'T';
-        assert!(matches!(decode_frame(&buf), Err(WireError::BadVersion(b'T'))));
+        assert!(matches!(
+            decode_frame(&buf),
+            Err(WireError::BadVersion(b'T'))
+        ));
         buf[0] = 7;
         assert!(matches!(decode_frame(&buf), Err(WireError::BadVersion(7))));
         buf[0] = WIRE_VERSION;
@@ -336,7 +339,11 @@ mod tests {
         otp[1] |= 0x80;
         let (back, _) = decode_frame(&otp).expect("decode");
         assert_eq!(back.flags, 1, "otp bit restored");
-        assert_eq!(back.frame_type, FrameType::Data, "type survives the otp bit");
+        assert_eq!(
+            back.frame_type,
+            FrameType::Data,
+            "type survives the otp bit"
+        );
         assert_eq!(back.tier, TIER_FEDERATED, "tier survives the otp bit");
     }
 }

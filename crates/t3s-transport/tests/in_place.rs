@@ -12,12 +12,8 @@ use t3s_core::carve::{CarveLayout, SessionCarve};
 use t3s_core::mac::Tag;
 use t3s_core::pad::{PadStream, StreamId};
 use t3s_transport::conn::SessionPipeline;
-use t3s_transport::link::{
-    send_session_frame, FrameBatchReader, FrameReader, LinkError,
-};
-use t3s_transport::session::{
-    BatchRecvError, Protection, RecvOutcomeInPlace, Session, Side,
-};
+use t3s_transport::link::{send_session_frame, FrameBatchReader, FrameReader, LinkError};
+use t3s_transport::session::{BatchRecvError, Protection, RecvOutcomeInPlace, Session, Side};
 use t3s_transport::wire::TIER_FEDERATED;
 
 const MSGS_PER_EPOCH: u32 = 8;
@@ -193,7 +189,11 @@ fn deliver(mode: Mode, b: &mut Session, body: &[u8]) -> String {
             let mut buf = body.to_vec();
             match b.recv_frame_in_buf(&mut buf) {
                 Ok(RecvOutcomeInPlace::Data(r)) => {
-                    format!("DATA fp={:x} len={}", fp(&buf[r.start..r.start + r.len]), r.len)
+                    format!(
+                        "DATA fp={:x} len={}",
+                        fp(&buf[r.start..r.start + r.len]),
+                        r.len
+                    )
                 }
                 Ok(RecvOutcomeInPlace::TierChanged { from, to }) => {
                     format!("TIER {from}->{to}")
@@ -210,7 +210,10 @@ fn in_place_receive_matches_materialized() {
     let got = run_scenario(Mode::InPlace);
     assert_eq!(want.len(), got.len());
     for (i, (w, g)) in want.iter().zip(got.iter()).enumerate() {
-        assert_eq!(w, g, "step {i} diverged:\n  materialized: {w}\n  in-place:     {g}");
+        assert_eq!(
+            w, g,
+            "step {i} diverged:\n  materialized: {w}\n  in-place:     {g}"
+        );
     }
 }
 
@@ -220,7 +223,15 @@ fn in_place_receive_matches_materialized() {
 #[test]
 fn batch_receive_matches_sequential() {
     for (sizes, prots) in [
-        (vec![1500, 1500, 64, 64], vec![Protection::Otp, Protection::Otp, Protection::Otp, Protection::Otp]),
+        (
+            vec![1500, 1500, 64, 64],
+            vec![
+                Protection::Otp,
+                Protection::Otp,
+                Protection::Otp,
+                Protection::Otp,
+            ],
+        ),
         (
             vec![17000, 1500, 1500],
             vec![Protection::MacOnly, Protection::Otp, Protection::MacOnly],
@@ -315,10 +326,21 @@ fn batch_stops_at_first_failure_like_the_sequential_loop() {
     let err = b
         .recv_batch_in_buf(&mut buf, &ranges)
         .expect_err("batch must stop at the tampered frame");
-    let BatchRecvError { index, error, partial } = &err;
-    let batch_state = format!("stopped at {index} with {error:?} acc={}", b.total_accepted());
+    let BatchRecvError {
+        index,
+        error,
+        partial,
+    } = &err;
+    let batch_state = format!(
+        "stopped at {index} with {error:?} acc={}",
+        b.total_accepted()
+    );
     assert_eq!(seq_state, batch_state);
-    assert_eq!(partial.len(), 2, "the two frames before the failure delivered");
+    assert_eq!(
+        partial.len(),
+        2,
+        "the two frames before the failure delivered"
+    );
 }
 
 /// The echo seal must emit wire bytes identical to `send_record` on the
@@ -356,7 +378,10 @@ fn echo_seal_matches_send_record() {
             panic!("expected data outcome");
         };
         let sent = b2.send_record(&plain, prot).expect("send");
-        assert_eq!(echo, sent, "echo wire bytes diverged (payload {len}, {prot:?})");
+        assert_eq!(
+            echo, sent,
+            "echo wire bytes diverged (payload {len}, {prot:?})"
+        );
         assert_eq!(b1.total_sent(), b2.total_sent(), "send slots");
         assert_eq!(b1.total_accepted(), b2.total_accepted(), "accepts");
     }
@@ -372,7 +397,11 @@ struct Chunky {
 
 impl Chunky {
     fn new(data: Vec<u8>, chunk: usize) -> Self {
-        Chunky { data, pos: 0, chunk }
+        Chunky {
+            data,
+            pos: 0,
+            chunk,
+        }
     }
 }
 
@@ -492,6 +521,9 @@ fn pipeline_delivers_batches_in_order() {
     }
     assert_eq!(got, payloads, "frames must arrive whole and in order");
     assert!(terminal, "the clean close surfaces as the terminal error");
-    assert!(pipe.next_batch().is_none(), "channel closed after the terminal item");
+    assert!(
+        pipe.next_batch().is_none(),
+        "channel closed after the terminal item"
+    );
     pipe.join();
 }

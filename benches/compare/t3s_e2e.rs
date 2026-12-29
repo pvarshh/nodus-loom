@@ -142,9 +142,15 @@ fn echo_server(
     let mut pipe = t3s_transport::conn::SessionPipeline::spawn(read_half);
     let mut served = 0;
     while served < iters {
-        let mut batch = pipe.next_batch().expect("server recv").expect("server link");
+        let mut batch = pipe
+            .next_batch()
+            .expect("server recv")
+            .expect("server link");
         for &(off, len) in &batch.frames {
-            match session.recv_frame_in_buf(&mut batch.buf[off..off + len]).expect("server verify") {
+            match session
+                .recv_frame_in_buf(&mut batch.buf[off..off + len])
+                .expect("server verify")
+            {
                 RecvOutcomeInPlace::Data(_) => {}
                 other => panic!("server got non-data outcome: {other:?}"),
             }
@@ -318,7 +324,11 @@ fn send_only(session: &mut Session, sock: &mut CountingTcp, size: usize, n: usiz
     let payload = vec![0x5au8; size];
     let mut wires: Vec<Vec<u8>> = Vec::with_capacity(n);
     for _ in 0..n {
-        wires.push(session.send_record(&payload, Protection::Otp).expect("seal"));
+        wires.push(
+            session
+                .send_record(&payload, Protection::Otp)
+                .expect("seal"),
+        );
     }
     let refs: Vec<&[u8]> = wires.iter().map(|w| w.as_slice()).collect();
     link::write_frames(sock, &refs).expect("send");
@@ -361,5 +371,9 @@ fn round(
         .send_record(&payload, Protection::Otp)
         .expect("seal");
     link::send_session_frame(sock, &wire).expect("send");
-    assert_eq!(recv_step(session, reader, sock, size), 1, "one echo per round");
+    assert_eq!(
+        recv_step(session, reader, sock, size),
+        1,
+        "one echo per round"
+    );
 }

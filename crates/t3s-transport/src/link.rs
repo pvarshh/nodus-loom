@@ -403,7 +403,10 @@ impl FrameBatchReader {
             stream.read_exact(&mut prefix[buffered..])?;
             let len = u32::from_le_bytes(prefix) as usize;
             if len > MAX_FRAME {
-                return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
+                return Err(LinkError::FrameTooLarge {
+                    got: len,
+                    max: MAX_FRAME,
+                });
             }
             let off = buf.len();
             buf.resize(len, 0);
@@ -442,11 +445,14 @@ impl FrameBatchReader {
                     stop = true;
                     break;
                 }
-                let len = u32::from_le_bytes(
-                    self.chunk[pos..pos + 4].try_into().expect("4-byte prefix"),
-                ) as usize;
+                let len =
+                    u32::from_le_bytes(self.chunk[pos..pos + 4].try_into().expect("4-byte prefix"))
+                        as usize;
                 if len > MAX_FRAME {
-                    return Err(LinkError::FrameTooLarge { got: len, max: MAX_FRAME });
+                    return Err(LinkError::FrameTooLarge {
+                        got: len,
+                        max: MAX_FRAME,
+                    });
                 }
                 if got - pos >= 4 + len {
                     let off = buf.len();
