@@ -13,9 +13,13 @@
 name = "t3s-transport"
 version.workspace = true
 edition.workspace = true
-description = "Wire format v0, the epoch-coupled send guard, session state machine, resync, TCP framing"
+description = "Wire format v1, the epoch-coupled send guard, session state machine, resync, TCP framing"
 license-file = "../../LICENSE"
 repository.workspace = true
+
+[lints.rust]
+# cfg(kani) gates the proof harness modules (docs/kani/); see docs/kani-report.md.
+unexpected_cfgs = { level = "warn", check-cfg = ["cfg(kani)"] }
 
 [dependencies]
 t3s-core = { workspace = true }

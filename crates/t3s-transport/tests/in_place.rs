@@ -9,7 +9,6 @@ use std::io::{Read, Write};
 use std::net::{TcpListener, TcpStream};
 
 use t3s_core::carve::{CarveLayout, SessionCarve};
-use t3s_core::mac::Tag;
 use t3s_core::pad::{PadStream, StreamId};
 use t3s_transport::conn::SessionPipeline;
 use t3s_transport::link::{send_session_frame, FrameBatchReader, FrameReader, LinkError};
