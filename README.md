@@ -236,15 +236,17 @@ losses: v1 frames are not self-describing without the link prefix, and one
 link carries one session. See [docs/wire-v1-design.md](docs/wire-v1-design.md).
 
 The honest bar (section 9's closing verdict): at 64 KiB the authenticated
-record path sits at **about 2.4× of Go and 2.1-2.5× of OpenSSL** (695-730
-vs Go's 1700-1710 and OpenSSL's rebuilt 1540-1740): the ~1.5× bar is not
-met and, per the measured profile, is not reachable by kernel
-micro-optimization under the standing constraints; the residual splits
-into three roughly equal thirds (the per-frame crypto chain with the
-fold's ILP ceiling, the loopback syscall and copy path, and pipeline
-blocking). At 1500 B t3s is **within about 1.33-1.55× of Go** and faster
-than OpenSSL at W=1 (62 vs 85.6), within 1.34× of it at W=4, and behind
-1.83× at W=8 as OpenSSL's pipelining deepens, every cell labeled. t3s is
+record path sits at **2.0-2.1× of Go** (709-729 vs Go's 1390-1470 in the
+same window; OpenSSL's rebuilt comparator pumped below its own band that
+window, the cell carries the caveat and the W=1 comparison is the stable
+one): the ~1.5× bar is not met and, per the measured profile, is not
+reachable by kernel micro-optimization under the standing constraints;
+the residual splits into three roughly equal thirds (the per-frame crypto
+chain with the fold's ILP ceiling, the loopback syscall and copy path,
+and pipeline blocking). At 1500 B t3s is **within 1.3-1.4× of Go** (219-242
+vs 309-310) and **+8-30% over its own v0 baseline** measured back to back
+in the same session; the counted-wire crossover with TLS moved to within
+8 B (1530 vs 1522 counted bytes at 1500 B). t3s is
 not faster than TLS at 64 KiB; the honest case is the supply model, and
 every number above says so. The hardware-multiply pass took the authenticator to
 **1.0-1.4 GiB/s**, so the MAC is no longer the wall; the remaining 64 KiB
@@ -305,13 +307,14 @@ the authenticated path is the FINISH exchange.
 
 - **Supply.** 1:1 pad-to-payload. 1 GiB of traffic consumes 1 GiB of pad.
   Tape logistics is an operational problem no benchmark can price.
-- **Speed.** Bulk is pipeline-bound: ~695-730 MiB/s at 64 KiB-class (~2.4×
-  from Go's best window, ~2.1-2.5× of OpenSSL's rebuilt comparator), ~62-204
-  MiB/s at 1500 B depending on window (within ~1.33-1.55× of Go). The wall
+- **Speed.** Bulk is pipeline-bound: 709-729 MiB/s at 64 KiB-class (2.0-2.1×
+  of Go's same-window band), 219-242 MiB/s at 1500 B (within 1.3-1.4× of
+  Go; +8-30% over the v0 same-session baseline; the counted-wire TLS
+  crossover sits within 8 B). The wall
   is profiled and named (fold, syscall path, pipeline blocking, three
   roughly equal thirds); the fixed-key multiply rework was considered and
   declined. Details and the closing matrix live in
-  [benches/compare/RESULTS.md](benches/compare/RESULTS.md) §9.
+  [benches/compare/RESULTS.md](benches/compare/RESULTS.md) §10.
 - **Measurements.** Numbers are loopback on one machine, ±tens of percent
   between sessions. Quote bands.
 - **What we left out.** No KDF, no bignum arithmetic, no ASN.1/X.509 parser,
