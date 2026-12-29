@@ -10,17 +10,29 @@ fixes, and the rulings. Read §1 before touching the data path.
    builds are verified on rustc 1.99.0, and fetches over 1 GB are flagged
    before they run (the device is disk-capped). See §2.
 2. **Wire `flags` byte (was "reserved").** 15 §7's record carries
-   `payload|otp_ciphertext`: the receiver must know which. v0 spends the
-   reserved byte as flags; bit 0 = OTP-protected payload. Unknown bits are
-   hard parse errors (forward-compatible extension point).
-3. **OTP allowance is direction-split positionally.** One shared undivided
+   `payload|otp_ciphertext`: the receiver must know which. v0 spent the
+   reserved byte as flags; bit 0 = OTP-protected payload; unknown bits
+   were hard parse errors. v1 packs that bit into the control byte (bit 7)
+   and has no spare bits left (see item 3); the extension point is the
+   version byte itself.
+3. **Wire v1 is a clean break from v0 (the 12-28 wave).** The header
+   shrinks to 10 bytes (version, packed type/tier/otp control byte, epoch,
+   seq) and the per-frame stream id and payload length are gone: the
+   stream is bound by the MAC'd FINISH at establishment with one session
+   per link as v1 semantics, and the length rides the link prefix plus the
+   fold's block-0 length block. No negotiation, no transition frames (zero
+   deployments; a negotiation surface would be a downgrade path). The
+   version byte is the future evolution seam. Decision: the integrator's
+   ruling on docs/wire-v1-design.md; v0 stays documented in history and
+   the corpus.
+4. **OTP allowance is direction-split positionally.** One shared undivided
    OTP stream collides under interleaved bidirectional sends; the carve's
    `otp_allowance` divides positionally: first half A→B, second half B→A.
    Zero derivation, a positional rule both endpoints apply identically.
-4. **Session hash keys are positional.** The first 32 bytes of each
+5. **Session hash keys are positional.** The first 32 bytes of each
    direction's tagpad ARE the affine key `(a, b)` (07 §3's "hash-key
    overhead |k| per session, amortized"). Concrete, not derived.
-5. **MAC-failure semantics (interpretation of the model).** The TLC machine
+6. **MAC-failure semantics (interpretation of the model).** The TLC machine
    abstracts cryptography, so this case is an implementation decision:
    a failed tag verify BURNS its 16-byte pad slice and ADVANCES the
    receiver's expected slot (pad parity across endpoints is an invariant;
@@ -29,47 +41,47 @@ fixes, and the rulings. Read §1 before touching the data path.
    (no-advance-on-failure) would desynchronize pad pointers from sequence
    counters and is rejected; the DoS tradeoff (each forged punctual frame
    burns one pad) is bounded and ledger-visible.
-6. **Federated span v0 = the docs' literal XOR-share flow** (15 §3.3: each
+7. **Federated span v0 = the docs' literal XOR-share flow** (15 §3.3: each
    KDC generates a full-size share `s_i`, ships `s_i ⊕ next(T)`, endpoints
    recombine `K = ⊕ s_i`). 08 §5.1's "available if 1 is down" (t-of-n)
    needs a DKG-style threshold construction (**open seam**): the `SplitStyle`
    placeholder is named here, and any threshold design must pass the same
    no-single-KDC-holds-K test (I12).
-7. **Demo federation collapse.** The demo KDC hosts 3 logical nodes in one
+8. **Demo federation collapse.** The demo KDC hosts 3 logical nodes in one
    process. The seam (`KdcNode`) is process-ready; the collapse is a demo
    topology statement, not an architecture one.
-8. **Yamamoto equivocation notation.** 11 §2's "(m/4)·H(X)" is read as the
+9. **Yamamoto equivocation notation.** 11 §2's "(m/4)·H(X)" is read as the
    theorem's equivocation `((k−m)/L)·H(X)` (leakage grows with m). The
    property test checks the linear-algebra form (consistent-secret
    dimension = k−m). Flagged for the research-corpus maintainers to confirm
    or correct; the shorthand there was not changed.
-9. **IDA default is non-systematic.** Lean's `ida_leaks` models the
+10. **IDA default is non-systematic.** Lean's `ida_leaks` models the
    systematic placement (captured share = plaintext segment). The default
    Cauchy encoding reveals no plaintext-shaped piece; systematic mode
    remains available for repair-read efficiency, with the leak
    classification attached. Either way IDA is availability-only and
    never counted as secrecy (11 §6).
-10. **`message_blocks` length-prefixes** the payload (block 0 = length) so
+11. **`message_blocks` length-prefixes** the payload (block 0 = length) so
     the poly/affine MAC input is injective; the wire header's length field
     is inside the MAC'd region too. Zero-padding alone would be ambiguous.
     (The original "injective encoding" claim holds only with the key-carried
     fold from §3's core audit findings.)
-11. **Model-check mirror bounds are REDUCED** (groups: the TLC config's own
+12. **Model-check mirror bounds are REDUCED** (groups: the TLC config's own
     bounds, i.e. 3 persons, MaxEpochs 2, MaxMsgs 1; transport: randomized deep
     runs at reduced epochs). Full-scale bounds remain the TLC cluster's job
     (it ran 1.22M states). The mirrors exist for CI-speed semantic drift
     detection (DD-23).
-12. **Demo entropy default is `DeterministicSource`** (reproducible
+13. **Demo entropy default is `DeterministicSource`** (reproducible
     transcripts), loudly labeled TEST/DEMO ONLY; `--os-rng` switches to the
     OS CSPRNG behind the same trait. Neither is a physics supply.
-13. **The on-wire FINISH exchange.** The in-process spans perform
+14. **The on-wire FINISH exchange.** The in-process spans perform
     the mutual FINISH MACs; the CLI demo confirms sessions via printed KSV
     tags (the 09 §2 accident check) instead of relaying FINISH frames.
     Control frame types exist in the wire enum for the wire-wiring work.
-14. **REQ/BRIDGE are ledger events, not yet wire frames.** The in-process
+15. **REQ/BRIDGE are ledger events, not yet wire frames.** The in-process
     federated flow implements the delivery discipline end-to-end; the
     REQ/BRIDGE wire encodings ride with the wire-wiring work.
-15. **Epoch advance is per-direction** (found during local verification).
+16. **Epoch advance is per-direction** (found during local verification).
     The TLC machine has ONE shared session pad (`SessUnits`), so its
     `AdvanceEpoch` guard couples all four pointers; the byte-level transport
     gives each direction its OWN pad (direction-split tagpads + positional
@@ -80,16 +92,16 @@ fixes, and the rulings. Read §1 before touching the data path.
     both-directions advance is a coordination policy (epoch-confirmation
     frames) left as a transport seam, with the reasoning recorded
     here.
-16. **Demo KSV audit key is ceremony-delivered.** The demo KDC ships a
+17. **Demo KSV audit key is ceremony-delivered.** The demo KDC ships a
     shared 32-byte audit key (`AUDITKEY` message) so both endpoints compute
     comparable KSVs: each endpoint's own tape keys are per-(endpoint, KDC)
     streams and cannot serve as a shared verifier. Consistent with the
     ceremony model: the audit key is delivered material, and the demo's
     ceremony IS the localhost link (labeled, not hidden).
-17. **Verification record.** The workspace builds zero-warnings
+18. **Verification record.** The workspace builds zero-warnings
     (`cargo build --workspace --all-targets`); current test totals live in
     the README and `docs/benchmarks.md`.
-18. **A commission mints its own stream id.** `KdcNode::commission_tape`
+19. **A commission mints its own stream id.** `KdcNode::commission_tape`
     derives each tape's stream id from the node's own entropy (the head
     stays the node's id), so two commissions to the same endpoint are two
     distinct tapes. The former pair-derived identity re-issued the same id
@@ -271,29 +283,29 @@ are PROVEN with regression tests and fixed.
 
 ### Transport decisions
 
-1. **Audit pad split per side** (deviation-15-style): first half =
+2. **Audit pad split per side** (deviation-15-style): first half =
    initiator's audit emissions, second half = responder's. Two concurrent
    ResyncReqs (both sides reconnecting) collide on a single shared cursor;
    each verifies the peer from the peer's own half. `Session::audit_pad`
    became `audit_pad()`/`audit_offsets()` accessors; the audit sign path
    consumes the MY half.
-2. **Resync rides the audit pad** (not slot-consuming tagpad): the punctual
+3. **Resync rides the audit pad** (not slot-consuming tagpad): the punctual
    gate is exactly what a desynced direction cannot pass. One audit slice
    per side per exchange (default carve allows 32 per side;
    `LinkGuard::max_resyncs = 16` trips first). Failed audit verify burns its
    slice and moves no pointer.
-3. **Per-direction auto-advance at the window boundary** (sender side,
+4. **Per-direction auto-advance at the window boundary** (sender side,
    mirroring the receiver's auto-advance): the deviation-15 seam resolved;
    the joint both-directions advance stays the TLC model's abstraction.
-4. **Cumulative reconnect report:** `reconnect()` returns burns accumulated
+5. **Cumulative reconnect report:** `reconnect()` returns burns accumulated
    across ALL frames handled during the exchange (a concurrent peer Req is
    often where alignment happens), not just the last frame's.
-5. **ESTABLISHED carries member_count** (17-byte payload, demo protocol) so
+6. **ESTABLISHED carries member_count** (17-byte payload, demo protocol) so
    the endpoint waits deterministically for exactly N tapes/shares.
-6. **Demo loss-drill flags** (`--demo-drop-frame`, `--demo-break-after-reads`)
+7. **Demo loss-drill flags** (`--demo-drop-frame`, `--demo-break-after-reads`)
    are labeled demo-only; lost content stays lost by design (no re-delivery
    on the same pad; app-level retransmit uses fresh slots).
-7. **Failed writes burn their slot** (the pad is sealed before the write): a
+8. **Failed writes burn their slot** (the pad is sealed before the write): a
    flaky link spends pad (documented in `crates/t3s-cli/RUNBOOK.md`).
 
 ### Dispersal notes

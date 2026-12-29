@@ -1,9 +1,9 @@
 # Wire format v1, the concrete design
 
-**Status: DESIGN, awaiting the integrator's ruling. No v1 code exists yet.**
-Supersedes `docs/wire-v1-proposal.md` as the concrete layout; the proposal's
-candidate table and its honest redundancy decomposition remain the background.
-Wire v0 stays frozen where it ships today until this design is approved.
+**Status: APPROVED and implemented on the v1 branch (clean break; nothing
+v1 merges until the verification gates hold).** Supersedes
+`docs/wire-v1-proposal.md` as the concrete layout; the proposal's candidate
+table and its honest redundancy decomposition remain the background.
 
 ## 0. Decision summary
 
@@ -198,7 +198,8 @@ link carries exactly the stream FINISH bound.
   a v1 flag-bit hack (there are no spare bits).
 * v1 saves 24 B/frame/direction; at 1500 B payloads that is about 0.8
   percent of a frame, so v1 is a wire-efficiency and crossover move
-  (proposal: crossover from about 33 KiB to about 15 KiB, to be re-measured
-  in the counted-wire mode), not a throughput lever. The throughput levers
+  (the crossover moves from v0's about 33 KiB to the first place Go's
+  writer splits a record, about 16 KiB; re-measured in the counted-wire
+  mode), not a throughput lever. The throughput levers
   are the bulk-path structural work, measured separately so the two effects
   never share a number.

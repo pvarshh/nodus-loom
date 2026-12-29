@@ -12,7 +12,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.." # repo root
 
-for pkg in t3s-core t3s-tape t3s-establish; do
+for pkg in t3s-core t3s-tape t3s-establish t3s-transport; do
   echo "=== cargo kani --package $pkg ==="
   cargo kani --package "$pkg" "$@"
 done

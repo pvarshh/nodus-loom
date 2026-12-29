@@ -18,7 +18,7 @@ use t3s_transport::link::{
 use t3s_transport::session::{
     BatchRecvError, Protection, RecvOutcomeInPlace, Session, Side,
 };
-use t3s_transport::wire::{encode_frame, Frame, FrameType, TIER_FEDERATED};
+use t3s_transport::wire::TIER_FEDERATED;
 
 const MSGS_PER_EPOCH: u32 = 8;
 const EPOCHS: usize = 4;
@@ -78,17 +78,22 @@ enum Step {
     Fresh(usize, Protection),
     Replay,
     TamperedFresh(usize, Protection),
-    BadMagic,
     BadVersion,
+    /// The first byte becomes v0's magic `T`: the structural cross-version
+    /// refusal, v0 frames cannot satisfy the v1 parser.
+    V0Frame,
+    /// The control byte's type field becomes 9 (outside the nine-value enum).
+    BadType,
+    /// The control byte's tier field becomes 5 (outside the ladder).
+    BadTier,
     Truncated,
-    BadFlags,
-    WrongStream,
     TierAnnounce,
 }
 
 /// The shared scenario: accepts, a replay, a punctual tampered tag (the
-/// burn path), the four strict-parse refusals, a splice attempt, a real
-/// tier announce (state mutation), and a closing accept.
+/// burn path), the strict-parse refusals (bad version, a v0 frame, a type
+/// and a tier outside their fields, truncation), a real tier announce
+/// (state mutation), and a closing accept.
 fn scenario() -> Vec<Step> {
     vec![
         Step::Fresh(64, Protection::Otp),
@@ -96,11 +101,11 @@ fn scenario() -> Vec<Step> {
         Step::Replay,
         Step::TamperedFresh(200, Protection::Otp),
         Step::Fresh(1, Protection::Otp),
-        Step::BadMagic,
         Step::BadVersion,
+        Step::V0Frame,
+        Step::BadType,
+        Step::BadTier,
         Step::Truncated,
-        Step::BadFlags,
-        Step::WrongStream,
         Step::TierAnnounce,
         Step::Fresh(1500, Protection::Otp),
     ]
@@ -137,36 +142,28 @@ fn run_scenario(mode: Mode) -> Vec<String> {
                 last = wire;
                 deliver(mode, &mut b, &last)
             }
-            Step::BadMagic => {
-                let mut wire = last.clone();
-                wire[0] = b'X';
-                deliver(mode, &mut b, &wire)
-            }
             Step::BadVersion => {
                 let mut wire = last.clone();
-                wire[4] = 9;
+                wire[0] = 9;
+                deliver(mode, &mut b, &wire)
+            }
+            Step::V0Frame => {
+                let mut wire = last.clone();
+                wire[0] = b'T';
                 deliver(mode, &mut b, &wire)
             }
             Step::Truncated => {
                 let wire = last[..last.len() - 3].to_vec();
                 deliver(mode, &mut b, &wire)
             }
-            Step::BadFlags => {
+            Step::BadType => {
                 let mut wire = last.clone();
-                wire[7] = 0x02;
+                wire[1] = (wire[1] & 0xF0) | 9;
                 deliver(mode, &mut b, &wire)
             }
-            Step::WrongStream => {
-                let frame = Frame {
-                    frame_type: FrameType::Data,
-                    tier: TIER_FEDERATED,
-                    flags: 0,
-                    epoch: 0,
-                    seq: u32::MAX,
-                    stream_id: StreamId([9; 16]),
-                    payload: vec![0x11u8; 24],
-                };
-                let wire = encode_frame(&frame, &Tag([0; 16]));
+            Step::BadTier => {
+                let mut wire = last.clone();
+                wire[1] = (wire[1] & 0x8F) | (5 << 4);
                 deliver(mode, &mut b, &wire)
             }
             Step::TierAnnounce => {
@@ -346,7 +343,7 @@ fn echo_seal_matches_send_record() {
         };
         assert_eq!(r.len, len, "received payload length");
         b1.echo_record_in_buf(&mut buf, prot).expect("echo seal");
-        assert_eq!(buf.len(), 34 + len + 16, "echo wire length");
+        assert_eq!(buf.len(), 10 + len + 16, "echo wire length");
         let echo = buf;
         // Materialized path: an identical fresh pair; b2 receives the same
         // record the materialized way, then sends the same reply the

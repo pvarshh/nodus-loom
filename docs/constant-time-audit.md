@@ -402,3 +402,37 @@ here): CT-2's type-level `PartialEq` hazard (API hardening beyond this
 audit's brief), the CLI courier's erase duty and persist.rs `!=` (CLI
 wave), per-target disassembly re-runs (deployment artifact), and the
 formal constant-time proof rung (corpus-level open item).
+
+## 8. Wire v1 and the batched bulk path (the 12-28 wave, same stance)
+
+The wire v1 clean break and the batched bulk path re-derive every branch
+condition from public wire bytes and public lengths, the same stance the
+v0 audit pinned:
+
+* The v1 header encoder (`wire::encode_header_into`, `wire::ctl_byte`)
+  writes fixed offsets from public fields; no data-dependent addressing.
+* The v1 decoder and the in-place parser (`session::parse_frame_in_buf`)
+  branch only on the version byte, the packed type and tier fields, and
+  the buffer length, all public wire material; the packed byte is read
+  with fixed shifts and masks, never indexed.
+* The batched fold (`mac::fold_interleaved_virt`,
+  `mac::fold_parts_interleaved`) and the widened 8-chain chunking branch
+  only on block counts and chain widths, both derived from public message
+  lengths; the chains run in lockstep with no secret-shaped scheduling.
+* The batch reader (`link::FrameBatchReader`) branches on prefix lengths
+  and read counts (public); its reusable chunk is a fixed-size buffer with
+  sequential addressing.
+* The batch verify's phase-2 discipline consumes pads in the identical
+  order, with the identical burn-on-fail rule, as the sequential path
+  (pinned bit-identical by the differential suite, which also pins equal
+  acceptance state after every failure shape).
+
+The instruction-level disassembly re-check of these paths was run on the
+release binary of the 12-28 tree: `decode_frame`-class parsing shows only
+fixed-offset loads and compares against public wire constants (the version
+byte 1, type range 9, tier range 4, the 26-byte minimum), the single
+variable-offset load in the batch path selects the fold's chunk-width tier
+from public block counts, the same public-metadata stance the v0 fold's
+chunked evaluation already takes. No secret-indexed memory, no
+data-shaped control flow, no variable-latency structures anywhere on the
+changed paths.

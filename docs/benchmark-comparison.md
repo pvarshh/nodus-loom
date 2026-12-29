@@ -116,7 +116,7 @@ t3s by ~25×, and that is the price of t3s's unconditional authenticator today.
 | Component | t3s | TLS 1.3 | label |
 |---|---|---|---|
 | Integrity tag per message | 16 B WC-MAC (forgery ≤ 2^-128, one-time) | 16 B AEAD tag (computational) | PROVEN (tag size), PROVEN (bound per Lean F-items) |
-| Per-record wire overhead | +54 B/frame/direction (4 link + 34 hdr + 16 tag) | +22 B/record/direction (5 + 1 + 16) | PROVEN (counted bytes, both stacks) |
+| Per-record wire overhead | +30 B/frame/direction (4 link + 10 hdr + 16 tag, wire v1) | +22 B/record/direction (5 + 1 + 16) | PROVEN (counted bytes, both stacks) |
 | Per-byte key supply | **1:1 pad-to-payload** (each payload byte burns 1 pad byte + 16 B tagpad per message; consumed material erased and ledger-checked) | ~0 (session keys derived from the handshake; reused across records with nonce counters) | PROVEN (implementation semantics) |
 | Establishment wire per session | \|K\| = 5 KiB delivered per endpoint (default carve): MiB-GB tapes for bulk use (04 §5) | ClientHello 1425 B (PQ) / 241 B (classical) + cert chain + 2-3 flights | PROVEN (measured ClientHello; \|K\| per D-3) |
 | Post-compromise position | consumed pad erased; theft of the remaining tape does not expose past traffic (perfect forward secrecy is structural, not computational) | session-key compromise exposes that session forward-only; ticket-key compromise exposes resumptions; classical half of the hybrid is the CRQC-exposed half (HNDL) | PROVEN ( proofs/), EMPIRICAL (deployment threat framing) |
@@ -137,17 +137,21 @@ of tagpad.
 
 | Payload | TLS 1.3 measured (Go 1.26.5) | TLS 1.3 RFC-minimum | t3s measured | winner at this size | label |
 |---|---|---|---|---|---|
-| 1500 B | 1522 B (+22, 1 record) | +22 | 1554 B (+54) | **TLS** (−32 B, 2.1% of the frame) | PROVEN |
-| 16384 B | +66 (3 records: Go writer split) | +22 (1 record) | +54 | TLS | PROVEN |
-| 65536 B | +110 (5 records: Go writer split) | +88 (4 records × 22) | **+54** (65486 B in one frame) | **t3s** (−34…−56 B) | PROVEN |
+| 1500 B | 1522 B (+22, 1 record) | +22 | 1530 B (+30, wire v1) | **TLS** (−8 B, 0.5% of the frame) | PROVEN |
+| 16384 B | +22 (1 record: exactly the max plaintext) | +22 | +30 | **TLS** (−8 B) | PROVEN |
+| 65536 B | +88 (4 records × 22: max-plaintext records) | +88 | **+30** (65510 B in one frame) | **t3s** (−58 B) | PROVEN |
+
+(v0 carried +54 B/frame; the v0 cells measured 1554 B at 1500 B and won at
+~33 KiB. The v1 clean break moved the crossover to the first place Go's
+writer splits a record: between 1 and 2 records, about 16 KiB payloads.)
 
 Measured facts worth a sentence in the paper: TLS 1.3's per-record overhead is
 **22 B/record/direction** (5 legacy header + 1 inner content-type + 16 tag;
 RFC 8446 §5.2, confirmed byte-exact at 1500 B), and Go 1.26.5's `tls.Conn`
 writer did not always emit max-plaintext records under the echo pattern
 (65536 B → 5 records, +110 B/direction, deterministic). t3s's single-frame
-design (54 B regardless of size ≤ 65486 B) wins above ~3 records (~33 KiB
-payload) and loses below it. Both stacks' framing constants are counted from
+design (30 B regardless of size ≤ 65510 B, wire v1) wins above ~1.4 records
+(the first record split, about 16 KiB payloads) and loses below it. Both stacks' framing constants are counted from
 raw TCP bytes in the harnesses, not derived.
 
 ### Row 5, group fan-out at 100/1000 members
@@ -236,9 +240,9 @@ vs hardware AEAD. If the corpus ever wants bulk parity with AES-NI, the lever
 is a hardware-friendlier (still unconditional) authenticator, an open design
 seam, not a claim.
 
-**Wire.** t3s's 54 B/frame is size-independent; TLS's 22 B/record scales with
-record count. TLS wins small payloads, t3s wins large ones (measured
-crossover ~3 records ≈ 33 KiB). On THIS Go stack the measured TLS overhead at
+**Wire.** t3s's 30 B/frame (v1) is size-independent; TLS's 22 B/record
+scales with record count. TLS wins small payloads, t3s wins large ones
+(crossover at the first record split, about 16 KiB). On THIS Go stack the measured TLS overhead at
 64 KiB was 110 B/direction (writer splits), so the measured gap is even
 wider, but the paper should quote the RFC-minimum 88 B as TLS's floor and the
 22 B constant, because other implementations do emit max-plaintext records.
@@ -261,8 +265,8 @@ Claim, with these numbers attached:
   and pays a strict **1:1 pad-to-payload supply ratio**, the unconditional
   floor's price, quantified, with the encryptor itself at parity-or-faster vs
   AES-NI (15.7-24.3 vs 10.6 GiB/s).
-- Wire overhead is 54 B/frame vs 22 B/record: TLS wins ≤ ~33 KiB payloads,
-  t3s wins above; both counted, not derived.
+- Wire overhead is 30 B/frame vs 22 B/record (wire v1): TLS wins ≤ ~16 KiB
+  payloads, t3s wins above; both counted, not derived.
 
 Do NOT claim:
 - "t3s is faster than TLS", false at the record level and now measured

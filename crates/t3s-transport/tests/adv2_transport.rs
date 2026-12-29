@@ -63,14 +63,13 @@ fn socketpair() -> (TcpStream, TcpStream) {
 
 /// A wire-format Data frame with attacker-chosen fields and tag (no key
 /// needed: the whole point is that the guard sees it before the tag does).
-fn forged_data_frame(stream_id: StreamId, epoch: u32, seq: u32, payload: &[u8]) -> Vec<u8> {
+fn forged_data_frame(epoch: u32, seq: u32, payload: &[u8]) -> Vec<u8> {
     let frame = Frame {
         frame_type: FrameType::Data,
         tier: t3s_transport::wire::TIER_FEDERATED,
         flags: 0,
         epoch,
         seq,
-        stream_id,
         payload: payload.to_vec(),
     };
     encode_frame(&frame, &Tag([0u8; 16]))
@@ -92,7 +91,6 @@ fn poisoned_resync_req(a: &mut Session, req_id: u32, claim: LedgerState) -> Vec<
         flags: 0,
         epoch: 0,
         seq: 0,
-        stream_id: a.stream_id,
         payload,
     };
     let blocks = message_blocks(&frame.mac_input());
@@ -266,19 +264,19 @@ fn honest_resync_gap_still_burns_exactly_the_gap() {
 // 3. The budget must bound every hostile frame shape.
 // ---------------------------------------------------------------------------
 
-/// A well-formed frame naming a DIFFERENT stream is hostile traffic like any
-/// other: it must spend a strike. The old dispatch propagated WrongStream
-/// past the budget, so an on-path attacker could pump decode-valid
-/// wrong-stream frames at line rate forever: no strike, no death, unlimited
-/// decode work (the exact resource path the budget exists to bound).
+/// A well-formed frame with an attacker-chosen tag is hostile traffic like
+/// any other: it must spend a strike. (v0's wrong-stream shape is gone with
+/// the per-frame stream field; the v1 decode-valid hostile shape is the
+/// forged tag, and the budget must bound it exactly the same way: no
+/// strike-free, no death-free, unlimited decode work at line rate.)
 #[test]
-fn wrong_stream_frames_spend_strikes() {
+fn forged_tag_frames_spend_strikes() {
     let (_a, mut b) = pair();
     let mut budgets = Budgets::new(LinkGuard {
         max_bad_frames: 3,
         max_resyncs: 16,
     });
-    let alien = forged_data_frame(StreamId([0xEE; 16]), 0, 0, b"noise");
+    let alien = forged_data_frame(0, 0, b"noise");
     for strike in 1..=3u32 {
         let err = dispatch_buffer(&mut b, &mut budgets, &alien, None::<&mut TcpStream>)
             .expect_err("wrong stream is refused");
@@ -359,7 +357,7 @@ fn injected_frame_at_the_punctual_slot_displaces_exactly_one_record() {
     let real = a
         .send_record(b"payload-0", Protection::MacOnly)
         .expect("send");
-    let evil = forged_data_frame(a.stream_id, 0, 0, b"evil");
+    let evil = forged_data_frame(0, 0, b"evil");
     // The injection lands first.
     let err = dispatch_buffer(&mut b, &mut budgets, &evil, None::<&mut TcpStream>)
         .expect_err("the forged tag must fail");
@@ -582,8 +580,14 @@ fn reconnect_survives_a_garbage_resync_frame() {
     let (frame, _) = decode_frame(&req).expect("the req decodes");
     assert_eq!(frame.frame_type, FrameType::ResyncReq);
     let req_id = u32::from_le_bytes(frame.payload[0..4].try_into().expect("4"));
-    // A hostile resync-shaped frame with a wrong stream id: a strike, no
-    // state, and the exchange keeps going.
+    // A hostile resync-shaped frame that fails STRICT PARSING (a wrong
+    // payload length) costs a strike and no state, and the exchange keeps
+    // going. v1 note: this is the strike-CHEAP shape. A frame that fails
+    // LATER, at the audit-tag verify, also costs a strike but burns the
+    // peer-audit slice (burn-on-fail is the one-time discipline), which
+    // desyncs the audit pairing until re-establishment, on v0 exactly as
+    // on v1 (the v0 shape here reached the strike through the per-frame
+    // wrong-stream check that v1 made structurally unreachable).
     let evil = {
         let frame = Frame {
             frame_type: FrameType::ResyncReq,
@@ -591,8 +595,7 @@ fn reconnect_survives_a_garbage_resync_frame() {
             flags: 0,
             epoch: 0,
             seq: 0,
-            stream_id: StreamId([0xEE; 16]),
-            payload: vec![0u8; STATE_BLOCK_LEN],
+            payload: vec![0u8; STATE_BLOCK_LEN + 4],
         };
         encode_frame(&frame, &Tag([7u8; 16]))
     };

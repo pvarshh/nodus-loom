@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased (the 12-28 wave, branch tip only until the gates close)
+
+- Wire format v1 (clean break from v0, approved design in
+  docs/wire-v1-design.md): 10-byte header (version byte, packed
+  type/tier/otp control byte, epoch, seq), 16-byte WC tag, 4-byte link
+  prefix, +30 counted B/frame vs v0's +54. The per-frame stream id is
+  bound at establishment (FINISH MACs it, unchanged); the payload length
+  rides the link prefix and the fold's length block. Documented losses:
+  v1 frames are not self-describing without the link prefix, and one link
+  carries one session.
+- Bulk-path structural levers: batched receive syscalls (a whole pipelined
+  window per read), in-place tag verification and OTP open, in-place echo
+  sealing, one vectored write per batch, and evaluation-order-only fold
+  ILP (8-chain chunking, cross-frame interleaved folds). Tags bit-identical.
+
 ## v0.1.0-experimental (2026-12-27)
 
 The first published snapshot of the t3s reference implementation. Code-only

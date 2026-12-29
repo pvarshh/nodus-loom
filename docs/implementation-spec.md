@@ -148,27 +148,54 @@ session used (a `finished` flag or equivalent in the session state); until
 then, the layout is a property of the flow that created the session, pinned
 here as the contract.
 
-## 4. Wire format v0 (15 §7)
+## 4. Wire format v1 (15 §7; the approved design, `docs/wire-v1-design.md`)
 
 ```
-┌──────────┬─────┬──────┬──────┬───────┬─────────┬────────┬──────────┬──────────┬─────────┐
-│ magic    │ ver │ type │ tier │ flags │ epoch   │ seq    │ stream   │ pay_len  │ payload │
-│ "T3S1" 4B│ 1B  │ 1B   │ 1B   │ 1B    │ u32 LE  │ u32 LE │ id 16B   │ u16 LE   │ len B   │
-└──────────┴─────┴──────┴──────┴───────┴─────────┴────────┴──────────┴──────────┴─────────┘
- header = 34 bytes                                                            tag = 16 B (WC, one-time)
+┌──────┬─────────────────────────────────┬─────────┬────────┬─────────┐
+│ ver  │ ctl                             │ epoch   │ seq    │ payload │
+│ 1B=1 │ 1B: type(4) ‖ tier(3) ‖ otp(1)  │ u32 LE  │ u32 LE │ len B   │
+└──────┴─────────────────────────────────┴─────────┴────────┴─────────┘
+ header = 10 bytes                                        tag = 16 B (WC, one-time)
 ```
 
 * `type ∈ {Data, Req, Bridge, Delivery, Finish, ResyncReq, ResyncAck,
-  GroupEpoch, TierAnnounce}`.
-* `tier` byte mirrors `Tier` (0 ring … 4 plaintext-loud).
-* `flags`: bit 0 = payload is OTP-protected (15 §7's `payload|otp_ciphertext`).
-* The tag covers `header ‖ payload` under the direction's next 16 pad bytes.
+  GroupEpoch, TierAnnounce}` (nine values, bits 0-3; 9..15 rejected).
+* `tier` mirrors `Tier` (0 ring … 4 plaintext-loud, bits 4-6; 5..7 rejected).
+* Bit 7 of `ctl`: payload is OTP-protected (15 §7's `payload|otp_ciphertext`).
+  The control byte is fully packed; there are no spare flag bits.
+* The tag covers `ver ‖ ctl ‖ epoch ‖ seq ‖ payload` under the direction's
+  next 16 pad bytes, one 16-byte slice per frame, exactly the v0 shape.
+* The payload length is NOT on the wire: `frame_len - 26` from the link
+  prefix. The authentication binding v0 carried in the header's `pay_len`
+  moves to the link prefix plus the fold's block-0 length block (inside the
+  MAC); the 4-byte prefix was never MAC'd in v0 either. Maximum payload:
+  65 510 B (`MAX_FRAME` 64 KiB minus 26).
+* `stream_id` is bound at establishment: FINISH MACs the epoch label's
+  stream id (`finish_blocks` block 2), and v1 semantics are one session per
+  link. A frame lifted from another session fails the tag at the standing
+  bound; same-session replay fails the punctuality gate. The v0 per-frame
+  stream check is structurally unreachable, not weakened.
+* Domain separation: a v1 MAC input starts with `0x01`, a v0 MAC input with
+  `T3S1`; no byte sequence satisfies both parsers. A v0 frame against a v1
+  endpoint fails loudly at the version byte (`BadVersion(b'T')`).
 * The pad offset is NOT on the wire: it is derived positionally from
   `(epoch, seq)`, sound because the send guard below makes the label match
   the pointer by construction.
 * Link framing: 4-byte LE length prefix, cap 64 KiB (DoS-bounded parser).
-* Parsing is strict: magic, version, unknown type, unknown flag bits,
-  truncation, and trailing bytes are hard errors (28 §4's tiny-parser rule).
+* Parsing is strict: version, type range, tier range, and a body shorter
+  than one frame are hard errors (28 §4's tiny-parser rule). v1 loses v0's
+  internal declared-length cross-check and its audit-log self-description
+  (a frame without its link prefix cannot be parsed); both are documented
+  design losses (`docs/wire-v1-design.md` §2).
+
+### 4.1 Wire format v0 (superseded; history and corpus)
+
+v0 shipped to the public release v0.1.0-experimental and stays documented in
+the git history and the test corpus. Its header was 34 bytes (magic
+`"T3S1"` 4B, ver 0, type, tier, flags, epoch u32, seq u32, stream_id 16B,
+pay_len u16 LE) + 16 B tag = +54 counted B/frame/direction with the link
+prefix. Nothing in the v1 tree speaks v0; the version byte makes the refusal
+loud, and a future v2 breaks the same way.
 
 ## 5. Session state machine (15 §4; the TLC pins, encoded)
 

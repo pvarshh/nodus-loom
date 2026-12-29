@@ -21,8 +21,8 @@ Lean-proved affine/poly WC-MAC family over GF(2^128), positional carving,
 double-entry ledgers with a runtime conservation identity, the
 TLC-mirrored session guards, Yamamoto/direct ramp + IDA, and the
 GroupEpochs state machine with an exhaustive model-check mirror, plus
-two demos and a criterion bench suite. **266 `#[test]` functions in source,
-268 run** (the timing harness's two detector
+two demos and a criterion bench suite. **275 `#[test]` functions in source,
+277 run** (the timing harness's two detector
 unit tests run in each of the three harness binaries) (the bench target's two tests are excluded from `cargo test
 --workspace`); counted from source and verified
 in a clean private-target-dir run; shared-target-dir run counts are unreliable

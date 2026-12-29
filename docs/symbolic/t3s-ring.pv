@@ -18,6 +18,16 @@
      strongly-universal bound (forgery ≤ 1/q = 2^-128) is Lean's
      (affineFamily_substitution); the symbolic model adds the Dolev-Yao
      authentication layer on top.
+   * WIRE v1 NOTE: the transport data frame's header shrunk (v1: version,
+     packed control, epoch, seq = 10 B; no per-frame stream id, no
+     payload length field; docs/wire-v1-design.md). The models below are
+     unaffected structurally: they abstract the WC-MAC as
+     mac(mkey, bitstring, slot) and model establishment and resync
+     MESSAGES, not frame headers. The stream binding lives in the FINISH
+     label (its stream_id block is MAC'd, unchanged by v1); v1 semantics
+     are one session per link, so the per-frame stream demux v0 carried
+     was redundant, not protective. Resync frames ride the same v1 frame
+     envelope and remain MAC'd over their full body.
    * The ring predistribution is the trust anchor: both endpoints hold
      identical copies (07 §6 ceremony - institutional, out of adversarial
      reach). A session's carve is modeled as fresh predistributed material

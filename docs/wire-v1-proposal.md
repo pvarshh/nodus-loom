@@ -1,10 +1,10 @@
 # Wire format v1 proposal, reducing the +54 B/frame overhead
 
-**Status: PROPOSAL ONLY.** Wire format v0 is frozen (`WIRE_VERSION = 0`,
-`docs/implementation-spec.md` §wire). Nothing in this document changes a
-byte of shipped code. Any v1 adoption is a ruling for the integrator
-(RESE-20) and the person, and would carry a v0→v1 transition frame (the
-version byte already exists in the header).
+**Status: SUPERSEDED.** The concrete v1 is `docs/wire-v1-design.md`
+(approved, implemented on the v1 branch). This document remains as the
+original analysis; its +29 B candidate figure is corrected there (the type
+enum has NINE values, so the packed control byte needs a 4-bit type field;
+the approved header is +30 counted B/frame).
 
 ## Where the +54 B/frame lives
 

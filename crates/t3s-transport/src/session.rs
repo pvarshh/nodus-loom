@@ -434,8 +434,10 @@ pub struct BatchRecvError {
 /// Strict-parse one frame body in place: the exact checks
 /// `wire::decode_frame` applies, without materializing the `Frame`.
 /// Returns `(frame_type, tier, flags, epoch, seq, payload_start,
-/// payload_len)` with the offsets relative to `buf`; the stream check
-/// stays with the session, exactly where `recv_frame` does it.
+/// payload_len)` with the offsets relative to `buf`. The buffer IS the
+/// frame body (the link prefix delimited it): the payload length is
+/// derived, the v1 header has no stream field to check, and a v0 frame
+/// fails at the version byte.
 fn parse_frame_in_buf(
     buf: &[u8],
 ) -> Result<(FrameType, u8, u8, u32, u32, usize, usize), SessionError> {
@@ -444,36 +446,20 @@ fn parse_frame_in_buf(
     if buf.len() < hdr_len + tag_len {
         return Err(SessionError::Wire(WireError::TooShort));
     }
-    if buf[0..4] != crate::wire::MAGIC {
-        return Err(SessionError::Wire(WireError::BadMagic));
+    if buf[0] != crate::wire::WIRE_VERSION {
+        return Err(SessionError::Wire(WireError::BadVersion(buf[0])));
     }
-    if buf[4] != crate::wire::WIRE_VERSION {
-        return Err(SessionError::Wire(WireError::BadVersion(buf[4])));
+    let ctl = buf[1];
+    let frame_type =
+        FrameType::from_u8(ctl & 0x0F).ok_or(SessionError::Wire(WireError::UnknownFrameType(ctl & 0x0F)))?;
+    let tier = (ctl >> 4) & 0x07;
+    if tier > 4 {
+        return Err(SessionError::Wire(WireError::BadTier(tier)));
     }
-    let frame_type = FrameType::from_u8(buf[5])
-        .ok_or(SessionError::Wire(WireError::UnknownFrameType(buf[5])))?;
-    let tier = buf[6];
-    let flags = buf[7];
-    if flags & !0x01 != 0 {
-        return Err(SessionError::Wire(WireError::BadFlags(flags)));
-    }
-    let epoch = u32::from_le_bytes(buf[8..12].try_into().expect("4 bytes"));
-    let seq = u32::from_le_bytes(buf[12..16].try_into().expect("4 bytes"));
-    let declared = u16::from_le_bytes(buf[32..34].try_into().expect("2 bytes")) as usize;
-    let total = hdr_len + declared + tag_len;
-    if buf.len() < total {
-        return Err(SessionError::Wire(WireError::Truncated {
-            declared,
-            got: buf.len() - hdr_len - tag_len,
-        }));
-    }
-    if buf.len() > total {
-        return Err(SessionError::Wire(WireError::TrailingBytes {
-            expected: total,
-            got: buf.len(),
-        }));
-    }
-    Ok((frame_type, tier, flags, epoch, seq, hdr_len, declared))
+    let flags = ctl >> 7;
+    let epoch = u32::from_le_bytes(buf[2..6].try_into().expect("4 bytes"));
+    let seq = u32::from_le_bytes(buf[6..10].try_into().expect("4 bytes"));
+    Ok((frame_type, tier, flags, epoch, seq, hdr_len, buf.len() - hdr_len - tag_len))
 }
 
 /// Which endpoint of the pair this session is. The carve's slices are
@@ -658,6 +644,8 @@ impl Session {
                 max: max_payload,
             });
         }
+        // (v1: the u16 pay_len cap is gone with the field; the link cap is
+        // the only bound and it is checked above.)
         // The same pre-consumption discipline for the OTP allowance: a
         // payload the allowance cannot mask is refused BEFORE the slot is
         // consumed. Sealing happens after consume_slot, so a failure there
@@ -687,8 +675,6 @@ impl Session {
             flags,
             self.send.epoch(),
             seq,
-            self.stream_id,
-            payload.len(),
         );
         // The tag folds over the buffer's own two regions. Large folds fan
         // across the fold pool (cross-core chunked evaluation, bit-identical
@@ -742,19 +728,16 @@ impl Session {
     }
 
     /// The guarded accept path for an already-decoded frame. Rejects (never
-    /// half-applies): wrong stream, non-punctual or stale-epoch frames, MAC
-    /// failures, tier announces that are not downgrades.
+    /// half-applies): non-punctual or stale-epoch frames, MAC failures,
+    /// tier announces that are not downgrades. The v0 wrong-stream check is
+    /// structurally unreachable: v1 frames carry no stream field, the link
+    /// carries exactly the stream FINISH bound, and a frame from another
+    /// session fails the tag with the standing bound.
     pub fn recv_frame(
         &mut self,
         mut frame: Frame,
         tag: t3s_core::mac::Tag,
     ) -> Result<RecvOutcome, SessionError> {
-        if frame.stream_id != self.stream_id {
-            return Err(SessionError::WrongStream {
-                got: frame.stream_id,
-                expected: self.stream_id,
-            });
-        }
         match frame.frame_type {
             FrameType::ResyncReq | FrameType::ResyncAck => {
                 return Err(SessionError::NotData {
@@ -775,8 +758,6 @@ impl Session {
                         frame.flags,
                         frame.epoch,
                         frame.seq,
-                        frame.stream_id,
-                        frame.payload.len(),
                     );
                     let total = crate::wire::HEADER_LEN + frame.payload.len();
                     if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
@@ -837,8 +818,6 @@ impl Session {
                         frame.flags,
                         frame.epoch,
                         frame.seq,
-                        frame.stream_id,
-                        frame.payload.len(),
                     );
                     let total = crate::wire::HEADER_LEN + frame.payload.len();
                     if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
@@ -892,8 +871,6 @@ impl Session {
             flags,
             epoch,
             seq,
-            self.stream_id,
-            payload.len(),
         );
         let total = crate::wire::HEADER_LEN + payload.len();
         if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
@@ -920,13 +897,6 @@ impl Session {
     ) -> Result<RecvOutcomeInPlace, SessionError> {
         let (frame_type, tier, flags, epoch, seq, pay_start, pay_len) =
             parse_frame_in_buf(buf)?;
-        let got_stream = StreamId(buf[16..32].try_into().expect("16 bytes"));
-        if got_stream != self.stream_id {
-            return Err(SessionError::WrongStream {
-                got: got_stream,
-                expected: self.stream_id,
-            });
-        }
         let mut tag_bytes = [0u8; crate::wire::TAG_LEN];
         tag_bytes
             .copy_from_slice(&buf[pay_start + pay_len..pay_start + pay_len + crate::wire::TAG_LEN]);
@@ -1038,8 +1008,6 @@ impl Session {
                         flags,
                         epoch,
                         seq,
-                        self.stream_id,
-                        pay_len,
                     );
                     let mut tag_bytes = [0u8; crate::wire::TAG_LEN];
                     tag_bytes.copy_from_slice(&buf[off + pay_start + pay_len..off + pay_start + pay_len + crate::wire::TAG_LEN]);
@@ -1107,17 +1075,6 @@ impl Session {
         let mut outcomes: Vec<RecvOutcomeInPlace> = Vec::with_capacity(count);
         for i in 0..count {
             let d = &descs[i];
-            let got_stream = StreamId(buf[d.off + 16..d.off + 32].try_into().expect("16 bytes"));
-            if got_stream != self.stream_id {
-                return Err(BatchRecvError {
-                    index: i,
-                    error: SessionError::WrongStream {
-                        got: got_stream,
-                        expected: self.stream_id,
-                    },
-                    partial: outcomes,
-                });
-            }
             let stop = |index: usize, error: SessionError, partial: &mut Vec<RecvOutcomeInPlace>| {
                 BatchRecvError {
                     index,
@@ -1278,8 +1235,6 @@ impl Session {
             flags,
             self.send.epoch(),
             seq,
-            self.stream_id,
-            payload_len,
         );
         if protection == Protection::Otp {
             self.otp_send
@@ -1373,7 +1328,6 @@ impl Session {
             flags: 0,
             epoch: self.send.epoch(),
             seq,
-            stream_id: self.stream_id,
             payload: vec![new_tier],
         };
         let tag = self

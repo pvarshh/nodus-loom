@@ -226,9 +226,14 @@ matrix and the pre-pass ping-pong numbers:
 | t3s-groups epoch delivery-open | **203-214 µs** |
 | MLS (OpenMLS 0.10) add-members commit + merge | 217.0-221.4 ms (classical suite) / 316.9-321.9 ms (PQ suite) |
 
-**Wire overhead (counted bytes):** +54 B/frame/direction (t3s, any payload ≤
-65 486 B) vs +22 B/record/direction (TLS 1.3). TLS wins below ~33 KiB
-payloads. t3s wins above.
+**Wire overhead (counted bytes, wire v1):** +30 B/frame/direction (t3s: 4 B
+link prefix + 10 B header + 16 B tag, any payload ≤ 65 510 B) vs +22
+B/record/direction (TLS 1.3). TLS wins below ~16 KiB payloads (the first
+place its writer splits a record); t3s wins above. The v1 clean break (no
+per-frame stream id, no in-frame length; the stream is bound by the MAC'd
+FINISH at establishment) drops v0's +54 by 24 B and carries two documented
+losses: v1 frames are not self-describing without the link prefix, and one
+link carries one session. See [docs/wire-v1-design.md](docs/wire-v1-design.md).
 
 The honest bar (section 9's closing verdict): at 64 KiB the authenticated
 record path sits at **about 2.4× of Go and 2.1-2.5× of OpenSSL** (695-730

@@ -1,7 +1,10 @@
 //! t3s-transport, the t3s session wire (15 §4/§7).
 //!
-//! The record format is 15 §7's, made concrete as wire format v0:
-//! `{stream_id, epoch_idx, seq, tier, payload|otp_ciphertext, wc_tag}`. The
+//! The record format is 15 §7's, made concrete as wire format v1 (the
+//! approved clean break, docs/wire-v1-design.md):
+//! `{epoch_idx, seq, tier+type+otp control, payload|otp_ciphertext, wc_tag}`;
+//! the stream is bound at establishment (FINISH MACs it), the length rides
+//! the link prefix and the fold's length block. The
 //! pad offset is NOT a field: it is derived positionally from
 //! `(epoch, seq)`, the epoch-coupled send guard (the TLC-verified pin,
 //! `PadTapeRatchet` invariant 1.9) is what makes that derivation sound:
@@ -44,6 +47,10 @@ pub mod link;
 pub mod resync;
 pub mod session;
 pub mod wire;
+
+#[cfg(kani)]
+#[path = "../../../docs/kani/wire_v1_proofs.rs"]
+mod kani_wire_v1_proofs;
 
 pub use foldpool::{fold_pool, FoldPool, FOLD_FAN_MIN_BLOCKS};
 

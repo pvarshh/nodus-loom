@@ -152,7 +152,6 @@ fn encode_resync_frame(
         flags: 0,
         epoch: 0,
         seq: 0,
-        stream_id: session.stream_id,
         payload,
     };
     let blocks = t3s_core::mac::message_blocks(&frame.mac_input());
@@ -254,12 +253,6 @@ pub fn handle_resync_frame(
     frame: Frame,
     tag: t3s_core::mac::Tag,
 ) -> Result<ResyncReport, SessionError> {
-    if frame.stream_id != session.stream_id {
-        return Err(SessionError::WrongStream {
-            got: frame.stream_id,
-            expected: session.stream_id,
-        });
-    }
     let resync_frame = match frame.frame_type {
         FrameType::ResyncReq => ResyncFrame::Req,
         FrameType::ResyncAck => ResyncFrame::Ack,

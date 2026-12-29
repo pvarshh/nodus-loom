@@ -10,8 +10,8 @@
 //!   bulk  N×size payload echoed client→server→client until -total MiB;
 //!         prints payload bytes/s for the full echo (both directions on wire)
 //!   wire  counts the raw TCP bytes of ONE counted round after a warm round
-//!          - the measured per-frame framing overhead (wire v0 math: 4 B link
-//!         length prefix + 34 B header + 16 B WC-MAC tag = 54 B per direction)
+//!          - the measured per-frame framing overhead (wire v1 math: 4 B link
+//!         length prefix + 10 B header + 16 B WC-MAC tag = 30 B per direction)
 //!
 //! Run (from the workspace root):
 //!   cargo bench -p t3s-benches --bench compare_e2e -- --bulk --size 65486 --total 128
@@ -237,7 +237,7 @@ fn main() {
         let after = counter.load(Ordering::Relaxed);
         window.store(false, Ordering::Relaxed);
         println!(
-            "T3S wire: payload={}B counted-window(both directions)={} framing-overhead-vs-2xpayload=+{} (wire v0 math: 54 B/frame/direction)",
+            "T3S wire: payload={}B counted-window(both directions)={} framing-overhead-vs-2xpayload=+{} (wire v1 math: 30 B/frame/direction)",
             size,
             after - before,
             (after - before) as i64 - 2 * size as i64
