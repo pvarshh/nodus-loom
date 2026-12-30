@@ -25,7 +25,7 @@ sharing. Nothing computational, by construction.
 > (declarative crawler guidance; the binding instrument is the LICENSE).
 
 [![CI](https://img.shields.io/github/check-runs/pvarshh/nodus-loom/main?style=flat-square&label=CI&color=111111)](https://github.com/pvarshh/nodus-loom/actions/workflows/ci.yml)
-[![tests](https://img.shields.io/badge/tests-277%20passing-111111?style=flat-square)](docs/benchmarks.md)
+[![tests](https://img.shields.io/badge/tests-282%20passing-111111?style=flat-square)](docs/benchmarks.md)
 [![license](https://img.shields.io/badge/license-Apache--2.0%20%2B%20AI%20rider-111111?style=flat-square)](LICENSE)
 [![no AI use or training](https://img.shields.io/badge/AI%20use%20%26%20training-prohibited-111111?style=flat-square)](LICENSE)
 [![platform](https://img.shields.io/badge/platform-macOS%20%7C%20Linux-111111?style=flat-square)](.github/workflows/ci.yml)
@@ -35,7 +35,7 @@ sharing. Nothing computational, by construction.
 [Quickstart](#quickstart) · [Architecture](#architecture) ·
 [Benchmarks](#benchmarks) · [Verification](#verification) ·
 [Research paper](#research-paper) · [Security](#security) ·
-[Limitations](#limitations) · [License](#license)
+[Limitations](#limitations) · [AI disclosure](#ai-disclosure) · [License](#license)
 
 ## What is nodus-loom?
 
@@ -113,7 +113,7 @@ measured comparison against the deployed TLS baseline.
   conservation identity after **every** mutation and poison on violation;
   destruction certificates chain custody; the supersession lifecycle burns
   rather than spends. Supply cost stated: **1:1 pad-to-payload**.
-- **Verified layer by layer, and each layer names what it does not verify.** 277 tests green;
+- **Verified layer by layer, and each layer names what it does not verify.** 282 tests green;
   Lean-proved WC-MAC bounds; **six TLC-verified machines** (worst case
   **1.22 M states**); ProVerif Dolev-Yao models **all-true** plus two
   expected-violation diagnostics; a **1.07 B-execution** fuzz leg on the
@@ -125,7 +125,7 @@ measured comparison against the deployed TLS baseline.
 git clone https://github.com/pvarshh/nodus-loom
 cd nodus-loom
 cargo build --workspace
-cargo test --workspace            # 277 tests, all crates
+cargo test --workspace            # 282 tests, all crates
 
 cargo bench -p t3s-benches --bench pad_throughput   # + mac_rate, handshake,
                                                     #   dispersal, groups, compare_e2e, mls_fanout
@@ -235,25 +235,26 @@ FINISH at establishment) drops v0's +54 by 24 B and carries two documented
 losses: v1 frames are not self-describing without the link prefix, and one
 link carries one session. See [docs/wire-v1-design.md](docs/wire-v1-design.md).
 
-The honest bar (section 9's closing verdict): at 64 KiB the authenticated
-record path sits at **2.0-2.1× of Go** (709-729 vs Go's 1390-1470 in the
-same window; OpenSSL's rebuilt comparator pumped below its own band that
-window, the cell carries the caveat and the W=1 comparison is the stable
-one): the ~1.5× bar is not met and, per the measured profile, is not
-reachable by kernel micro-optimization under the standing constraints;
-the residual splits into three roughly equal thirds (the per-frame crypto
-chain with the fold's ILP ceiling, the loopback syscall and copy path,
-and pipeline blocking). At 1500 B t3s is **within 1.3-1.4× of Go** (219-242
-vs 309-310) and **+8-30% over its own v0 baseline** measured back to back
-in the same session; the counted-wire crossover with TLS moved to within
-8 B (1530 vs 1522 counted bytes at 1500 B). t3s is
+The honest bar (section 11's closing sweep): at 64 KiB the authenticated
+record path sits at **about 1.55-1.8× behind Go** in the same window
+(764-921 vs Go's 1270-1690 across the sweep's three passes, above the
+kernel tree's own recorded 709-729 band in every pass, taken in a worse
+window): the ~1.5× bar is not met, but the fold-multiply kernel wave
+closed a third of the gap (1.41-1.70× over the baseline rebuilt and
+interleaved in the same window), the fold has stopped binding (wall share
+22.8 to 17.1 percent, pipeline blocked 29.2 to 7.6 percent,
+block-vector materialization gone), and the next lever is the
+receive/zeroing path, not the multiply. At 1500 B W=8 all four stacks sit
+inside each other's spread: no regression, no claim. The counted-wire
+crossover with TLS stays within 8 B (1530 vs 1522 counted bytes at
+1500 B). t3s is
 not faster than TLS at 64 KiB; the honest case is the supply model, and
-every number above says so. The hardware-multiply pass took the authenticator to
-**1.0-1.4 GiB/s**, so the MAC is no longer the wall; the remaining 64 KiB
-residual is labeled CONJECTURED in
-[benches/compare/RESULTS.md](benches/compare/RESULTS.md) §8 (the pad XOR's
-copy chain, profile before believing), with the next levers named and the
-fold fan already landed as opt-in. What t3s removes is the assumption stack:
+every number above says so. The fold-multiply kernel took the fold
+component to 3.0-3.5 GiB/s (parts form, contested-window cells), so the
+fold is no longer the wall; the after-profile's largest real leaves are
+the recv syscalls and the batch-buffer zeroing mix (window vm noise
+inflates the denominator), profiled in
+[benches/compare/RESULTS.md](benches/compare/RESULTS.md) §11. What t3s removes is the assumption stack:
 no KDF, no key agreement, no PKI, no hardness assumptions on the record
 path.
 
@@ -261,7 +262,7 @@ path.
 
 | Layer | Artifact | Status |
 |---|---|---|
-| Unit, property, and invariant tests | `cargo test --workspace` (CI runs it on macOS + Linux) | **277/277** |
+| Unit, property, and invariant tests | `cargo test --workspace` (CI runs it on macOS + Linux) | **282/282** |
 | WC-MAC bounds (forgery ≤ 2⁻¹²⁸, one-time) | Lean, `proofs/it-primitives` (companion research corpus, not yet published; available from the maintainer); pinned by regression tests in `crates/t3s-core` | proved |
 | State machines: guards, epochs, resync | TLA+, `proofs/tla-protocol` (companion research corpus): 6 machines, incl. `PadTapeRatchet` TLC-verified at 1.22 M states and `ResyncConverges` liveness; the invariants are mirrored by exhaustive model-check tests in this repo | verified |
 | Message-level adversary (Dolev-Yao) | ProVerif 2.05, [docs/symbolic](docs/symbolic): 5 models (ring, federated split delivery, resync, 1/3 + 2/3 corruption), **all queries true**, plus 2 expected-violation diagnostics confirmed | run |
@@ -307,24 +308,30 @@ the authenticated path is the FINISH exchange.
 
 - **Supply.** 1:1 pad-to-payload. 1 GiB of traffic consumes 1 GiB of pad.
   Tape logistics is an operational problem no benchmark can price.
-- **Speed.** Bulk is pipeline-bound: 709-729 MiB/s at 64 KiB-class (2.0-2.1×
-  of Go's same-window band), 219-242 MiB/s at 1500 B (within 1.3-1.4× of
-  Go; +8-30% over the v0 same-session baseline; the counted-wire TLS
-  crossover sits within 8 B). The wall
-  is profiled and named (fold, syscall path, pipeline blocking, three
-  roughly equal thirds); the fixed-key multiply rework was considered and
-  declined. Details and the closing matrix live in
-  [benches/compare/RESULTS.md](benches/compare/RESULTS.md) §10.
+- **Speed.** Bulk is pipeline-bound: 764-921 MiB/s at 64 KiB-class (about
+  1.55-1.8× behind Go's same-window passes; 1.41-1.70× over the
+  interleaved same-session baseline), and at 1500 B W=8 all stacks sit
+  inside each other's spread: no claim. The wall is profiled and named -
+  the fold has stopped binding (wall share 17.1 percent, pipeline blocked
+  7.6 percent); the next lever is the receive/zeroing path. Details and
+  the closing sweep live in
+  [benches/compare/RESULTS.md](benches/compare/RESULTS.md) §11.
 - **Measurements.** Numbers are loopback on one machine, ±tens of percent
   between sessions. Quote bands.
 - **What we left out.** No KDF, no bignum arithmetic, no ASN.1/X.509 parser,
   no signatures, no key-agreement code. Deleted by design, not pending. If
   your threat model needs them, this is not your transport.
-- **Maturity.** A tested reference implementation: 277 tests; the math and
+- **Maturity.** A tested reference implementation: 282 tests; the math and
   models formally verified outside the repo; one fuzz campaign; no external
   audit yet; no deployment tooling. Read
   [docs/deployment-readiness.md](docs/deployment-readiness.md) before
   quoting any of this externally.
+
+## AI disclosure
+
+I did most of the work on this project. AI helped a lot with the coding:
+the implementation, the tests, and the surrounding engineering. I reviewed
+that code, and I am responsible for what ships here.
 
 ## License
 

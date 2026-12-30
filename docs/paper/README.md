@@ -25,6 +25,10 @@ stated in the repository root applies to these documents in full: use for
 or on behalf of AI systems, including ingestion into AI training corpora,
 is prohibited (see [../../LICENSE](../../LICENSE)).
 
+**AI disclosure.** The author did most of the work. AI helped a lot with
+the coding. The author reviewed that code and is responsible for the
+paper and the implementation.
+
 ## Abstract (the paper)
 
 If a constructive proof of P=NP with practical algorithms were established,

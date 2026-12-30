@@ -77,9 +77,10 @@ in `docs/benchmarks.md` and reproduced here at the 1 MiB pad-XOR row: 14.2 →
 
 Correction (2026-12-28): this section's t3s bulk rows teach the pre-perf
 wave's story; the current measured bulk story is
-[benches/compare/RESULTS.md](../benches/compare/RESULTS.md) sections 7-10
-(t3s 709-729 MiB/s at 64 KiB and 219-242 MiB/s at 1500 B on the v1+batched
-tree; the OpenSSL
+[benches/compare/RESULTS.md](../benches/compare/RESULTS.md) sections 7-11
+(t3s 764-921 MiB/s at 64 KiB on the kernel tree, about 1.55-1.8x behind
+Go's same-window passes; at 1500 B W=8 the stacks sit inside each other's
+spread; the OpenSSL
 comparator's published cells came from a binary that silently ignored the
 window flags, and the rebuilt-in-window closing matrix measures 777-1740
 MiB/s at 64 KiB and 85.6-373 MiB/s at 1500 B across windows, every cell
@@ -272,10 +273,11 @@ Claim, with these numbers attached:
 
 Do NOT claim:
 - "t3s is faster than TLS", false at the record level and now measured
-  directly: t3s sits 2.0-2.1× of Go's same-window band at 64 KiB and
-  behind Go's cells at both sizes (faster than this window's OpenSSL
-  pipelined cell at 1500 B, a comparison that swings window to window;
-  the W=1 comparison is the stable one). The encryptor-level parity is
+  directly: t3s sits about 1.55-1.8x behind Go's same-window passes at
+  64 KiB on the kernel tree, and behind TLS at the record level (the
+  1500 B W=8 cells sit inside each other's spread, no claim; the
+  window-to-window swings are why every verdict quotes same-window
+  ratios). The encryptor-level parity is
   not a speed-win argument (the
   corpus already holds this line; keep it).
 - "0-RTT equivalence", the two 0-RTT rows are different objects (§4); the
