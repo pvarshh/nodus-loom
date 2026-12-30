@@ -92,11 +92,7 @@ impl KeyPowers {
 /// build (where the vector intrinsic is not available to the verifier),
 /// the same Karatsuba shape over a shift-add 64x64 primitive - the two
 /// forms are pinned identical by `product256_forms_are_identical`.
-#[cfg(any(
-    not(all(target_arch = "aarch64", target_feature = "aes")),
-    kani,
-    test
-))]
+#[cfg(any(not(all(target_arch = "aarch64", target_feature = "aes")), kani, test))]
 pub(crate) mod soft {
     fn pmul64_soft(a: u64, b: u64) -> u128 {
         let mut acc: u128 = 0;
@@ -120,17 +116,10 @@ pub(crate) mod soft {
     }
 }
 
-#[cfg(any(
-    not(all(target_arch = "aarch64", target_feature = "aes")),
-    kani,
-    test
-))]
+#[cfg(any(not(all(target_arch = "aarch64", target_feature = "aes")), kani, test))]
 use soft::product256_soft;
 
-#[cfg(any(
-    not(all(target_arch = "aarch64", target_feature = "aes")),
-    kani
-))]
+#[cfg(any(not(all(target_arch = "aarch64", target_feature = "aes")), kani))]
 #[inline]
 fn product256(a: u128, b: u128) -> (u128, u128) {
     product256_soft(a, b)
@@ -199,7 +188,10 @@ pub fn fold_parts_kernel(key: &KeyPowers, parts: &[&[u8]]) -> FieldElem {
         // header (the empty part contributes no bytes to the concatenation).
         return fold_two_part_kernel(key, &[], only);
     }
-    assert!(parts.len() <= 8, "fold_parts_kernel supports at most 8 parts");
+    assert!(
+        parts.len() <= 8,
+        "fold_parts_kernel supports at most 8 parts"
+    );
     let w = PartsWindows::new(parts);
     fold_grouped(key, w.count(), &|i| w.block(i))
 }
@@ -259,10 +251,7 @@ pub fn fold_parts_interleaved_kernel(
     key: &KeyPowers,
     frames: &[&[&[u8]]],
 ) -> alloc::vec::Vec<FieldElem> {
-    frames
-        .iter()
-        .map(|fs| fold_parts_kernel(key, fs))
-        .collect()
+    frames.iter().map(|fs| fold_parts_kernel(key, fs)).collect()
 }
 
 #[cfg(all(target_arch = "aarch64", target_feature = "aes"))]

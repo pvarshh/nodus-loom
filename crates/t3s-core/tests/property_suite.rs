@@ -820,9 +820,7 @@ fn kernel_equals_sequential_over_group_boundary_shapes() {
         let want = t3s_core::mac::fold_message(key, &[&payload]);
         assert_eq!(got, want, "kernel diverged at size {size}");
     }
-    for &n in &[
-        95usize, 255, 256, 257, 1023, 1024, 1025, 4095, 4096, 4097,
-    ] {
+    for &n in &[95usize, 255, 256, 257, 1023, 1024, 1025, 4095, 4096, 4097] {
         let size = (n - 1) * 16;
         let payload = rng.bytes(size);
         let got = t3s_core::mac::fold_parts_kernel(&powers, &[&payload]);

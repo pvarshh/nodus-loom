@@ -65,18 +65,11 @@ impl FieldElem {
             let (lo, hi) = crate::kernel::soft::product256_soft(self.0, other.0);
             FieldElem(lo ^ reduce_hi(hi))
         }
-        #[cfg(all(
-            target_arch = "aarch64",
-            target_feature = "aes",
-            not(kani)
-        ))]
+        #[cfg(all(target_arch = "aarch64", target_feature = "aes", not(kani)))]
         {
             FieldElem(mul_pmull(self.0, other.0))
         }
-        #[cfg(not(any(
-            kani,
-            all(target_arch = "aarch64", target_feature = "aes")
-        )))]
+        #[cfg(not(any(kani, all(target_arch = "aarch64", target_feature = "aes"))))]
         {
             FieldElem(mul_shift_add(self.0, other.0))
         }
@@ -102,13 +95,7 @@ impl FieldElem {
 #[inline(always)]
 pub(crate) fn reduce_hi(hi: u128) -> u128 {
     let tiny = |s: u128| (s << 7) ^ (s << 2) ^ (s << 1) ^ s;
-    (hi << 1)
-        ^ (hi << 2)
-        ^ (hi << 7)
-        ^ hi
-        ^ tiny(hi >> 127)
-        ^ tiny(hi >> 126)
-        ^ tiny(hi >> 121)
+    (hi << 1) ^ (hi << 2) ^ (hi << 7) ^ hi ^ tiny(hi >> 127) ^ tiny(hi >> 126) ^ tiny(hi >> 121)
 }
 
 /// The aarch64 PMULL path: 128×128 carry-less product via three `vmull.p64`
