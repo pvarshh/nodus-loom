@@ -583,6 +583,19 @@ profiles this window; both demos green. Kani and the 30-minute fuzz gate
 run in the wave's campaign slot and land below. Wire counts re-verified
 byte-exact (3060 / 131032, +30 B/frame/direction).
 
+**Campaign gates (2026-12-30, the granted slot, one campaign at a
+time):** Kani 0.69.0/CBMC 6.11.0 on this tree:
+kernel_reduction_is_the_field_reduction VERIFIED (symbolic 128-bit hi,
+31 checks, 0.096 s), kernel_grouped_matches_sequential_concrete_shapes
+VERIFIED (0 of 711 checks, 21.4 s), mac_sign_verify_indexing VERIFIED
+again on the repaired proof build (0 of 812, 7.1 s), and
+session_mac_key_carve_is_total re-confirmed as the documented honest
+partial at bound 40 (Not-unwinding; carried by the 12-27 verification of
+the unchanged indexing code plus the runtime suite). Fuzz: cargo fuzz
+0.13.2, release profile with ASan, fork mode 2 jobs, 1809 s wall on the
+kernel_fold_semantics target: 116,143,162 execs, coverage 269, corpus
+101 files, zero crashes, zero timeouts, zero OOMs, exit 0.
+
 **Pre-existing breakage found and repaired.** The pmull multiply landed
 AFTER the 12-27 Kani certification: every harness whose graph reaches a
 symbolic field multiply fails on MAIN with the unsupported-construct
@@ -600,5 +613,51 @@ percent, the pipeline-blocked share down from 29.2 to 9.7 percent, and
 the block-vector materialization gone from the leaf set. The closing
 sweep bands (below) are the numbers the README carries.
 
-**Closing sweep (one window, rebuilt binaries, three interleaved rounds,
-Muse-residency checked):** [filled by the sweep run below]
+**Closing sweep (2026-12-30 08:41-08:43 local, one window, both t3s
+binaries and the comparators rebuilt in-window, three interleaved
+passes, every cell W=8; window state: Muse engine idle-released at
+7 MB RSS, swap 10.8-13.2 of 12-14 GB used, memory free 42-59 percent,
+load 3.3-3.4 - NOT a Muse-absent pristine window, and the bands carry
+that state; the same-window RATIOS are the robust read):**
+
+64 KiB W=8 (256 MiB cells, MiB/s per direction-equivalent):
+
+| stack | pass 1 | pass 2 | pass 3 |
+|---|---|---|---|
+| t3s kernel tree (this wave) | 764 | 921 | 815 |
+| t3s baseline (main + the batch reader fix) | 467 | 652 | 480 |
+| Go TLS aes128gcm | 1400 | 1690 | 1270 |
+| OpenSSL 4.1.1 aes128gcm | 1440 | 1690 | 1540 |
+
+1500 B W=8 (64 MiB cells):
+
+| stack | pass 1 | pass 2 | pass 3 |
+|---|---|---|---|
+| t3s kernel tree | 202 | 156 | 218 |
+| t3s baseline | 161 | 192 | 215 |
+| Go | 137 | 275 | 160 |
+| OpenSSL | 312 | 315 | 196 |
+
+**The verdict, with the arithmetic.** 64 KiB: the kernel tree lands
+764-921 MiB/s - ABOVE the merged tree's recorded 709-729 band in every
+pass, in a window worse than the one that band was taken in. Against the
+baseline rebuilt and interleaved in this same window the kernel tree is
+1.41-1.70x (764/467, 921/652, 815/480). Against Go in the same window it
+is 0.55-0.64 (764/1400, 921/1690, 815/1270), where the merged tree's
+recorded standing was 709-729 vs 1390-1470 = 0.48-0.51: the honest e2e
+move is from about 2.0-2.1x behind Go to about 1.55-1.8x behind Go. At
+1500 B all four stacks sit inside each other's spread (RTT- and
+scheduler-noise dominated at W=8): no regression, no claim. The draft
+wave's 2.1-2.2x e2e claim did NOT reproduce and is withdrawn; what
+reproduced is the component speedup (1.75-2.53x contested-window, fold
+wall share 22.8 to 17.1 percent over six sampled windows, pipeline
+blocked 29.2 to 7.6 percent, block-vector materialization gone) and the
+e2e gain it buys. Why the e2e gain is bounded where it is: at 921 MiB/s
+each direction must sustain 0.90 GiB/s of fold+sign, under a third of
+the kernel parts-form fold's measured 3.0-3.5 GiB/s, so the fold has
+stopped binding; the after-profile's largest real leaves are recv
+syscalls (29.3 percent) and the batch-buffer zeroing mix (9.1 percent),
+with the window's vm noise (20.3 percent) inflating the denominator.
+The next lever is the receive/zeroing path, not the multiply. Wire
+counts re-verified in-window: +60 and +131032 counted bytes both
+directions (30 B/frame/direction exactly, v1 intact).
