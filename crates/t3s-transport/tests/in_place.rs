@@ -473,6 +473,48 @@ fn batch_reader_matches_frame_reader_under_every_segmentation() {
     }
 }
 
+/// A boundary-cut frame completes at its full length, so the batch buffer
+/// can overshoot the batch target by up to one frame when the whole frames
+/// already filled it: the next loop's target subtraction must saturate, not
+/// wrap (a peer controls segmentation; the pump produced this exact shape).
+/// Byte sequence stays identical to repeated per-frame reads.
+#[test]
+fn batch_target_overrun_from_a_boundary_cut_frame_is_byte_identical() {
+    let a = vec![0xAAu8; 65_512];
+    let b = vec![0xBBu8; 65_512];
+    let wire = [
+        frame_bytes(&a),
+        frame_bytes(&a),
+        frame_bytes(&a),
+        frame_bytes(&a),
+        frame_bytes(&b),
+    ]
+    .concat();
+    // One read hands over 262160 bytes: four whole 65512-byte frames
+    // (262048 body bytes) plus the 4-byte prefix and 92 body bytes of the
+    // fifth frame. The cut frame completes at full length and overshoots
+    // the batch target; the reader must return all five frames.
+    let mut s = Chunky::new(wire.clone(), usize::MAX);
+    let mut want: Vec<Vec<u8>> = Vec::new();
+    let mut fr = FrameReader::new();
+    loop {
+        match fr.read_frame(&mut s) {
+            Ok(f) => want.push(f),
+            Err(_) => break,
+        }
+    }
+    assert_eq!(want.len(), 5, "the wire encodes five frames");
+    let mut s = Chunky::new(wire, usize::MAX);
+    let mut r = FrameBatchReader::new();
+    let batch = r.read_batch(&mut s).expect("batch survives the overrun");
+    let got: Vec<Vec<u8>> = batch
+        .frames
+        .iter()
+        .map(|&(off, len)| batch.buf[off..off + len].to_vec())
+        .collect();
+    assert_eq!(want, got, "overrun batch diverged from the per-frame read");
+}
+
 fn local_pair() -> (TcpStream, TcpStream) {
     let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
     let addr = listener.local_addr().expect("addr");

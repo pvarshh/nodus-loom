@@ -414,7 +414,12 @@ impl FrameBatchReader {
             frames.push((off, len));
         }
         loop {
-            let room = FRAME_BATCH_BYTES - buf.len();
+            // A boundary-cut frame completes at its FULL length, so the
+            // buffer legitimately overshoots the batch target by up to one
+            // frame; the subtraction must saturate instead of wrapping (a
+            // peer controls segmentation, so the overshoot is remotely
+            // reachable; pinned by the boundary-cut regression test).
+            let room = FRAME_BATCH_BYTES.saturating_sub(buf.len());
             if room < 4 + MAX_FRAME {
                 break; // batch target reached; a whole max frame would not fit
             }
