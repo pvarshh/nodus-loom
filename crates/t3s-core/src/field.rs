@@ -51,12 +51,32 @@ impl FieldElem {
     ///
     /// Bit-identity is pinned by `mul_matches_branched_reference_over_random_operands`
     /// below: the rewrite may not change a single result.
+    ///
+    /// The `kani` proof build takes the soft product instead of the vector
+    /// intrinsic: Kani 0.69 cannot translate `vmull_p64` (model-checking
+    /// issue 4770), and the proof harnesses were certified against the
+    /// shift-add form. The soft form is the same Karatsuba over a shift-add
+    /// 64x64 primitive, pinned identical to the pmull form by
+    /// `product256_forms_are_identical`, so the proofs reason about the
+    /// same field operation.
     pub fn mul(self, other: FieldElem) -> FieldElem {
-        #[cfg(all(target_arch = "aarch64", target_feature = "aes"))]
+        #[cfg(kani)]
+        {
+            let (lo, hi) = crate::kernel::soft::product256_soft(self.0, other.0);
+            FieldElem(lo ^ reduce_hi(hi))
+        }
+        #[cfg(all(
+            target_arch = "aarch64",
+            target_feature = "aes",
+            not(kani)
+        ))]
         {
             FieldElem(mul_pmull(self.0, other.0))
         }
-        #[cfg(not(all(target_arch = "aarch64", target_feature = "aes")))]
+        #[cfg(not(any(
+            kani,
+            all(target_arch = "aarch64", target_feature = "aes")
+        )))]
         {
             FieldElem(mul_shift_add(self.0, other.0))
         }
@@ -69,6 +89,26 @@ impl FieldElem {
     pub fn to_be_bytes(self) -> [u8; 16] {
         self.0.to_be_bytes()
     }
+}
+
+/// The `x^128 -> x^7 + x^2 + x + 1` fold of a 128-bit high half: the
+/// reduction tail every unreduced product needs, exactly the expression
+/// `mul_pmull` has always applied (factored so the fold kernel reuses the
+/// identical arithmetic; `mul`'s bit-identity tests keep pinning it). The
+/// `inline(always)` keeps the DEBUG profile's codegen identical to the
+/// expression form it was factored from (the dudect canaries are
+/// debug-profile sensitive to call-boundary codegen; the release profile
+/// inlines regardless).
+#[inline(always)]
+pub(crate) fn reduce_hi(hi: u128) -> u128 {
+    let tiny = |s: u128| (s << 7) ^ (s << 2) ^ (s << 1) ^ s;
+    (hi << 1)
+        ^ (hi << 2)
+        ^ (hi << 7)
+        ^ hi
+        ^ tiny(hi >> 127)
+        ^ tiny(hi >> 126)
+        ^ tiny(hi >> 121)
 }
 
 /// The aarch64 PMULL path: 128×128 carry-less product via three `vmull.p64`
@@ -102,14 +142,7 @@ fn mul_pmull(a: u128, b: u128) -> u128 {
     let m = clmul(a0 ^ a1, b0 ^ b1) ^ l ^ h;
     let lo = l ^ (m << 64);
     let hi = h ^ (m >> 64);
-    let tiny = |s: u128| (s << 7) ^ (s << 2) ^ (s << 1) ^ s;
-    lo ^ (hi << 1)
-        ^ (hi << 2)
-        ^ (hi << 7)
-        ^ hi
-        ^ tiny(hi >> 127)
-        ^ tiny(hi >> 126)
-        ^ tiny(hi >> 121)
+    lo ^ reduce_hi(hi)
 }
 
 /// The portable path: the original 128-iteration mask-selected shift-and-add

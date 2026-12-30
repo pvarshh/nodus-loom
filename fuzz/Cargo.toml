@@ -28,6 +28,12 @@ name = "frame_decode"
 path = "fuzz_targets/frame_decode.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "kernel_fold_semantics"
+path = "fuzz_targets/kernel_fold_semantics.rs"
+test = false
+doc = false
 bench = false
 
 [[bin]]

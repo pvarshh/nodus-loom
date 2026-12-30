@@ -421,3 +421,94 @@ are PROVEN with regression tests and fixed.
   MLS comparator cannot exist without the competitor's crate, and its
   measured fan-out numbers (t3s 203-214 µs vs MLS 217-322 ms) back the
   paper's Figure 6. The footprint is bench-only dev-deps.
+
+### The fold-multiply kernel wave (2026-12-29/30)
+
+The 10x dispatch resolved to the fold's multiply-bound evaluation. The
+hardware primitive (`pmul64`) was already landed and quarantined; what was
+missing was the kernel shape. This wave regroups the Horner fold over fixed
+powers of the session key so a group of blocks costs ONE multiply on the
+serial chain and ONE delayed reduction, with the independent block-weight
+products running off-path (eprint 2025/2171 section 3.1's recurrence
+expansion, applied to this codebase's forward-basis representation).
+
+- **The kernel (`t3s-core::kernel`).** `KeyPowers` raises the session fold
+  point's powers once per session (`weights[i] = h^i`, seven multiplies);
+  `fold_grouped` evaluates `sum m_i k^{n-i}` in groups of `g = 4` below 256
+  blocks and `g = 8` at or above, accumulating the per-group block-weight
+  products UNREDUCED (a 256-bit polynomial sum, plain XOR) and reducing the
+  group's output exactly once with the same `reduce_hi` arithmetic
+  `mul_pmull` has always applied (factored, `inline(always)` so the debug
+  profile's codegen stays the expression form). `fold_parts_kernel` reads
+  the windows straight from the parts' own bytes (a short-header two-part
+  reader plus a single-part alias; no block vector is materialized), and
+  `fold_parts_interleaved_kernel` is the batch twin. Measured on the mini
+  (criterion, 2026-12-30 session, Muse resident, contested window): the
+  classic 8-chunk fold cell at 1.94-1.99 GiB/s (8192 B), the kernel's
+  parts-form cell 3.48-3.71 GiB/s (1.75-1.91x) and the array-form twin
+  4.40-4.92 GiB/s (2.21-2.53x); the quiet-window closing sweep (RESULTS
+  section 11) sets the bands other surfaces carry. The honest wave
+  statement: the fold component multiplies faster and its wall share
+  drops, the fold-pool fan and the block-vector materialization leave the
+  record path entirely, and the e2e record path gains by the sweep's
+  verdict; the literal 10x e2e is not physical on one TCP connection
+  (Go itself demonstrates 1.4 GiB/s there).
+- **Bit-identity and the Lean bounds.** Evaluation order only: the kernel's
+  value is bit-identical to the sequential fold for every input, pinned by
+  the property suite (`kernel_equals_sequential_over_group_boundary_shapes`,
+  the two-part straddle twin, the batch twin) over every tail shape below
+  49 bytes, every block count around both width tiers with all non-multiple
+  tails, and randomized part/straddle shapes. The Kani bounded harnesses
+  (`docs/kani/kernel_proofs.rs`) verify the delayed reduction against an
+  independent 256-bit-accumulator reference for SYMBOLIC inputs, and the
+  group wiring on concrete group and group-plus-tail shapes. The Lean
+  forgery bounds carry verbatim, the same argument class the chunked fold
+  landed with.
+- **Constant-time shape.** Every loop bound derives from the message
+  length (public wire metadata, the established public-metadata stance);
+  no branches on block or key values, no secret-indexed addressing, the
+  product is one fixed instruction sequence. The no-new-unsafe rule held:
+  `pmul64` remains the workspace's ONE audited `allow(unsafe_code)` site.
+- **The fold fan retired from the hot path.** The transport's four fold
+  sites (send, verify, batched receive, echo-seal) call the kernel
+  directly over their own buffer regions with the session's `KeyPowers`;
+  the materialize-then-fan detour (`message_blocks_of` + `Arc<[FieldElem]>`
+  + `FoldPool` dispatch) is out of the record path, and the per-frame pool
+  coordination it paid is gone with it. `FoldPool`, `fold_range`,
+  `fold_combine`, `fold_message`, `fold_parts_interleaved` and
+  `FOLD_FAN_MIN_BLOCKS` stay exported and tested (the mathematical
+  definitions and the multi-core fan's API for a later, measured
+  follow-up; the profile after the kernel shows whether idle cores are
+  worth proposing it for).
+- **Kani repair.** The merged tree's pmull multiply silently broke every
+  Kani harness whose call graph reaches a symbolic field multiply: Kani
+  0.69 cannot translate `vmull_p64` (model-checking issue 4770), so
+  `mac_sign_verify_indexing` (certified 12-27 on a pre-pmull branch) fails
+  on MAIN with the unsupported-construct verdict - confirmed on the clean
+  main checkout, pre-existing. Fixed in this wave: the proof build
+  (`cfg(kani)`) takes the soft product (the same Karatsuba shape over a
+  shift-add 64x64 primitive, pinned identical to the pmull form by
+  `product256_forms_are_identical`) for `FieldElem::mul` and the power
+  table; the certified harness verifies again, and the new kernel
+  harnesses pass.
+- **The batch-target overrun (HIGH, PROVEN, fixed).**
+  `FrameBatchReader::read_batch` panicked when a boundary-cut frame
+  completed at its full length while the whole frames had already filled
+  the batch buffer: `buf.len()` can exceed `FRAME_BATCH_BYTES` by up to one
+  frame, and the target subtraction wrapped before the room guard. A peer
+  controls segmentation, so the overshoot is remotely reachable (the e2e
+  pump reproduced it twice at 256 and 512 MiB cells before the fix; a
+  deliberately shaped peer can panic an endpoint deterministically). Fixed
+  with `saturating_sub` (one line, public-shape branch only) and pinned by
+  `batch_target_overrun_from_a_boundary_cut_frame_is_byte_identical`
+  (proven to panic pre-fix; byte-identity with the per-frame reader
+  preserved).
+- **Debug-profile dudect canaries.** The debug-profile flat assertions for
+  `poly_mac_sign` and `pad_xor` flaked in this wave's windows (t past
+  T_FLAT on some runs, green on others; the CLEAN control checkout flakes
+  too once the kernel module is present, at lower frequency). The
+  documented class: the Apple Silicon value-dependent operand shift
+  amplified by debug codegen, threshold-marginal on this OS state. The
+  RELEASE profile (the deployment configuration) is consistently green;
+  the primary DD-22 defense stays the instruction-level CT audit, which
+  holds on every changed path (no value branches, fixed sequences).

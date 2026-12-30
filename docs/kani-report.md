@@ -292,3 +292,48 @@ this wave.
   ledger depth >= 3 and the holder split-path compositions - harness-ready,
   blocker characterized, carried by the named carriers - plus the queued
   current-shape harnesses listed above.**
+
+## The fold-multiply kernel wave (2026-12-30)
+
+Two harnesses were added for the fold-multiply kernel's arithmetic
+(`docs/kani/kernel_proofs.rs`, wired cfg(kani) from `crates/t3s-core/src/lib.rs`):
+
+| harness | class | verdict |
+|---|---|---|
+| `kernel_reduction_is_the_field_reduction` | symbolic: arbitrary 128-bit hi | VERIFIED (0.1 s) |
+| `kernel_grouped_matches_sequential_concrete_shapes` | concrete: one full group and a group-plus-tail shape | VERIFIED (21 s) |
+
+The first proves the delayed group reduction `reduce_hi` is exactly
+`hi * (x^7 + x^2 + x + 1) mod x^128` for arbitrary symbolic inputs
+against an independent 256-bit-accumulator reference. The second checks
+the real kernel wiring (weights table, unreduced weight accumulation,
+chained multiply, delayed reduction) against a shift-add reference fold
+over the parts encoding, on concrete group and group-plus-tail shapes.
+The kernel's pmull product form and the soft proof form are pinned
+identical by the unit test `product256_forms_are_identical`.
+
+**Pre-existing breakage found and repaired in this wave.** The pmull
+multiply (merged 12-27) is not a construct Kani 0.69 can translate
+(`vmull_p64`, model-checking issue 4770): every harness whose call graph
+reaches a symbolic field multiply fails with the unsupported-construct
+verdict on MAIN - including `mac_sign_verify_indexing`, certified 12-27
+on a pre-pmull branch (confirmed on a clean main checkout). The repair:
+the proof build (`cfg(kani)`) takes the soft product (the same Karatsuba
+shape over a shift-add 64x64 primitive, test-pinned identical) for
+`FieldElem::mul` and the kernel's power table; `mac_sign_verify_indexing`
+verifies again (7.3 s) and the ordinary builds are untouched.
+
+**Honest partial (documented, not ground).** `session_mac_key_carve_is_total`
+cannot be verified at the current shape: the per-session power table adds
+seven symbolic soft multiplies to `SessionMac::new`'s graph (1344 product
+loop trips). At bound 1600 the verification exceeds the campaign window
+(CBMC blowup on the symbolic multiply chains); at bound 40 the product
+loop head reports Not-unwinding. The carve indexing claims stand on the
+12-27 verification of the UNCHANGED indexing code plus the runtime
+property suite; the power table's algebra is covered by the kernel
+harnesses. The harness header documents this in place.
+
+Wave-day results on this tree (Kani 0.69.0, private target dir):
+6/7 core harnesses verified (pad/carve/mac classes green), the carve
+partial as above; the kernel's two harnesses verified; the reduction
+harness is the symbolic core of the new arithmetic.

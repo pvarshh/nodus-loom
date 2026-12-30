@@ -40,7 +40,8 @@ use std::hint::black_box;
 
 use criterion::{criterion_group, criterion_main, BatchSize, Criterion, Throughput};
 use t3s_core::field::FieldElem;
-use t3s_core::mac::{message_blocks, AffineKey, Direction, PolyMac, SessionMac, Tag};
+use t3s_core::kernel::{fold_blocks_kernel, fold_parts_kernel};
+use t3s_core::mac::{message_blocks, AffineKey, Direction, KeyPowers, PolyMac, SessionMac, Tag};
 use t3s_core::pad::{PadStream, StreamId};
 
 fn bench_mac(c: &mut Criterion) {
@@ -74,6 +75,32 @@ fn bench_mac(c: &mut Criterion) {
         group.bench_function(format!("message-blocks-encode-{size}B"), |b| {
             b.iter(|| {
                 black_box(message_blocks(black_box(&payload)));
+            });
+        });
+    }
+    // The grouped fold-multiply kernel over the same payload class, the
+    // transport's fold path since the kernel wave: windows read straight
+    // from the bytes, no block vector materialized, one delayed reduction
+    // per group of blocks. Bit-identity with the folded cells above is
+    // pinned by the core's kernel equivalence suite. The -blocks cells fold
+    // the same payload's MATERIALIZED block vector (the array-form twin the
+    // differential tests also pin).
+    let powers = KeyPowers::new(poly.k);
+    for &size in &[1500usize, 8192, 65536] {
+        let payload: Vec<u8> = (0..size).map(|i| i as u8).collect();
+        let blocks = message_blocks(&payload);
+        group.throughput(Throughput::Bytes(size as u64));
+        group.bench_function(format!("kernel-fold-{size}B"), |b| {
+            b.iter(|| {
+                black_box(fold_parts_kernel(
+                    black_box(&powers),
+                    black_box(&[&payload]),
+                ));
+            });
+        });
+        group.bench_function(format!("kernel-fold-blocks-{size}B"), |b| {
+            b.iter(|| {
+                black_box(fold_blocks_kernel(black_box(&powers), black_box(&blocks)));
             });
         });
     }

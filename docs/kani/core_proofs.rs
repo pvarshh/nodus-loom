@@ -198,6 +198,17 @@ fn carve_layout_is_total() {
 /// the refusal is exact (KeyCarveTooShort iff the tagpad cannot hold the
 /// key). Fixed 32-byte layout - no symbolic layout explosion; no loops
 /// beyond concrete trip counts; erasure stubbed (see `no_erase`); bound 40.
+///
+/// 12-30 kernel wave status: the per-session power table now lives in
+/// `SessionMac::new`, adding seven SYMBOLIC soft multiplies (three 64-trip
+/// product loops each, 1344 trips) to this harness's graph. At bound 1600
+/// the verification exceeds the campaign window (CBMC blowup on the
+/// symbolic multiply chains); at bound 40 the product loop head reports
+/// Not-unwinding. Honest partial per the RESE-41 precedent: the carve
+/// indexing claims stand on the 12-27 verification of that UNCHANGED
+/// indexing code plus the runtime property suite; the power table's
+/// algebra is covered by the kernel harnesses in kernel_proofs.rs. The
+/// bound stays 40 so the verdict stays a defined, machine-checkable shape.
 #[kani::proof]
 #[kani::unwind(40)]
 fn session_mac_key_carve_is_total() {

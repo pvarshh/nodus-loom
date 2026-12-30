@@ -44,6 +44,11 @@
 use crate::field::FieldElem;
 use crate::pad::{erase_bytes, PadStream};
 
+// The fold-multiply kernel rides this module's surface: the transport
+// imports the kernel twins here alongside the sequential folds they must
+// reproduce bit for bit.
+pub use crate::kernel::{fold_parts_interleaved_kernel, fold_parts_kernel, KeyPowers};
+
 /// A 128-bit MAC tag. Also used as the one-time pad carrier (16 bytes).
 #[derive(Clone, Copy, PartialEq, Eq, Debug, Hash)]
 pub struct Tag(pub [u8; 16]);
@@ -177,11 +182,16 @@ pub struct SessionMac {
     key: AffineKey,
     tagpad: PadStream,
     direction: Direction,
+    /// The fold point's powers, raised once per session for the grouped
+    /// kernel: the fold VALUES are unchanged (evaluation order only), the
+    /// per-block multiply chain is not.
+    powers: KeyPowers,
 }
 
 impl SessionMac {
     pub fn new(key: AffineKey, tagpad: PadStream, direction: Direction) -> Self {
         SessionMac {
+            powers: KeyPowers::new(key.a),
             key,
             tagpad,
             direction,
@@ -192,6 +202,13 @@ impl SessionMac {
     /// not secrecy, that the pad consumption enforces).
     pub fn key(&self) -> AffineKey {
         self.key
+    }
+
+    /// The session fold point's precomputed powers (the grouped kernel's
+    /// per-session constants; same values a fresh `KeyPowers::new` from
+    /// `key().a` produces, computed once instead of per frame).
+    pub fn fold_powers(&self) -> KeyPowers {
+        self.powers
     }
 
     pub fn direction(&self) -> Direction {
@@ -595,14 +612,14 @@ pub fn fold_message(key: FieldElem, parts: &[&[u8]]) -> FieldElem {
 /// interleaved twin below walks the identical encoding); the materialized
 /// encoding remains the mathematical definition, bit-identity pinned by the
 /// same property tests.
-struct PartsWindows<'a> {
+pub(crate) struct PartsWindows<'a> {
     parts: &'a [&'a [u8]],
     ends: [usize; 9],
     total: usize,
 }
 
 impl<'a> PartsWindows<'a> {
-    fn new(parts: &'a [&'a [u8]]) -> PartsWindows<'a> {
+    pub(crate) fn new(parts: &'a [&'a [u8]]) -> PartsWindows<'a> {
         debug_assert!(parts.len() <= 8);
         let mut ends = [0usize; 9];
         for (i, p) in parts.iter().enumerate() {
@@ -615,11 +632,11 @@ impl<'a> PartsWindows<'a> {
         }
     }
 
-    fn count(&self) -> usize {
+    pub(crate) fn count(&self) -> usize {
         1 + self.total.div_ceil(16)
     }
 
-    fn block(&self, i: usize) -> FieldElem {
+    pub(crate) fn block(&self, i: usize) -> FieldElem {
         if i == 0 {
             let mut len_block = [0u8; 16];
             len_block[8..].copy_from_slice(&(self.total as u64).to_be_bytes());

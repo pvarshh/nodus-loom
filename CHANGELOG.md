@@ -2,7 +2,16 @@
 
 ## Unreleased (the 12-28 wave, branch tip only until the gates close)
 
-- Wire format v1 (clean break from v0, approved design in
+- Fold-multiply kernel wave: the Horner fold regrouped over per-session key
+  powers (groups of 4-8 blocks, one chained multiply and one delayed
+  modular reduction per group, unreduced 256-bit weight accumulation),
+  windows read straight from the wire regions with no block-vector
+  materialization, and the fold-pool fan retired from the record path.
+  Tag values bit-identical to the sequential fold (evaluation order only;
+  the Lean forgery bounds carry verbatim). Fold component cells 1.8-2.5x
+  the shipped cells in the wave's first verified session (3.5-4.9 GiB/s);
+  the closing sweep sets the e2e bands (RESULTS.md section 11).
+- Wire-format v1 (clean break from v0, approved design in
   docs/wire-v1-design.md): 10-byte header (version byte, packed
   type/tier/otp control byte, epoch, seq), 16-byte WC tag, 4-byte link
   prefix, +30 counted B/frame vs v0's +54. The per-frame stream id is
@@ -14,6 +23,10 @@
   window per read), in-place tag verification and OTP open, in-place echo
   sealing, one vectored write per batch, and evaluation-order-only fold
   ILP (8-chain chunking, cross-frame interleaved folds). Tags bit-identical.
+- Batch reader hardening: `FrameBatchReader::read_batch` no longer wraps
+  the batch-target subtraction when a boundary-cut frame overshoots the
+  buffer (a peer controls segmentation; the pump reproduced the panic
+  twice). Saturating fix + regression test; byte-identity preserved.
 
 ## v0.1.0-experimental (2026-12-27)
 

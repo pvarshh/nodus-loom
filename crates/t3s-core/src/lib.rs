@@ -86,6 +86,7 @@ pub mod carve;
 pub mod encrypt;
 pub mod field;
 pub mod field8;
+pub mod kernel;
 pub mod mac;
 pub mod pad;
 
@@ -96,3 +97,7 @@ pub use pad::StreamId;
 #[cfg(kani)]
 #[path = "../../../docs/kani/core_proofs.rs"]
 mod kani_core_proofs;
+
+#[cfg(kani)]
+#[path = "../../../docs/kani/kernel_proofs.rs"]
+mod kani_kernel_proofs;

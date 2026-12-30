@@ -684,31 +684,24 @@ impl Session {
             self.send.epoch(),
             seq,
         );
-        // The tag folds over the buffer's own two regions. Large folds fan
-        // across the fold pool (cross-core chunked evaluation, bit-identical
-        // by the core's equivalence tests; chunk boundaries are public
-        // length metadata); small folds stay serial and allocation-free.
+        // The tag folds over the buffer's own two regions. The grouped
+        // fold kernel reads the windows straight out of those regions (no
+        // block-vector materialization, one multiply on the serial chain
+        // per group of blocks); the tag value is bit-identical to the
+        // sequential fold (pinned by the core's kernel equivalence suite,
+        // and end to end by the in-place differential suites).
         let total = crate::wire::HEADER_LEN + payload.len();
-        let tag = if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
-            let a = self.mac_send.key().a;
-            let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
-                t3s_core::mac::message_blocks_of(&[
-                    &out[..crate::wire::HEADER_LEN],
-                    &out[crate::wire::HEADER_LEN..total],
-                ])
-                .into();
-            let fold = crate::foldpool::fold_pool().fold(a, blocks);
-            self.mac_send
-                .sign_message_folded(fold)
-                .ok_or(SessionError::TagpadExhausted)?
-        } else {
-            self.mac_send
-                .sign_message(&[
-                    &out[..crate::wire::HEADER_LEN],
-                    &out[crate::wire::HEADER_LEN..total],
-                ])
-                .ok_or(SessionError::TagpadExhausted)?
-        };
+        let fold = t3s_core::mac::fold_parts_kernel(
+            &self.mac_send.fold_powers(),
+            &[
+                &out[..crate::wire::HEADER_LEN],
+                &out[crate::wire::HEADER_LEN..total],
+            ],
+        );
+        let tag = self
+            .mac_send
+            .sign_message_folded(fold)
+            .ok_or(SessionError::TagpadExhausted)?;
         out.extend_from_slice(&tag.0);
         Ok(out)
     }
@@ -767,17 +760,11 @@ impl Session {
                         frame.epoch,
                         frame.seq,
                     );
-                    let total = crate::wire::HEADER_LEN + frame.payload.len();
-                    if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
-                        let a = self.mac_recv.key().a;
-                        let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
-                            t3s_core::mac::message_blocks_of(&[&hdr, frame.payload.as_slice()])
-                                .into();
-                        let fold = crate::foldpool::fold_pool().fold(a, blocks);
-                        self.mac_recv.verify_message_folded(fold, &tag)
-                    } else {
-                        self.mac_recv.verify_message(&[&hdr, &frame.payload], &tag)
-                    }
+                    let fold = t3s_core::mac::fold_parts_kernel(
+                        &self.mac_recv.fold_powers(),
+                        &[&hdr, frame.payload.as_slice()],
+                    );
+                    self.mac_recv.verify_message_folded(fold, &tag)
                 }
                 .ok_or(SessionError::TagpadExhausted)?;
                 if !ok {
@@ -827,17 +814,11 @@ impl Session {
                         frame.epoch,
                         frame.seq,
                     );
-                    let total = crate::wire::HEADER_LEN + frame.payload.len();
-                    if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
-                        let a = self.mac_recv.key().a;
-                        let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
-                            t3s_core::mac::message_blocks_of(&[&hdr, frame.payload.as_slice()])
-                                .into();
-                        let fold = crate::foldpool::fold_pool().fold(a, blocks);
-                        self.mac_recv.verify_message_folded(fold, &tag)
-                    } else {
-                        self.mac_recv.verify_message(&[&hdr, &frame.payload], &tag)
-                    }
+                    let fold = t3s_core::mac::fold_parts_kernel(
+                        &self.mac_recv.fold_powers(),
+                        &[&hdr, frame.payload.as_slice()],
+                    );
+                    self.mac_recv.verify_message_folded(fold, &tag)
                 }
                 .ok_or(SessionError::TagpadExhausted)?;
                 if !ok {
@@ -873,16 +854,8 @@ impl Session {
     ) -> Option<bool> {
         let mut hdr = [0u8; crate::wire::HEADER_LEN];
         crate::wire::encode_header_into(&mut hdr, frame_type, tier, flags, epoch, seq);
-        let total = crate::wire::HEADER_LEN + payload.len();
-        if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
-            let a = self.mac_recv.key().a;
-            let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
-                t3s_core::mac::message_blocks_of(&[&hdr, payload]).into();
-            let fold = crate::foldpool::fold_pool().fold(a, blocks);
-            self.mac_recv.verify_message_folded(fold, tag)
-        } else {
-            self.mac_recv.verify_message(&[&hdr, payload], tag)
-        }
+        let fold = t3s_core::mac::fold_parts_kernel(&self.mac_recv.fold_powers(), &[&hdr, payload]);
+        self.mac_recv.verify_message_folded(fold, tag)
     }
 
     /// Receive one frame straight out of the caller's wire buffer: the
@@ -1026,55 +999,22 @@ impl Session {
             }
         }
         let count = descs.len();
-        // Phase 1b: the folds. Fanned frames ride the pool; the rest
-        // interleave (two or more) or fold serially (one).
-        let key = self.mac_recv.key().a;
+        // Phase 1b: the folds. Every frame's fold runs through the grouped
+        // kernel over its own two regions (header, payload slice), no block
+        // vector materialized; the tag values are bit-identical to the
+        // sequential folds the fan/interleave paths produced (pinned by the
+        // core's kernel equivalence suite and the in-place differentials).
+        let powers = self.mac_recv.fold_powers();
         let mut folds: Vec<Option<t3s_core::field::FieldElem>> = vec![None; count];
-        let mut small: Vec<usize> = Vec::new();
         for (i, d) in descs.iter().enumerate() {
-            let total = crate::wire::HEADER_LEN + d.pay_len;
-            if total.div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
-                let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
-                    t3s_core::mac::message_blocks_of(&[
-                        &hdrs[i],
-                        &buf[d.off + crate::wire::HEADER_LEN
-                            ..d.off + crate::wire::HEADER_LEN + d.pay_len],
-                    ])
-                    .into();
-                folds[i] = Some(crate::foldpool::fold_pool().fold(key, blocks));
-            } else {
-                small.push(i);
-            }
-        }
-        if small.len() >= 2 {
-            let views: Vec<alloc::vec::Vec<&[u8]>> = small
-                .iter()
-                .map(|&i| {
-                    let d = &descs[i];
-                    vec![
-                        &hdrs[i][..],
-                        &buf[d.off + crate::wire::HEADER_LEN
-                            ..d.off + crate::wire::HEADER_LEN + d.pay_len],
-                    ]
-                })
-                .collect();
-            let refs: Vec<&[&[u8]]> = views.iter().map(|v| v.as_slice()).collect();
-            let vals = t3s_core::mac::fold_parts_interleaved(key, &refs);
-            for (k, &i) in small.iter().enumerate() {
-                folds[i] = Some(vals[k]);
-            }
-        } else {
-            for &i in &small {
-                let d = &descs[i];
-                folds[i] = Some(t3s_core::mac::fold_message(
-                    key,
-                    &[
-                        &hdrs[i][..],
-                        &buf[d.off + crate::wire::HEADER_LEN
-                            ..d.off + crate::wire::HEADER_LEN + d.pay_len],
-                    ],
-                ));
-            }
+            folds[i] = Some(t3s_core::mac::fold_parts_kernel(
+                &powers,
+                &[
+                    &hdrs[i][..],
+                    &buf[d.off + crate::wire::HEADER_LEN
+                        ..d.off + crate::wire::HEADER_LEN + d.pay_len],
+                ],
+            ));
         }
         // Phase 2: the sequential discipline, in order, stopping at the
         // first failure.
@@ -1250,23 +1190,17 @@ impl Session {
                 .seal(&mut buf[hdr_len..hdr_len + payload_len])
                 .ok_or(SessionError::OtpExhausted)?;
         }
-        let tag = if (hdr_len + payload_len).div_ceil(16) >= crate::foldpool::FOLD_FAN_MIN_BLOCKS {
-            let a = self.mac_send.key().a;
-            let blocks: std::sync::Arc<[t3s_core::field::FieldElem]> =
-                t3s_core::mac::message_blocks_of(&[
-                    &buf[..hdr_len],
-                    &buf[hdr_len..hdr_len + payload_len],
-                ])
-                .into();
-            let fold = crate::foldpool::fold_pool().fold(a, blocks);
-            self.mac_send
-                .sign_message_folded(fold)
-                .ok_or(SessionError::TagpadExhausted)?
-        } else {
-            self.mac_send
-                .sign_message(&[&buf[..hdr_len], &buf[hdr_len..hdr_len + payload_len]])
-                .ok_or(SessionError::TagpadExhausted)?
-        };
+        // The echo's tag folds over the buffer's own two regions through
+        // the grouped kernel (bit-identical to both branches it replaces;
+        // the batched echo path re-verifies this end to end).
+        let fold = t3s_core::mac::fold_parts_kernel(
+            &self.mac_send.fold_powers(),
+            &[&buf[..hdr_len], &buf[hdr_len..hdr_len + payload_len]],
+        );
+        let tag = self
+            .mac_send
+            .sign_message_folded(fold)
+            .ok_or(SessionError::TagpadExhausted)?;
         buf[hdr_len + payload_len..total].copy_from_slice(&tag.0);
         Ok(())
     }

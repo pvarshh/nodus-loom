@@ -799,3 +799,99 @@ fn session_mac_message_paths_match_block_paths_in_lockstep() {
         );
     }
 }
+
+// ---------------------------------------------------------------------------
+// The fold-multiply kernel: bit-identity with the sequential definition
+// ---------------------------------------------------------------------------
+
+/// The grouped kernel's value equals `fold_message`'s for EVERY message
+/// size: the sweep below covers every tail shape below 49 bytes, then every
+/// exact block count around the width tiers and a few multiples of the
+/// group width, each also with every non-multiple tail (the shapes a
+/// wire batch actually produces).
+#[test]
+fn kernel_equals_sequential_over_group_boundary_shapes() {
+    let mut rng = Xs(0x5eed_face_2026_0101);
+    let key = rng.elem();
+    let powers = t3s_core::mac::KeyPowers::new(key);
+    for size in 0..=48usize {
+        let payload = rng.bytes(size);
+        let got = t3s_core::mac::fold_parts_kernel(&powers, &[&payload]);
+        let want = t3s_core::mac::fold_message(key, &[&payload]);
+        assert_eq!(got, want, "kernel diverged at size {size}");
+    }
+    for &n in &[
+        95usize, 255, 256, 257, 1023, 1024, 1025, 4095, 4096, 4097,
+    ] {
+        let size = (n - 1) * 16;
+        let payload = rng.bytes(size);
+        let got = t3s_core::mac::fold_parts_kernel(&powers, &[&payload]);
+        let want = t3s_core::mac::fold_message(key, &[&payload]);
+        assert_eq!(got, want, "kernel diverged at {n} blocks");
+        for r in 1..16usize {
+            let payload = rng.bytes(size + r);
+            let got = t3s_core::mac::fold_parts_kernel(&powers, &[&payload]);
+            let want = t3s_core::mac::fold_message(key, &[&payload]);
+            assert_eq!(got, want, "kernel diverged at {n} blocks +{r} bytes");
+        }
+    }
+}
+
+/// The kernel over multi-part encodings, boundary straddles forced, against
+/// the sequential fold (the same input class the materialized-encoding test
+/// uses for `fold_message` itself).
+#[test]
+fn kernel_parts_twin_matches_fold_message_over_random_parts() {
+    let mut rng = Xs(0x5eed_face_2026_0102);
+    for _ in 0..400 {
+        let nparts = 1 + rng.below(4) as usize;
+        let mut parts: Vec<Vec<u8>> = Vec::new();
+        for _ in 0..nparts {
+            let len = rng.below(400) as usize;
+            parts.push(rng.bytes(len));
+        }
+        if parts.len() >= 2 {
+            parts[0] = rng.bytes(34);
+        }
+        if parts.len() >= 3 {
+            parts[1] = rng.bytes(3);
+        }
+        let refs: Vec<&[u8]> = parts.iter().map(|p| p.as_slice()).collect();
+        let key = rng.elem();
+        let powers = t3s_core::mac::KeyPowers::new(key);
+        let got = t3s_core::mac::fold_parts_kernel(&powers, &refs);
+        let want = t3s_core::mac::fold_message(key, &refs);
+        assert_eq!(got, want, "kernel diverged (parts={nparts:?})");
+    }
+}
+
+/// The kernel's batch twin against `fold_parts_interleaved` over random
+/// frame batches (1 to 8 frames, random part counts, straddles included).
+#[test]
+fn kernel_interleaved_matches_parts_interleaved_over_random_batches() {
+    let mut rng = Xs(0x5eed_face_2026_0103);
+    for _ in 0..120 {
+        let k = 1 + rng.below(8) as usize;
+        let frames: Vec<Vec<Vec<u8>>> = (0..k)
+            .map(|_| {
+                let nparts = 1 + rng.below(3) as usize;
+                (0..nparts)
+                    .map(|_| {
+                        let len = rng.below(300) as usize;
+                        rng.bytes(len)
+                    })
+                    .collect()
+            })
+            .collect();
+        let views: Vec<Vec<&[u8]>> = frames
+            .iter()
+            .map(|fs| fs.iter().map(|p| p.as_slice()).collect())
+            .collect();
+        let refs: Vec<&[&[u8]]> = views.iter().map(|v| v.as_slice()).collect();
+        let key = rng.elem();
+        let powers = t3s_core::mac::KeyPowers::new(key);
+        let got = t3s_core::mac::fold_parts_interleaved_kernel(&powers, &refs);
+        let want = t3s_core::mac::fold_parts_interleaved(key, &refs);
+        assert_eq!(got, want, "kernel batch twin diverged (k={k})");
+    }
+}

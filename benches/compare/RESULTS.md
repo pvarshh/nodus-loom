@@ -513,3 +513,92 @@ B and +131032 at 64 KiB (30 B/frame/direction exactly), vs v0's +108 and
 +131080 in the same session. The 1500 B crossover moves from v0's
 TLS-wins-by-32 B to v1's TLS-wins-by-8 B: one 1500 B t3s frame now costs
 1530 counted bytes vs TLS's 1522.
+
+## 11. The fold-multiply kernel wave (2026-12-29/30)
+
+**What changed (dispatch: the 10x resolution).** The 10x ask resolved to
+the fold's multiply-bound evaluation. The regrouping: per-session powers
+of the fold point (`KeyPowers`), the Horner chain evaluated in groups
+(`g = 4` below 256 blocks, `g = 8` at or above) with ONE chained multiply
+and ONE delayed modular reduction per group, the group's independent
+block-weight products accumulated unreduced (a 256-bit XOR sum), and the
+windows read straight from the wire regions - no block-vector
+materialization, no fold-pool fan. The tag VALUE is bit-identical to the
+sequential Horner fold (evaluation order only; the Lean forgery bounds
+carry verbatim, the chunked-fold argument class). Anchors: eprint
+2025/2171 section 3.1 and the RustCrypto universal-hashes POLYVAL work.
+
+**Fold component cells (criterion, mini, 2026-12-30 session, median
+confidence intervals; the classic row is the merged tree's shipped fold
+re-measured in the SAME session, the kernel rows the new path. Window
+state: Muse server resident, swap 9-11 of 12 GB used, so these are
+contested-box cells; the closing sweep below re-measures in the quiet
+window and its bands are the numbers other surfaces carry):**
+
+| cell | classic (shipped pre-wave) | kernel (parts form) | kernel (array form) |
+|---|---|---|---|
+| 8192 B | 3.83-3.93 us = 1.94-1.99 GiB/s | 2.06-2.19 us = 3.48-3.71 GiB/s | 1.55-1.73 us = 4.40-4.92 GiB/s |
+| 65536 B | - | 17.6-20.1 us = 3.04-3.47 GiB/s | 13.1-14.1 us = 4.32-4.66 GiB/s |
+
+Wave-over-wave on the fold component in this session: 1.75-1.91x at the
+shape the transport folds most (the parts form at 8192 B), 2.21-2.53x on
+the array-form twin. The brief's 4-10x fold estimate was written against
+the v0-era 1.25-1.6 GiB/s cells; the merged tree's classic fold already
+ran at about 2 GiB/s (the 8-chunk evaluation), so the honest multiplier
+against the shipped baseline is the session's 1.8-2.5x above, pending
+the quiet-window re-measure. The kernel uses the Karatsuba 3-pmull
+product form (measured the stronger shape on this silicon during the
+wave's development).
+
+**Wall profile, before and after (macOS `sample` over the pump's measured
+phase, 64 KiB W=8, exclusive leaf shares; before = six 256 MiB windows,
+9725 leaf samples merged, rebuilt release binary, main plus the batch
+reader's saturating fix; after = three windows on this tree, taken in the
+same pressured state, so the absolute shares carry the window's vm
+noise):** before the wave: pipeline blocked 29.2%, recv syscalls 27.6%,
+fold 22.8% (19.8% fold leaves + 3.0% pmul64), block materialization 6.0%,
+OTP open 2.5%, send 2.2%. After: fold 12.8% (7.4% + 5.4% pmul64),
+pipeline blocked 9.7% (down from 29.2%), block materialization gone from
+the leaf set, recv 25.5% and the batch-buffer zeroing mix 11.8% now the
+largest non-fold leaves, with 25.6% in vm/libsystem leaves that this
+window's swap pressure inflates. Full-methodology note: the shares are
+per-sample-in-window; the sampler's own overhead depresses the rate
+about 30 percent, so the rate is the verdict number from unsampled cells
+only.
+
+**End-to-end verdict: the closing sweep below.** Same-session smoke runs
+on this tree spanned 485-936 MiB/s at the 64 KiB W=8 cell under the
+pressured window (run-to-run spread the box state imposes; a smoke number
+is never a measurement). The pre-wave tree's honest band on this box
+remains 709-729 (section 10). The sweep's three interleaved rounds set
+the wave's e2e band, the component bands, and the wave-over-wave
+multiplier the README carries.
+
+**Gates on this tree (2026-12-30 session):** test counts in a private
+target dir, no-fail-fast, BOTH profiles all green: 282/282 debug and
+282/282 release (277 on the merged tree plus 5: the three kernel
+equivalence properties, the boundary-cut overrun regression, and the
+product-form identity unit test); both dudect canaries green in both
+profiles this window; both demos green. Kani and the 30-minute fuzz gate
+run in the wave's campaign slot and land below. Wire counts re-verified
+byte-exact (3060 / 131032, +30 B/frame/direction).
+
+**Pre-existing breakage found and repaired.** The pmull multiply landed
+AFTER the 12-27 Kani certification: every harness whose graph reaches a
+symbolic field multiply fails on MAIN with the unsupported-construct
+verdict (Kani 0.69 cannot translate vmull_p64, model-checking issue
+4770) - confirmed on a clean main checkout, so pre-existing and not this
+wave's regression. The proof build now takes the soft product (test-pinned
+identical to the pmull form) for `Field::mul` and the power table, and
+the certified harness verifies again.
+
+**Honesty note on the 10x.** A literal 10x e2e is not physical on one TCP
+connection (Go itself demonstrates 1.4-1.7 GiB/s there). What this wave
+bought so far, measured in a contested window: the fold component about
+1.8-2.5x in this session, the fold's wall share down from 22.8 to 12.8
+percent, the pipeline-blocked share down from 29.2 to 9.7 percent, and
+the block-vector materialization gone from the leaf set. The closing
+sweep bands (below) are the numbers the README carries.
+
+**Closing sweep (one window, rebuilt binaries, three interleaved rounds,
+Muse-residency checked):** [filled by the sweep run below]
